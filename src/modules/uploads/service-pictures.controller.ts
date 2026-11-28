@@ -19,7 +19,7 @@ const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
  * component) can show it as it is. Set PUBLIC_API_URL behind a proxy or load balancer; otherwise the
  * address the request came in on is used.
  */
-function publicUrl(req: Request, path: string): string {
+export function publicUrl(req: Request, path: string): string {
   const base = process.env.PUBLIC_API_URL?.replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
   return `${base}${path}`;
 }
