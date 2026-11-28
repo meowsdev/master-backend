@@ -13,6 +13,7 @@ import { createWithUniqueReference } from './order-reference';
 import { acceptanceStamp, completionStamp } from './order-view';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
+import { assertOrderMove, orderMoveContext } from './order-transitions';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { isCustomServiceId } from '../order-placement/custom-service';
 import { ownOrderChargePercentFor } from '../platform-settings/platform-settings.service';
@@ -337,6 +338,7 @@ export class OrdersService {
     data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
 
     const order = await this.findOne(id);
+    if (data.orderStatus) assertOrderMove(order.orderStatus, data.orderStatus, orderMoveContext(order));
     await assertTechnician(this.prisma, data.technicianId);
 
     const isPriceEdited =
@@ -395,6 +397,8 @@ export class OrdersService {
   async updateStatus(id: string, data: UpdateOrderStatusDto) {
     data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
     const order = await this.findOne(id);
+    // Orders only move forward (order-transitions.ts): never back to Pending, nothing after Cancel or Complete.
+    if (data.orderStatus) assertOrderMove(order.orderStatus, data.orderStatus, orderMoveContext(order));
 
     return this.prisma.$transaction(async (tx) => {
       // PERMANENT FIX: If order is being completed, close all associated pending revisions
@@ -534,6 +538,11 @@ export class OrdersService {
     if (data.status !== undefined) {
       const status = normalizeOrderStatus(data.status);
       if (status === order.orderStatus) throw new BadRequestException('The order already has this status');
+      const moveContext = orderMoveContext(order);
+      assertOrderMove(order.orderStatus, status, moveContext);
+      if (moveContext.isInRevision && status === OrderStatus.COMPLETED) {
+        throw new BadRequestException('A revision is finished with Revision Done by the provider or technician');
+      }
       if (isStatusStaff) return this.applyStatusChange(order, { status }, user, reason);
       if (isAssigned && status === OrderStatus.CANCELLED && isRunning) {
         return this.requestStatusChange(order, { status: OrderStatus.CANCELLED }, user, reason);
@@ -702,6 +711,7 @@ export class OrdersService {
 
   async acceptPrice(id: string) {
     const order = await this.findOne(id);
+    assertOrderMove(order.orderStatus, OrderStatus.IN_PROGRESS, orderMoveContext(order));
     await assertProvider(this.prisma, order.providerId);
 
     return this.prisma.order.update({

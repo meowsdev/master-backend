@@ -14,6 +14,8 @@ type Tx = Prisma.TransactionClient;
 const ORDER_SELECT = {
   id: true,
   orderStatus: true,
+  // A held order is resumed before Work Complete or Revision Done.
+  isOnHold: true,
   isPricePending: true,
   totalPrice: true,
   advancePaid: true,
@@ -53,6 +55,7 @@ export class OrderCompletionService {
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) {
       throw new BadRequestException('Only an order that is in progress can be completed');
     }
+    if (order.isOnHold) throw new ConflictException('The order is on hold: resume it before completing it');
     // A custom order is finished only once the customer has accepted its price.
     if (order.isPricePending) throw new BadRequestException('The customer has not accepted a price for this custom order yet');
     // A revision was already paid for: it is finished with finishRevision, never billed again.
@@ -96,6 +99,7 @@ export class OrderCompletionService {
     if (order.orderStatus !== OrderStatus.IN_PROGRESS || !hasOpenRevision(order.revisions)) {
       throw new BadRequestException('This order has no revision in progress');
     }
+    if (order.isOnHold) throw new ConflictException('The order is on hold: resume it before finishing the revision');
     if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
       throw new ConflictException('Already waiting for the customer to pay online');
     }

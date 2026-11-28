@@ -51,8 +51,8 @@ describe("an order's status box", () => {
     expect(updateStatus).not.toHaveBeenCalled();
   });
 
-  it('lets an admin set any status straight away, with the reason logged', async () => {
-    for (const status of ['PENDING', 'COMPLETED', 'CANCELLED']) {
+  it('lets an admin move an active order forward straight away, with the reason logged', async () => {
+    for (const status of ['COMPLETED', 'CANCELLED']) {
       const { service, prisma, updateStatus } = build();
       await service.changeStatus('o1', { status: status as never, reason: '  ভুল করে চালু হয়েছিল ' }, admin);
       expect(updateStatus).toHaveBeenCalledWith('o1', { orderStatus: status });
@@ -103,9 +103,11 @@ describe("an order's status box", () => {
   });
 
   it("refuses the provider's other statuses, and everyone else's", async () => {
-    for (const status of ['COMPLETED', 'PENDING']) {
+    {
       const { service, updateStatus } = build();
-      await expect(service.changeStatus('o1', { status: status as never, reason: 'because' }, provider)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.changeStatus('o1', { status: 'COMPLETED' as never, reason: 'because' }, provider)).rejects.toBeInstanceOf(ForbiddenException);
+      // Back to Pending is refused for everyone, before who is asking matters.
+      await expect(service.changeStatus('o1', { status: 'PENDING' as never, reason: 'because' }, provider)).rejects.toBeInstanceOf(BadRequestException);
       expect(updateStatus).not.toHaveBeenCalled();
     }
     for (const user of [{ id: 'cust', role: 'CUSTOMER' }, { id: 'm', role: 'MANAGER' }, { id: 's', role: 'SUPPORT' }, { id: 'x', role: 'PROVIDER' }]) {

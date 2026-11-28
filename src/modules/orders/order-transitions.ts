@@ -1,0 +1,71 @@
+import { BadRequestException } from '@nestjs/common';
+import { OrderStatus } from '@prisma/client';
+
+/*
+ * The one place that says which way an order may move. Orders only go forward:
+ *
+ *   Pending -> Active -> Complete -> Revision -> Complete
+ *      |         | ^                    | ^
+ *      v         v |                    v |
+ *   Cancel <-   Hold                   Hold
+ *
+ * - Nothing ever goes back to Pending, not even by an admin.
+ * - Cancel and Complete are final. A completed order reopens only as a revision (the 7-day warranty).
+ * - A held order is resumed before it is completed; it may be cancelled.
+ * - A revision is not cancelled (the work was already paid); it is finished with Revision Done.
+ * Who may make a move (customer, provider, technician, admin) is checked by each endpoint; this only checks the move.
+ * Revision and Hold are not statuses: a revision is an open ServiceRevision on an IN_PROGRESS order, a hold the
+ * isOnHold flag on a running order.
+ */
+
+export interface OrderMoveContext {
+  /** The order is on hold now. */
+  isOnHold?: boolean;
+  /** A revision is open on the order. */
+  isInRevision?: boolean;
+  /** The move is a revision reopening a completed order (service-revision). */
+  isRevisionReopen?: boolean;
+}
+
+/** Old orders said ACCEPTED for Active and DISPUTED for a held one. */
+const asCurrent = (status: OrderStatus) =>
+  status === OrderStatus.ACCEPTED || status === OrderStatus.DISPUTED ? OrderStatus.IN_PROGRESS : status;
+
+/** Why the move is not allowed, or null when it is. Staying on the same status is always fine. */
+export function orderMoveProblem(from: OrderStatus, to: OrderStatus, context: OrderMoveContext = {}): string | null {
+  const current = asCurrent(from);
+  const next = asCurrent(to);
+  if (current === next) return null;
+
+  if (next === OrderStatus.PENDING) return 'An order never goes back to Pending';
+  if (current === OrderStatus.CANCELLED) return 'A cancelled order cannot change any more';
+  if (current === OrderStatus.COMPLETED) {
+    return next === OrderStatus.IN_PROGRESS && context.isRevisionReopen
+      ? null
+      : 'A completed order is final; only a revision (within the 7-day warranty) can reopen it';
+  }
+  if (current === OrderStatus.PENDING && next === OrderStatus.COMPLETED) return 'A pending order has to be accepted before it is completed';
+  if (current === OrderStatus.IN_PROGRESS) {
+    if (next === OrderStatus.COMPLETED && context.isOnHold) return 'The order is on hold: resume it before completing it';
+    if (next === OrderStatus.CANCELLED && context.isInRevision) return 'A revision cannot be cancelled; finish it with Revision Done';
+  }
+  return null;
+}
+
+export function assertOrderMove(from: OrderStatus, to: OrderStatus, context: OrderMoveContext = {}) {
+  const problem = orderMoveProblem(from, to, context);
+  if (problem) throw new BadRequestException(problem);
+}
+
+/** The move context of an order as the orders service loads it (with its revisions). */
+export function orderMoveContext(order: {
+  orderStatus: OrderStatus;
+  isOnHold?: boolean | null;
+  revisions?: Array<{ revisionStatus: string }> | null;
+}): OrderMoveContext {
+  const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+  return {
+    isOnHold: Boolean(order.isOnHold) && isRunning,
+    isInRevision: Boolean(order.revisions?.some((revision) => revision.revisionStatus === 'REQUESTED' || revision.revisionStatus === 'ACCEPTED')),
+  };
+}

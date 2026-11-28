@@ -61,6 +61,16 @@ describe('OrderCompletionService', () => {
     await expect(service.complete('order-1', { paymentMode: 'CASH' }, CUSTOMER)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('waits for a held order to be resumed before Work Complete or Revision Done', async () => {
+    const held = build({ isOnHold: true });
+    await expect(held.service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER)).rejects.toBeInstanceOf(ConflictException);
+    expect(held.tx.order.update).not.toHaveBeenCalled();
+
+    const heldRevision = build({ isOnHold: true, revisions: [{ revisionStatus: 'REQUESTED' }] });
+    await expect(heldRevision.service.finishRevision('order-1', { reason: 'fixed the leak', wasQualityIssue: false } as never, PROVIDER)).rejects.toBeInstanceOf(ConflictException);
+    expect(heldRevision.tx.order.update).not.toHaveBeenCalled();
+  });
+
   it('completes a cash order at once and settles the bill', async () => {
     const { service, tx, wallet } = build();
     await service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER);
