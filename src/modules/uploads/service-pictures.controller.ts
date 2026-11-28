@@ -1,16 +1,15 @@
-import { BadRequestException, Body, Controller, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { Request } from 'express';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { buildHugeiconSvg } from './hugeicon-svg';
 
 export const SERVICE_PICTURE_DIR = join(process.cwd(), 'uploads', 'service-pictures');
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
@@ -54,19 +53,5 @@ export class ServicePicturesController {
   uploadImage(@UploadedFile() file: { filename: string } | undefined, @Req() req: Request) {
     if (!file) throw new BadRequestException('Choose an image to upload');
     return { url: publicUrl(req, `/uploads/service-pictures/${file.filename}`) };
-  }
-
-  @Post('hugeicon')
-  @ApiOperation({ summary: 'ADMIN: store a chosen Hugeicons icon as a picture' })
-  saveHugeicon(@Body() body: { name?: string; elements?: unknown }, @Req() req: Request) {
-    const name = typeof body.name === 'string' ? body.name : '';
-    if (!/^[A-Za-z0-9]{1,80}$/.test(name)) throw new BadRequestException('Invalid icon name');
-
-    // Written from checked data only; see buildHugeiconSvg.
-    const svg = buildHugeiconSvg(body.elements);
-    mkdirSync(SERVICE_PICTURE_DIR, { recursive: true });
-    const fileName = `hugeicon-${name}-${randomUUID().slice(0, 8)}.svg`;
-    writeFileSync(join(SERVICE_PICTURE_DIR, fileName), svg, 'utf8');
-    return { url: publicUrl(req, `/uploads/service-pictures/${fileName}`) };
   }
 }
