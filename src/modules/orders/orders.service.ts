@@ -8,10 +8,11 @@ import {
 import { UserRole, OrderStatus, OrderCreator } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
-import { assertCanManageTechnicians, isOrderStaff } from '../auth/role-policy';
+import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES } from '../auth/role-policy';
 import { createWithUniqueReference } from './order-reference';
 import { acceptanceStamp, completionStamp } from './order-view';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
+import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import { isCustomServiceId } from '../order-placement/custom-service';
 import { ownOrderChargePercentFor } from '../platform-settings/platform-settings.service';
 import {
@@ -456,6 +457,41 @@ export class OrdersService {
     // Assert authorization before executing other status changes
     await this.findOneForUser(id, user);
     return this.updateStatus(id, data);
+  }
+
+  /**
+   * Put a running order on hold, or resume it. Allowed for the order's technician, its provider, and admins /
+   * managers. Only the hold fields change: the status, payments and completion stay exactly as they were.
+   */
+  async setHold(id: string, data: SetOrderHoldDto, user: { id: string; role: UserRole }) {
+    const order = await this.findOne(id);
+
+    const isHoldStaff = ORDER_HOLD_STAFF_ROLES.includes(user.role);
+    const isAssignedProvider = order.provider?.user?.id === user.id;
+    const isAssignedTech = order.technician?.user?.id === user.id;
+    if (!isHoldStaff && !isAssignedProvider && !isAssignedTech) {
+      throw new ForbiddenException('Only the technician, the provider or an admin can hold or resume this order');
+    }
+
+    // PENDING is still only offered to providers; finished orders have nothing left to pause.
+    const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+    if (!isRunning) throw new BadRequestException('Only an accepted or in-progress order can be held or resumed');
+
+    if (data.onHold) {
+      const reason = data.reason?.trim() ?? '';
+      if (reason.length < 3) throw new BadRequestException('Write why the order is on hold');
+      return this.prisma.order.update({
+        where: { id: order.id },
+        data: { isOnHold: true, holdReason: reason, heldAt: new Date() },
+        include: ORDER_RELATIONS_INCLUDE,
+      });
+    }
+
+    return this.prisma.order.update({
+      where: { id: order.id },
+      data: { isOnHold: false, holdReason: null, heldAt: null },
+      include: ORDER_RELATIONS_INCLUDE,
+    });
   }
 
   async remove(id: string) {

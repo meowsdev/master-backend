@@ -17,6 +17,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
+import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import {
   UpdateOrderDto,
   UpdateOrderStatusDto,
@@ -100,6 +101,17 @@ export class OrdersController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.ordersService.updateStatusForUser(id, data, req.user);
+  }
+
+  @Patch(':id/hold')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hold (with a reason) or resume a running order: its technician, provider or an admin' })
+  setHold(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() data: SetOrderHoldDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.ordersService.setHold(id, data, req.user);
   }
 
   @Delete(':id')

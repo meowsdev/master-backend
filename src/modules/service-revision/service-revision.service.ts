@@ -58,7 +58,8 @@ export class ServiceRevisionService {
       // Re-checked under the write: two taps (or the customer and an admin at once) open only one revision.
       const reopened = await tx.order.updateMany({
         where: { id: order.id, orderStatus: OrderStatus.COMPLETED },
-        data: { orderStatus: OrderStatus.IN_PROGRESS },
+        // A hold left from before completion does not carry into the revision.
+        data: { orderStatus: OrderStatus.IN_PROGRESS, isOnHold: false, holdReason: null, heldAt: null },
       });
       if (reopened.count === 0) throw new ConflictException('This order is already in revision');
 

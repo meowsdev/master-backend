@@ -28,7 +28,7 @@ describe('ServiceRevisionService.create (7-day warranty)', () => {
   it('lets the customer send a completed order back within 7 days, reopening it for the provider', async () => {
     const { service, tx } = build();
     const revision = await service.create(request, customer);
-    expect(tx.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', orderStatus: 'COMPLETED' }, data: { orderStatus: 'IN_PROGRESS' } });
+    expect(tx.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', orderStatus: 'COMPLETED' }, data: { orderStatus: 'IN_PROGRESS', isOnHold: false, holdReason: null, heldAt: null } });
     expect(revision).toMatchObject({ issueDescription: 'AC is leaking again', revisionStatus: 'REQUESTED', warrantyExpiresAt: revisionDeadline({ completedAt: daysAgo(2) }) });
   });
 

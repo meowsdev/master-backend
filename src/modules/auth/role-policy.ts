@@ -40,6 +40,12 @@ export const ORDER_STAFF_ROLES: readonly UserRole[] = [
   UserRole.COUNSELOR,
 ];
 
+/**
+ * Staff who may put any running order on hold or resume it. The order's own provider and technician may too
+ * (checked in the orders service).
+ */
+export const ORDER_HOLD_STAFF_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.MANAGER];
+
 export const isOrderStaff = (role?: UserRole | string | null): boolean =>
   role !== undefined && role !== null && (ORDER_STAFF_ROLES as readonly string[]).includes(role);
 

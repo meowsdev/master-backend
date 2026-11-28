@@ -710,6 +710,12 @@ model Order {
   dueAmount       Decimal       @default(0.0) @db.Decimal(10, 2)
   paymentStatus   PaymentStatus @default(UNPAID)
   orderStatus     OrderStatus   @default(PENDING)
+  /// Paused by its technician, its provider or an admin (parts late, customer away...). A flag, not a status:
+  /// orderStatus stays as it was, so payments and completion are untouched and resuming carries on from there.
+  isOnHold        Boolean       @default(false)
+  /// Why it was paused; required when holding, cleared on resume.
+  holdReason      String?       @db.VarChar(300)
+  heldAt          DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
