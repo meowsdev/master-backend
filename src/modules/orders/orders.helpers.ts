@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { OrderStatus, Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 
 export const ORDER_RELATIONS_INCLUDE = {
@@ -76,6 +76,13 @@ export const ORDER_RELATIONS_INCLUDE = {
   providerReview: true,
   // The provider's rating of the customer: the customer, the provider side and admins all see it on the order.
   customerRating: { select: { rating: true, comment: true, createdAt: true } },
+  // A provider's / technician's hold or cancel waiting for an admin (at most one at a time).
+  statusRequests: {
+    where: { state: 'PENDING' },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, createdAt: true },
+  },
 } satisfies Prisma.OrderInclude;
 
 /**
@@ -239,4 +246,15 @@ export async function assertTechnician(prisma: any, technicianId?: string) {
   if (!technician) {
     throw new BadRequestException('Technician profile not found');
   }
+}
+
+/**
+ * The app has six order states: Pending, Active (IN_PROGRESS), Revision, Complete, Cancel and Hold (the last two of
+ * which are a revision / the hold flag on a running order). ACCEPTED and DISPUTED are no longer written: an old client
+ * still sending ACCEPTED gets Active, and DISPUTED is refused (hold the order instead).
+ */
+export function normalizeOrderStatus<T extends OrderStatus | undefined>(status: T): T {
+  if (status === OrderStatus.ACCEPTED) return OrderStatus.IN_PROGRESS as T;
+  if (status === OrderStatus.DISPUTED) throw new BadRequestException('DISPUTED is no longer used: put the order on hold instead');
+  return status;
 }

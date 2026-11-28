@@ -1,0 +1,209 @@
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { OrdersService } from './orders.service';
+
+const ORDER = {
+  id: 'o1',
+  orderStatus: 'IN_PROGRESS',
+  isOnHold: false,
+  customer: { user: { id: 'cust' } },
+  provider: { user: { id: 'prov' } },
+  technician: { user: { id: 'tech' } },
+};
+
+function build(
+  order: Record<string, unknown> = ORDER,
+  options: { waitingRequest?: boolean; request?: Record<string, unknown> | null; claimCount?: number } = {},
+) {
+  const prisma = {
+    order: {
+      findUnique: jest.fn().mockResolvedValue(order),
+      update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...order, ...data })),
+    },
+    orderStatusLog: { create: jest.fn().mockResolvedValue({}), findMany: jest.fn().mockResolvedValue([]) },
+    orderStatusRequest: {
+      findFirst: jest.fn().mockResolvedValue(options.waitingRequest ? { id: 'r0' } : null),
+      findUnique: jest.fn().mockResolvedValue(options.request ?? null),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ orderId: 'o1' }),
+      findMany: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: options.claimCount ?? 1 }),
+    },
+  };
+  const service = new OrdersService(prisma as never, {} as never);
+  // The status move itself (revisions, commission) is updateStatus, covered elsewhere.
+  const updateStatus = jest.spyOn(service, 'updateStatus').mockResolvedValue({} as never);
+  return { service, prisma, updateStatus };
+}
+
+const admin = { id: 'a', role: 'ADMIN', name: 'Admin' } as never;
+const provider = { id: 'prov', role: 'PROVIDER', name: 'Prov' } as never;
+const technician = { id: 'tech', role: 'TECHNICIAN', name: 'Tech' } as never;
+
+describe("an order's status box", () => {
+  it('never writes ACCEPTED or DISPUTED: ACCEPTED means Active, DISPUTED is refused', async () => {
+    const pending = build({ ...ORDER, orderStatus: 'PENDING' });
+    await pending.service.changeStatus('o1', { status: 'ACCEPTED' as never, reason: 'provider took it' }, admin);
+    expect(pending.updateStatus).toHaveBeenCalledWith('o1', { orderStatus: 'IN_PROGRESS' });
+
+    const { service, updateStatus } = build();
+    await expect(service.changeStatus('o1', { status: 'DISPUTED' as never, reason: 'customer complained' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin set any status straight away, with the reason logged', async () => {
+    for (const status of ['PENDING', 'COMPLETED', 'CANCELLED']) {
+      const { service, prisma, updateStatus } = build();
+      await service.changeStatus('o1', { status: status as never, reason: '  ভুল করে চালু হয়েছিল ' }, admin);
+      expect(updateStatus).toHaveBeenCalledWith('o1', { orderStatus: status });
+      expect(prisma.orderStatusLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          changedById: 'a',
+          changedByRole: 'ADMIN',
+          fromStatus: 'IN_PROGRESS',
+          toStatus: status,
+          reason: 'ভুল করে চালু হয়েছিল',
+          approvedByName: null,
+        }),
+      });
+    }
+  });
+
+  it("turns the provider's and the technician's cancel and hold into a request: nothing changes", async () => {
+    for (const user of [provider, technician]) {
+      for (const change of [{ status: 'CANCELLED' as never }, { onHold: true }]) {
+        const { service, prisma, updateStatus } = build();
+        await service.changeStatus('o1', { ...change, reason: 'customer away' }, user);
+        expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            orderId: 'o1',
+            reason: 'customer away',
+            toStatus: 'status' in change ? 'CANCELLED' : null,
+            onHold: 'onHold' in change,
+          }),
+        });
+        expect(updateStatus).not.toHaveBeenCalled();
+        expect(prisma.order.update).not.toHaveBeenCalled();
+        expect(prisma.orderStatusLog.create).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it('allows one waiting request per order', async () => {
+    const { service, prisma } = build(ORDER, { waitingRequest: true });
+    await expect(service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'customer away' }, provider)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('lets the provider resume straight away', async () => {
+    const { service, prisma } = build({ ...ORDER, isOnHold: true, holdReason: 'late' });
+    await service.changeStatus('o1', { onHold: false, reason: 'parts arrived' }, provider);
+    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null });
+    expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses the provider's other statuses, and everyone else's", async () => {
+    for (const status of ['COMPLETED', 'PENDING']) {
+      const { service, updateStatus } = build();
+      await expect(service.changeStatus('o1', { status: status as never, reason: 'because' }, provider)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(updateStatus).not.toHaveBeenCalled();
+    }
+    for (const user of [{ id: 'cust', role: 'CUSTOMER' }, { id: 'm', role: 'MANAGER' }, { id: 's', role: 'SUPPORT' }, { id: 'x', role: 'PROVIDER' }]) {
+      const { service, updateStatus } = build();
+      await expect(service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'because' }, user as never)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(updateStatus).not.toHaveBeenCalled();
+    }
+  });
+
+  it('needs a reason, and exactly one of a status or hold / resume', async () => {
+    const { service, updateStatus } = build();
+    await expect(service.changeStatus('o1', { status: 'CANCELLED' as never, reason: '  ' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.changeStatus('o1', { reason: 'because' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.changeStatus('o1', { status: 'CANCELLED' as never, onHold: true, reason: 'because' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.changeStatus('o1', { status: 'IN_PROGRESS' as never, reason: 'because' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('clears a hold when an admin stops the order', async () => {
+    const { service, prisma } = build({ ...ORDER, isOnHold: true, holdReason: 'late' });
+    await service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'customer cancelled' }, admin);
+    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null });
+    expect(prisma.orderStatusLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ wasOnHold: true, isOnHold: false }) });
+  });
+
+  it('keeps the old status route from cancelling a running order for its provider or technician', async () => {
+    for (const user of [provider, technician]) {
+      const { service, updateStatus } = build();
+      await expect(service.updateStatusForUser('o1', { orderStatus: 'CANCELLED' as never }, user)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(updateStatus).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('an admin answering a hold / cancel request', () => {
+  const cancelRequest = {
+    id: 'r1',
+    orderId: 'o1',
+    requestedById: 'prov',
+    requestedByRole: 'PROVIDER',
+    requestedByName: 'Prov',
+    toStatus: 'CANCELLED',
+    onHold: false,
+    reason: 'customer away',
+  };
+  const holdRequest = { ...cancelRequest, toStatus: null, onHold: true, reason: 'parts late' };
+
+  it("approving a cancel cancels the order, logged as the provider's change approved by the admin", async () => {
+    const { service, prisma, updateStatus } = build(ORDER, { request: cancelRequest });
+    await service.approveStatusRequest('r1', admin);
+    expect(updateStatus).toHaveBeenCalledWith('o1', { orderStatus: 'CANCELLED' });
+    expect(prisma.orderStatusLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ changedById: 'prov', changedByRole: 'PROVIDER', toStatus: 'CANCELLED', reason: 'customer away', approvedByName: 'Admin' }),
+    });
+  });
+
+  it('approving a hold holds the order', async () => {
+    const { service, prisma } = build(ORDER, { request: holdRequest });
+    await service.approveStatusRequest('r1', admin);
+    expect(prisma.order.update.mock.calls[0][0].data).toMatchObject({ isOnHold: true, holdReason: 'parts late' });
+  });
+
+  it('answers a request only once', async () => {
+    const { service, updateStatus } = build(ORDER, { request: cancelRequest, claimCount: 0 });
+    await expect(service.approveStatusRequest('r1', admin)).rejects.toBeInstanceOf(ConflictException);
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('puts the request back to waiting when the order is no longer running', async () => {
+    const { service, prisma, updateStatus } = build({ ...ORDER, orderStatus: 'COMPLETED' }, { request: cancelRequest });
+    await expect(service.approveStatusRequest('r1', admin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(prisma.orderStatusRequest.update).toHaveBeenCalledWith({ where: { id: 'r1' }, data: expect.objectContaining({ state: 'PENDING' }) });
+  });
+
+  it('rejecting needs a note and changes nothing on the order', async () => {
+    const { service, prisma, updateStatus } = build(ORDER, { request: cancelRequest });
+    await expect(service.rejectStatusRequest('r1', ' ', admin)).rejects.toBeInstanceOf(BadRequestException);
+    await service.rejectStatusRequest('r1', 'কাজ শেষ করুন', admin);
+    expect(prisma.orderStatusRequest.updateMany).toHaveBeenCalledWith({
+      where: { id: 'r1', state: 'PENDING' },
+      data: expect.objectContaining({ state: 'REJECTED', decisionNote: 'কাজ শেষ করুন' }),
+    });
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(prisma.order.update).not.toHaveBeenCalled();
+  });
+
+  it('lets only an admin answer', async () => {
+    for (const user of [provider, { id: 'm', role: 'MANAGER' }, { id: 'cust', role: 'CUSTOMER' }]) {
+      const { service } = build(ORDER, { request: cancelRequest });
+      await expect(service.approveStatusRequest('r1', user as never)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.rejectStatusRequest('r1', 'no way', user as never)).rejects.toBeInstanceOf(ForbiddenException);
+    }
+  });
+
+  it('keeps requests away from the customer', async () => {
+    const { service } = build();
+    await expect(service.getStatusRequests('o1', { id: 'cust', role: 'CUSTOMER' } as never)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.getStatusRequests('o1', provider)).resolves.toEqual([]);
+  });
+});

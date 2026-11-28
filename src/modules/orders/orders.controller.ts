@@ -18,6 +18,8 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
+import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
+import { RejectStatusRequestDto } from './dto/reject-status-request.dto';
 import {
   UpdateOrderDto,
   UpdateOrderStatusDto,
@@ -29,6 +31,7 @@ interface AuthenticatedRequest {
   user: {
     id: string;
     role: UserRole;
+    name?: string | null;
   };
 }
 
@@ -112,6 +115,47 @@ export class OrdersController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.ordersService.setHold(id, data, req.user);
+  }
+
+  @Patch(':id/status-change')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "The order's status box: a new status or hold / resume, always with a reason (logged)" })
+  changeStatus(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() data: ChangeOrderStatusDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.ordersService.changeStatus(id, data, req.user);
+  }
+
+  @Get(':id/status-log')
+  @ApiOperation({ summary: "Who changed the order's status and why, newest first" })
+  statusLog(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: AuthenticatedRequest) {
+    return this.ordersService.getStatusLog(id, req.user);
+  }
+
+  @Get(':id/status-requests')
+  @ApiOperation({ summary: "Hold / cancel requests of an order (its provider, technician and staff; not the customer)" })
+  statusRequests(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: AuthenticatedRequest) {
+    return this.ordersService.getStatusRequests(id, req.user);
+  }
+
+  @Patch('status-requests/:requestId/approve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "ADMIN: carry out a provider's / technician's hold or cancel request" })
+  approveStatusRequest(@Param('requestId', new ParseUUIDPipe()) requestId: string, @Req() req: AuthenticatedRequest) {
+    return this.ordersService.approveStatusRequest(requestId, req.user);
+  }
+
+  @Patch('status-requests/:requestId/reject')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "ADMIN: turn down a provider's / technician's hold or cancel request, with a note" })
+  rejectStatusRequest(
+    @Param('requestId', new ParseUUIDPipe()) requestId: string,
+    @Body() data: RejectStatusRequestDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.ordersService.rejectStatusRequest(requestId, data.note, req.user);
   }
 
   @Delete(':id')

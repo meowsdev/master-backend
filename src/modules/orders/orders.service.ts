@@ -8,11 +8,12 @@ import {
 import { UserRole, OrderStatus, OrderCreator } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
-import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES } from '../auth/role-policy';
+import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES, ORDER_STATUS_STAFF_ROLES } from '../auth/role-policy';
 import { createWithUniqueReference } from './order-reference';
 import { acceptanceStamp, completionStamp } from './order-view';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
+import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { isCustomServiceId } from '../order-placement/custom-service';
 import { ownOrderChargePercentFor } from '../platform-settings/platform-settings.service';
 import {
@@ -24,6 +25,7 @@ import {
   calculateOrderPrices,
   commissionFor,
   handleCommissionBalance,
+  normalizeOrderStatus,
   providerCommissionPercent,
   assertProvider,
   assertCustomer,
@@ -332,6 +334,7 @@ export class OrdersService {
 
   async update(id: string, data: UpdateOrderDto, user: { id: string; role: UserRole }) {
     if (data.technicianId !== undefined) assertCanManageTechnicians(user.role);
+    data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
 
     const order = await this.findOne(id);
     await assertTechnician(this.prisma, data.technicianId);
@@ -390,6 +393,7 @@ export class OrdersService {
   }
 
   async updateStatus(id: string, data: UpdateOrderStatusDto) {
+    data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
     const order = await this.findOne(id);
 
     return this.prisma.$transaction(async (tx) => {
@@ -428,6 +432,7 @@ export class OrdersService {
     data: UpdateOrderStatusDto,
     user: { id: string; role: UserRole },
   ) {
+    data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
     const order = await this.findOne(id);
 
     // A provider taking a new order. Several providers were offered it, so the first to accept wins:
@@ -456,6 +461,12 @@ export class OrdersService {
 
     // Assert authorization before executing other status changes
     await this.findOneForUser(id, user);
+    // A running order's provider / technician cancel only through an admin-approved request (status box).
+    const isWorker = user.role === UserRole.PROVIDER || user.role === UserRole.TECHNICIAN;
+    const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+    if (isWorker && isRunning && data.orderStatus === OrderStatus.CANCELLED) {
+      throw new ForbiddenException('Cancelling needs approval from an admin: ask for it from the order status box');
+    }
     return this.updateStatus(id, data);
   }
 
@@ -471,6 +482,10 @@ export class OrdersService {
     const isAssignedTech = order.technician?.user?.id === user.id;
     if (!isHoldStaff && !isAssignedProvider && !isAssignedTech) {
       throw new ForbiddenException('Only the technician, the provider or an admin can hold or resume this order');
+    }
+    // The order's provider / technician may resume, but a hold waits for an admin (changeStatus makes the request).
+    if (data.onHold && !isHoldStaff) {
+      throw new ForbiddenException('A hold needs approval from an admin: ask for it from the order status box');
     }
 
     // PENDING is still only offered to providers; finished orders have nothing left to pause.
@@ -491,6 +506,187 @@ export class OrdersService {
       where: { id: order.id },
       data: { isOnHold: false, holdReason: null, heldAt: null },
       include: ORDER_RELATIONS_INCLUDE,
+    });
+  }
+
+  /**
+   * The order's status box. Every change carries a reason and is written to OrderStatusLog.
+   * - Admin: any status at any time (the screen warns first where money cannot be undone), and hold / resume.
+   * - The order's provider or technician: hold or cancel a running order only as a REQUEST that waits for an admin
+   *   (nothing changes until approved); resume straight away. Completing goes through Work Complete (it takes the
+   *   payment), not here.
+   * - Managers: hold / resume, as before.
+   * A status change goes through updateStatus, so revisions and the commission are handled exactly as before.
+   */
+  async changeStatus(id: string, data: ChangeOrderStatusDto, user: { id: string; role: UserRole; name?: string | null }) {
+    const reason = data.reason?.trim() ?? '';
+    if (reason.length < 3) throw new BadRequestException('Write why the status is changing');
+    if ((data.status === undefined) === (data.onHold === undefined)) {
+      throw new BadRequestException('Send either a new status or hold / resume');
+    }
+
+    const order = await this.findOne(id);
+    const isAssigned = order.provider?.user?.id === user.id || order.technician?.user?.id === user.id;
+    const isStatusStaff = ORDER_STATUS_STAFF_ROLES.includes(user.role);
+    const isHoldStaff = ORDER_HOLD_STAFF_ROLES.includes(user.role);
+    const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+
+    if (data.status !== undefined) {
+      const status = normalizeOrderStatus(data.status);
+      if (status === order.orderStatus) throw new BadRequestException('The order already has this status');
+      if (isStatusStaff) return this.applyStatusChange(order, { status }, user, reason);
+      if (isAssigned && status === OrderStatus.CANCELLED && isRunning) {
+        return this.requestStatusChange(order, { status: OrderStatus.CANCELLED }, user, reason);
+      }
+      throw new ForbiddenException(
+        isAssigned ? 'You can hold, resume or cancel a running order; complete it with Work Complete' : 'Only an admin can change the status of this order',
+      );
+    }
+
+    // Hold: staff straight away; the order's provider / technician ask an admin. Resume: straight away for both.
+    if (data.onHold && !isHoldStaff && isAssigned) {
+      if (!isRunning) throw new BadRequestException('Only an accepted or in-progress order can be held or resumed');
+      return this.requestStatusChange(order, { onHold: true }, user, reason);
+    }
+    return this.applyStatusChange(order, { onHold: data.onHold! }, user, reason);
+  }
+
+  /** Make the change now and log it. setHold checks who may hold; updateStatus moves the status as before. */
+  private async applyStatusChange(
+    order: Awaited<ReturnType<OrdersService['findOne']>>,
+    change: { status: OrderStatus } | { onHold: boolean },
+    user: { id: string; role: UserRole; name?: string | null },
+    reason: string,
+    approval?: { actor: { id: string; role: UserRole; name?: string | null } },
+  ) {
+    const before = { status: order.orderStatus, isOnHold: Boolean(order.isOnHold) };
+    // An approved request is carried out with the admin's rights, and logged as the requester's change.
+    const actor = approval?.actor ?? user;
+    let after: { status: OrderStatus; isOnHold: boolean };
+    let result: unknown;
+
+    if ('onHold' in change) {
+      result = await this.setHold(order.id, { onHold: change.onHold, reason }, actor);
+      after = { status: order.orderStatus, isOnHold: change.onHold };
+    } else {
+      await this.updateStatus(order.id, { orderStatus: change.status });
+      // A hold only means something while the order runs.
+      const stillRunning = change.status === OrderStatus.ACCEPTED || change.status === OrderStatus.IN_PROGRESS;
+      const keepsHold = before.isOnHold && stillRunning;
+      result = await this.prisma.order.update({
+        where: { id: order.id },
+        data: keepsHold ? {} : { isOnHold: false, holdReason: null, heldAt: null },
+        include: ORDER_RELATIONS_INCLUDE,
+      });
+      after = { status: change.status, isOnHold: keepsHold };
+    }
+
+    await this.prisma.orderStatusLog.create({
+      data: {
+        orderId: order.id,
+        changedById: user.id,
+        changedByRole: user.role,
+        changedByName: user.name ?? null,
+        fromStatus: before.status,
+        toStatus: after.status,
+        wasOnHold: before.isOnHold,
+        isOnHold: after.isOnHold,
+        reason,
+        approvedByName: approval ? (approval.actor.name ?? 'Admin') : null,
+      },
+    });
+    return result;
+  }
+
+  /** A provider's / technician's hold or cancel: saved for an admin, one waiting request per order. */
+  private async requestStatusChange(
+    order: Awaited<ReturnType<OrdersService['findOne']>>,
+    change: { status: OrderStatus } | { onHold: true },
+    user: { id: string; role: UserRole; name?: string | null },
+    reason: string,
+  ) {
+    const waiting = await this.prisma.orderStatusRequest.findFirst({ where: { orderId: order.id, state: 'PENDING' }, select: { id: true } });
+    if (waiting) throw new ConflictException('An earlier request on this order is still waiting for an admin');
+
+    await this.prisma.orderStatusRequest.create({
+      data: {
+        orderId: order.id,
+        requestedById: user.id,
+        requestedByRole: user.role,
+        requestedByName: user.name ?? null,
+        toStatus: 'status' in change ? change.status : null,
+        onHold: 'onHold' in change,
+        reason,
+      },
+    });
+    return this.findOne(order.id);
+  }
+
+  /** Admin: carry out a waiting hold / cancel request. The order must still be running. */
+  async approveStatusRequest(requestId: string, admin: { id: string; role: UserRole; name?: string | null }) {
+    if (!ORDER_STATUS_STAFF_ROLES.includes(admin.role)) throw new ForbiddenException('Only an admin can approve this request');
+    const request = await this.prisma.orderStatusRequest.findUnique({ where: { id: requestId } });
+    if (!request) throw new NotFoundException('Request not found');
+
+    // Claimed first: two admins (or two taps) approve it only once.
+    const claimed = await this.prisma.orderStatusRequest.updateMany({
+      where: { id: requestId, state: 'PENDING' },
+      data: { state: 'APPROVED', decidedById: admin.id, decidedByName: admin.name ?? null, decidedAt: new Date() },
+    });
+    if (claimed.count === 0) throw new ConflictException('This request was already answered');
+
+    try {
+      const order = await this.findOne(request.orderId);
+      const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+      if (!isRunning) throw new BadRequestException('The order is no longer running; reject this request instead');
+      const requester = { id: request.requestedById, role: request.requestedByRole, name: request.requestedByName };
+      const change = request.toStatus ? { status: request.toStatus } : { onHold: true };
+      return await this.applyStatusChange(order, change, requester, request.reason, { actor: admin });
+    } catch (error) {
+      // Nothing was changed: the request waits again.
+      await this.prisma.orderStatusRequest.update({
+        where: { id: requestId },
+        data: { state: 'PENDING', decidedById: null, decidedByName: null, decidedAt: null },
+      });
+      throw error;
+    }
+  }
+
+  /** Admin: turn down a waiting request, saying why. The order stays as it is. */
+  async rejectStatusRequest(requestId: string, note: string | undefined, admin: { id: string; role: UserRole; name?: string | null }) {
+    if (!ORDER_STATUS_STAFF_ROLES.includes(admin.role)) throw new ForbiddenException('Only an admin can reject this request');
+    const decisionNote = note?.trim() ?? '';
+    if (decisionNote.length < 3) throw new BadRequestException('Write why the request is rejected');
+
+    const rejected = await this.prisma.orderStatusRequest.updateMany({
+      where: { id: requestId, state: 'PENDING' },
+      data: { state: 'REJECTED', decidedById: admin.id, decidedByName: admin.name ?? null, decidedAt: new Date(), decisionNote },
+    });
+    if (rejected.count === 0) throw new ConflictException('This request was already answered, or does not exist');
+    const request = await this.prisma.orderStatusRequest.findUniqueOrThrow({ where: { id: requestId }, select: { orderId: true } });
+    return this.findOne(request.orderId);
+  }
+
+  /** The status box history of one order, newest first; anyone who may open the order may read it. */
+  async getStatusLog(id: string, user: { id: string; role: UserRole }) {
+    const order = await this.findOneForUser(id, user);
+    return this.prisma.orderStatusLog.findMany({
+      where: { orderId: order.id },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: { id: true, changedByRole: true, changedByName: true, fromStatus: true, toStatus: true, wasOnHold: true, isOnHold: true, reason: true, approvedByName: true, createdAt: true },
+    });
+  }
+
+  /** Hold / cancel requests of one order, newest first: for its provider / technician and staff, not the customer. */
+  async getStatusRequests(id: string, user: { id: string; role: UserRole }) {
+    const order = await this.findOneForUser(id, user);
+    if (user.role === UserRole.CUSTOMER) throw new ForbiddenException('Not available to customers');
+    return this.prisma.orderStatusRequest.findMany({
+      where: { orderId: order.id },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, state: true, decidedByName: true, decisionNote: true, decidedAt: true, createdAt: true },
     });
   }
 

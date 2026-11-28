@@ -46,6 +46,9 @@ export const ORDER_STAFF_ROLES: readonly UserRole[] = [
  */
 export const ORDER_HOLD_STAFF_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.MANAGER];
 
+/** Staff who may set an order to any status at any time, with a reason (the order's status box). */
+export const ORDER_STATUS_STAFF_ROLES: readonly UserRole[] = [UserRole.ADMIN];
+
 export const isOrderStaff = (role?: UserRole | string | null): boolean =>
   role !== undefined && role !== null && (ORDER_STAFF_ROLES as readonly string[]).includes(role);
 

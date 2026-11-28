@@ -63,7 +63,8 @@ export class ProviderLevelingService {
     const since = new Date(now.getTime() - REVIEW_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
     const [ended, offers, reviews, completed] = await Promise.all([
-      // Orders that ended with this provider inside the window: completed, cancelled after they took it, or disputed.
+      // Orders that ended with this provider inside the window: completed, cancelled after they took it, or legally
+      // escalated (this used to be the DISPUTED status).
       this.prisma.order.findMany({
         where: {
           providerId: provider.id,
@@ -71,11 +72,12 @@ export class ProviderLevelingService {
             { orderStatus: OrderStatus.COMPLETED, completedAt: { gte: since } },
             { orderStatus: OrderStatus.COMPLETED, completedAt: null, updatedAt: { gte: since } },
             { orderStatus: OrderStatus.CANCELLED, acceptedAt: { not: null }, updatedAt: { gte: since } },
-            { orderStatus: OrderStatus.DISPUTED, updatedAt: { gte: since } },
+            { legalEscalatedAt: { gte: since } },
           ],
         },
         select: {
           orderStatus: true,
+          legalEscalatedAt: true,
           revisions: { where: { wasQualityIssue: true }, select: { id: true } },
           providerReview: { select: { customerRating: true } },
         },
@@ -96,6 +98,8 @@ export class ProviderLevelingService {
     const successes = ended.filter(
       (order) =>
         order.orderStatus === OrderStatus.COMPLETED &&
+        // An escalated order counts against the provider even if it was later completed.
+        !order.legalEscalatedAt &&
         order.revisions.length === 0 &&
         (order.providerReview === null || order.providerReview.customerRating >= SUCCESS_MIN_STARS),
     ).length;

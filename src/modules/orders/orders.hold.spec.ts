@@ -20,10 +20,8 @@ function build(order: Record<string, unknown> = ORDER) {
 }
 
 describe('holding and resuming an order', () => {
-  it('lets the technician, the provider, an admin and a manager hold with a reason', async () => {
+  it('lets an admin and a manager hold with a reason', async () => {
     for (const user of [
-      { id: 'tech', role: 'TECHNICIAN' },
-      { id: 'prov', role: 'PROVIDER' },
       { id: 'a', role: 'ADMIN' },
       { id: 'm', role: 'MANAGER' },
     ]) {
@@ -34,6 +32,14 @@ describe('holding and resuming an order', () => {
       expect(data.heldAt).toBeInstanceOf(Date);
       // Only the hold fields: the status is never touched.
       expect(data).not.toHaveProperty('orderStatus');
+    }
+  });
+
+  it("does not let the order's provider or technician hold directly (they ask an admin)", async () => {
+    for (const user of [{ id: 'tech', role: 'TECHNICIAN' }, { id: 'prov', role: 'PROVIDER' }]) {
+      const { service, prisma } = build();
+      await expect(service.setHold('o1', { onHold: true, reason: 'late' }, user as never)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.order.update).not.toHaveBeenCalled();
     }
   });
 
@@ -52,8 +58,8 @@ describe('holding and resuming an order', () => {
 
   it('needs a reason to hold', async () => {
     const { service, prisma } = build();
-    await expect(service.setHold('o1', { onHold: true, reason: ' ' }, { id: 'tech', role: 'TECHNICIAN' } as never)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.setHold('o1', { onHold: true }, { id: 'tech', role: 'TECHNICIAN' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.setHold('o1', { onHold: true, reason: ' ' }, { id: 'a', role: 'ADMIN' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.setHold('o1', { onHold: true }, { id: 'a', role: 'ADMIN' } as never)).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.order.update).not.toHaveBeenCalled();
   });
 

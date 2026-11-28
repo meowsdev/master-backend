@@ -716,6 +716,9 @@ model Order {
   /// Why it was paused; required when holding, cleared on resume.
   holdReason      String?       @db.VarChar(300)
   heldAt          DateTime?
+  /// When the order went to legal escalation (the order is held and the provider suspended). Replaces the old
+  /// DISPUTED status: the escalated cases list and provider levels read this.
+  legalEscalatedAt DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -729,6 +732,8 @@ model Order {
   quotes          OrderQuote[]
   paymentAndTip   OrderPaymentAndTip?
   revisions       ServiceRevision[]
+  statusLogs      OrderStatusLog[]
+  statusRequests  OrderStatusRequest[]
   expenseClaims   OrderExpenseClaim[]
   providerReview  ProviderReview?
   bookingDetail   OrderBookingDetail?
@@ -815,6 +820,60 @@ model ServiceRevision {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
+}
+
+/// Every status change and hold / resume made from an order's status box, with who did it and why.
+model OrderStatusLog {
+  id            String      @id @default(uuid())
+  orderId       String
+  /// The account that made the change, and its role and name at that moment.
+  changedById   String
+  changedByRole UserRole
+  changedByName String?     @db.VarChar(120)
+  fromStatus    OrderStatus
+  toStatus      OrderStatus
+  /// The hold flag before and after (a hold or resume keeps the status as it was).
+  wasOnHold     Boolean     @default(false)
+  isOnHold      Boolean     @default(false)
+  reason        String      @db.VarChar(500)
+  /// Set when the change was a provider's / technician's request that an admin approved.
+  approvedByName String?    @db.VarChar(120)
+  createdAt     DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+enum OrderStatusRequestState {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A provider's or technician's ask to hold or cancel their order. Nothing changes until an admin approves it.
+model OrderStatusRequest {
+  id              String                  @id @default(uuid())
+  orderId         String
+  requestedById   String
+  requestedByRole UserRole
+  requestedByName String?                 @db.VarChar(120)
+  /// What is asked: CANCELLED, or hold (onHold true, toStatus null).
+  toStatus        OrderStatus?
+  onHold          Boolean                 @default(false)
+  reason          String                  @db.VarChar(500)
+  state           OrderStatusRequestState @default(PENDING)
+  decidedById     String?
+  decidedByName   String?                 @db.VarChar(120)
+  /// The admin's note, required when rejecting.
+  decisionNote    String?                 @db.VarChar(500)
+  decidedAt       DateTime?
+  createdAt       DateTime                @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, state])
+  @@index([state, createdAt])
 }
 
 model ProviderReview {
