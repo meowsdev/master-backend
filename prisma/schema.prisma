@@ -1324,6 +1324,38 @@ model LevelSetting {
   updatedById   String?
 }
 
+/// The company's public profile an admin edits (logo, name, tagline, about). One row only, id "default"; missing
+/// means nothing set yet. Customers, technicians and providers see it in their Support chat.
+model CompanyProfile {
+  id          String   @id @default("default")
+  name        String?
+  tagline     String?
+  bio         String?
+  logoUrl     String?
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
+/// A store review an admin copies onto the company profile (from Google Play or the App Store), shown to members
+/// beside the company info in their Support chat. Newest review date first.
+model CompanyReview {
+  id               String   @id @default(uuid())
+  reviewerName     String
+  reviewerPhotoUrl String?
+  /// Stars, 1 to 5.
+  rating           Int
+  text             String
+  /// Where the review was posted: PLAY_STORE or APP_STORE.
+  source           String
+  /// When the reviewer posted it on the store.
+  reviewedAt       DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  createdById      String?
+
+  @@index([reviewedAt])
+}
+
 /// Platform-wide settings an admin controls. One row only, id "default"; missing means the defaults below.
 model PlatformSetting {
   id                         String   @id @default("default")
