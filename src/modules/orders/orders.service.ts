@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
 import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES, ORDER_STATUS_STAFF_ROLES } from '../auth/role-policy';
 import { createWithUniqueReference } from './order-reference';
+import { AreaNotCoveredException } from './area-not-covered.exception';
 import { acceptanceStamp, completionStamp } from './order-view';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
@@ -105,11 +106,9 @@ export class OrdersService {
       const customerRow = await this.prisma.customerProfile.findUnique({ where: { id: customerId }, select: { userId: true } });
       const eligibleIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
       if (eligibleIds.length === 0) {
-        throw new BadRequestException(
-          serviceLocation
-            ? 'No service provider covers this area for this service right now. Please try another area or try again shortly.'
-            : 'No service provider offers this service right now. Please try again shortly.',
-        );
+        // In an area: the placement service keeps the request for staff (UnservedOrderRequestsService).
+        if (serviceLocation) throw new AreaNotCoveredException();
+        throw new BadRequestException('No service provider offers this service right now. Please try again shortly.');
       }
       // The order row needs a provider; this one only stands in until someone accepts and replaces it.
       providerId = eligibleIds[0];

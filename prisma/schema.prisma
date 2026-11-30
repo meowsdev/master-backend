@@ -1431,3 +1431,37 @@ model ProviderTermsAcceptance {
 
   @@index([providerId, version])
 }
+
+/// An order no provider could take: nobody covers that area for that service yet. The order itself is not made;
+/// this keeps the request so staff can see the demand and tell the customer once the area is covered.
+model UnservedOrderRequest {
+  id             String    @id @default(uuid())
+  /// The customer (a User id) the order was for.
+  customerUserId String
+  categoryId     String?
+  serviceId      String?
+  /// What was asked for, as the customer or staff saw it.
+  serviceName    String
+  districtId     Int
+  upazilaId      Int
+  addressDetail  String?
+  scheduledDate  DateTime?
+  timeSlot       String?
+  description    String?
+  /// The priced lines of the order that could not be placed (empty for custom / quotation orders).
+  lines          Json      @default("[]")
+  totalAmount    Decimal?  @db.Decimal(10, 2)
+  /// Who tried to place it: CUSTOMER, ADMIN or PROVIDER.
+  createdByRole  String
+  createdById    String?
+  /// OPEN (nobody handled it yet), NOTIFIED (the customer was told the area is covered) or CLOSED.
+  status         String    @default("OPEN")
+  adminNote      String?
+  handledById    String?
+  handledAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([districtId, upazilaId])
+}

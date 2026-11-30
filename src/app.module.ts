@@ -26,6 +26,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { OrderPlacementModule } from './modules/order-placement/order-placement.module';
 import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module';
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
+import { UnservedOrderRequestsModule } from './modules/unserved-order-requests/unserved-order-requests.module';
 import { ProviderTermsModule } from './modules/provider-terms/provider-terms.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { OrderPaymentTipModule } from './modules/order-payment-tip/order-payment-tip.module';
@@ -73,6 +74,7 @@ import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
     OrderPlacementModule,
     PlatformSettingsModule,
     CompanyProfileModule,
+    UnservedOrderRequestsModule,
     ProviderTermsModule,
     UploadsModule,
     OrderPaymentTipModule,

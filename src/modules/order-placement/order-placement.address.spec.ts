@@ -9,7 +9,7 @@ function build(savedAddress: { id: string } | null) {
     userAddress: { findFirst: jest.fn().mockResolvedValue(savedAddress), update: jest.fn(), create: jest.fn() },
   };
   const prisma = { $transaction: jest.fn<Promise<unknown>, [(client: typeof tx) => unknown]>(async (callback) => callback(tx)) };
-  const service = new OrderPlacementService(prisma as never, {} as never, {} as never);
+  const service = new OrderPlacementService(prisma as never, {} as never, {} as never, {} as never);
   // The step that runs once the order is placed.
   const remember = (service as unknown as { rememberAddress: (userId: string, body: PlaceOrderDto) => Promise<void> }).rememberAddress.bind(service);
   return { remember, tx, prisma };

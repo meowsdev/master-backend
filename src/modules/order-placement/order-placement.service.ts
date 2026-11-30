@@ -5,6 +5,8 @@ import { OrderCreator, Prisma, PriceUnit, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LocationsService } from '../locations/locations.service';
 import { OrderOrigin, OrdersService } from '../orders/orders.service';
+import { AreaNotCoveredException } from '../orders/area-not-covered.exception';
+import { UnservedOrderDraft, UnservedOrderRequestsService } from '../unserved-order-requests/unserved-order-requests.service';
 import { AdminCustomOrderDto, QuotationOrderDto, AdminPlaceCartOrderDto, AdminPlaceOrderDto, CustomerCustomOrderDto, OrderPlaceFieldsDto, PlaceCartOrderDto, PlaceOrderDto, QuoteCartDto, QuoteOrderDto } from './dto/place-order.dto';
 import { ensureCustomService } from './custom-service';
 import { assertQuoteHasNoPhoneNumber, buildQuoteItems } from '../order-quote/order-quote.service';
@@ -31,7 +33,21 @@ export class OrderPlacementService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly locations: LocationsService,
+    private readonly unserved: UnservedOrderRequestsService,
   ) {}
+
+  /**
+   * Creates the order; when no provider covers its area, keeps the request for staff (it is not an order) and
+   * still refuses it, with the saved request's id, so the customer is told we will let them know.
+   */
+  private async createOrder(create: () => ReturnType<OrdersService['create']>, draft: () => UnservedOrderDraft) {
+    try {
+      return await create();
+    } catch (error) {
+      if (!(error instanceof AreaNotCoveredException)) throw error;
+      throw new AreaNotCoveredException(await this.unserved.record(draft()));
+    }
+  }
 
   /**
    * Public: everything the Place Order panel needs. Main services (categories)
@@ -130,7 +146,10 @@ export class OrderPlacementService {
     const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
     const serviceId = await ensureCustomService(this.prisma);
     const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
-    const order = await this.orders.create({ serviceId, originalPrice: dto.price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin });
+    const order = await this.createOrder(
+      () => this.orders.create({ serviceId, originalPrice: dto.price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin }),
+      () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price }),
+    );
 
     const priceLine = { label: subServiceName, unitPrice: dto.price, count: 1, amount: dto.price };
     try {
@@ -256,7 +275,10 @@ export class OrderPlacementService {
     const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
     const serviceId = await ensureCustomService(this.prisma);
     const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
-    const order = await this.orders.create({ serviceId, originalPrice: 0 }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, isPricePending: true });
+    const order = await this.createOrder(
+      () => this.orders.create({ serviceId, originalPrice: 0 }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, isPricePending: true }),
+      () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `Quotation: ${mainServiceName} · ${subServiceName}`, description: dto.description, lines: items, totalAmount }),
+    );
 
     try {
       await this.prisma.$transaction([
@@ -315,11 +337,9 @@ export class OrderPlacementService {
     }
 
     // Reuses the order rules: provider matching and one active order per service.
-    const order = await this.orders.create(
-      { serviceId: subService.id, originalPrice: quote.total },
-      user,
-      { districtId: dto.districtId, upazilaId: dto.upazilaId },
-      { origin },
+    const order = await this.createOrder(
+      () => this.orders.create({ serviceId: subService.id, originalPrice: quote.total }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { origin }),
+      () => ({ ...this.draftPlace(dto, user.id, origin), categoryId: subService.categoryId, serviceId: subService.id, serviceName: subService.name, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
     );
 
     const quantity = quote.lines[0].count;
@@ -407,10 +427,12 @@ export class OrderPlacementService {
     this.assertPlace(dto);
 
     const serviceIds = [...new Set(picked.map((item) => item.variant.serviceId))];
-    const order = await this.orders.create({ serviceId: serviceIds[0], originalPrice: quote.total }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { serviceIds, origin });
-
     const firstName = picked[0].variant.service.name;
     const title = picked.length === 1 ? firstName : `${firstName} +${picked.length - 1}`;
+    const order = await this.createOrder(
+      () => this.orders.create({ serviceId: serviceIds[0], originalPrice: quote.total }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { serviceIds, origin }),
+      () => ({ ...this.draftPlace(dto, user.id, origin), categoryId: dto.categoryId, serviceId: serviceIds[0], serviceName: title, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
+    );
     try {
       await this.prisma.$transaction([
         ...picked.map((item, index) =>
@@ -452,7 +474,10 @@ export class OrderPlacementService {
     this.assertPlace(dto);
 
     const serviceId = await ensureCategoryCustomService(this.prisma, category.id);
-    const order = await this.orders.create({ serviceId, originalPrice: 0 }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { serviceIds: [serviceId], isPricePending: true });
+    const order = await this.createOrder(
+      () => this.orders.create({ serviceId, originalPrice: 0 }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { serviceIds: [serviceId], isPricePending: true }),
+      () => ({ ...this.draftPlace(dto, user.id), categoryId: category.id, serviceName: `Custom: ${category.name}`, description: dto.description }),
+    );
 
     const name = `Custom: ${category.name}`.slice(0, 100);
     try {
@@ -469,6 +494,24 @@ export class OrderPlacementService {
 
     await this.rememberAddress(user.id, dto);
     return { order, quote: { lines: [], total: 0 } };
+  }
+
+  /** The place, time and who of an order that could not be placed. */
+  private draftPlace(
+    dto: Pick<OrderPlaceFieldsDto, 'districtId' | 'upazilaId' | 'addressDetail' | 'scheduledDate' | 'timeSlot'>,
+    customerUserId: string,
+    origin?: OrderOrigin,
+  ): Omit<UnservedOrderDraft, 'serviceName'> {
+    return {
+      customerUserId,
+      createdByRole: origin?.createdByRole ?? OrderCreator.CUSTOMER,
+      createdById: origin?.createdById ?? customerUserId,
+      districtId: dto.districtId,
+      upazilaId: dto.upazilaId,
+      addressDetail: dto.addressDetail,
+      scheduledDate: dto.scheduledDate,
+      timeSlot: dto.timeSlot,
+    };
   }
 
   private assertPlace(dto: OrderPlaceFieldsDto) {

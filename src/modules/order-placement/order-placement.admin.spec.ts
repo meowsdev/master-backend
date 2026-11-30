@@ -13,7 +13,7 @@ function build(existing: { id: string; role: string; status: string } | null) {
       create: jest.fn().mockResolvedValue({ id: 'new-user', role: 'CUSTOMER', status: 'ACTIVE' }),
     },
   };
-  const service = new OrderPlacementService(prisma as never, {} as never, {} as never);
+  const service = new OrderPlacementService(prisma as never, {} as never, {} as never, {} as never);
   const placeOrder = jest.spyOn(service, 'placeOrder').mockResolvedValue({ order: {} } as never);
   return { service, prisma, placeOrder };
 }
@@ -53,7 +53,7 @@ describe('OrderPlacementService.lookupCustomer (admin New order form)', () => {
       userAddress: { findFirst: jest.fn().mockResolvedValue(saved) },
       orderBookingDetail: { findFirst: jest.fn().mockResolvedValue(lastOrder) },
     };
-    return { service: new OrderPlacementService(prisma as never, {} as never, {} as never), prisma };
+    return { service: new OrderPlacementService(prisma as never, {} as never, {} as never, {} as never), prisma };
   }
   const customer = { id: 'c1', name: 'Rafi', role: 'CUSTOMER', status: 'ACTIVE', districtId: 1, upazilaId: 9 };
 
@@ -110,7 +110,7 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
     };
     const orders = { create: jest.fn().mockResolvedValue({ id: 'o1' }) };
     const locations = { isValidLocation: jest.fn().mockReturnValue(true) };
-    const service = new OrderPlacementService(prisma as never, orders as never, locations as never);
+    const service = new OrderPlacementService(prisma as never, orders as never, locations as never, {} as never);
     // Saving the place to the profile is covered elsewhere.
     jest.spyOn(service as unknown as { rememberAddress: () => Promise<void> }, 'rememberAddress').mockResolvedValue();
     return { service, prisma, orders };
@@ -138,7 +138,7 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
 describe('OrderPlacementService.originFor (who is booking for a customer)', () => {
   function buildOrigin(provider: { id: string; kycGraceUntil?: Date | null; kyc?: { status: string } | null } | null) {
     const prisma = { providerProfile: { findUnique: jest.fn().mockResolvedValue(provider) } };
-    return new OrderPlacementService(prisma as never, {} as never, {} as never);
+    return new OrderPlacementService(prisma as never, {} as never, {} as never, {} as never);
   }
 
   it('tags a staff booking as ADMIN, dispatched as usual', async () => {
