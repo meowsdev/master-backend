@@ -360,6 +360,14 @@ export class ProviderKycService {
   }
 
   /** Staff: one provider's KYC by their user id, with their phone (null when they never sent one). */
+  /** Verifications sent and waiting for an admin (a saved but unsent form does not count). */
+  async countRequests() {
+    const count = await this.prisma.providerKyc.count({
+      where: { status: KycStatus.PENDING, submittedAt: { not: null } },
+    });
+    return { count };
+  }
+
   async findForMember(memberUserId: string) {
     const provider = await this.prisma.providerProfile.findUnique({
       where: { userId: memberUserId },

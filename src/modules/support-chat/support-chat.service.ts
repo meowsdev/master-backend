@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { KycStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 
@@ -13,6 +13,20 @@ const ROLES_BY_DIRECTORY: Record<'PROVIDER' | 'TECHNICIAN' | 'CUSTOMER', UserRol
   PROVIDER: [UserRole.PROVIDER],
   TECHNICIAN: [UserRole.TECHNICIAN],
   CUSTOMER: [UserRole.CUSTOMER],
+};
+
+/** A verification sent and waiting for an admin (a saved but unsent form has no submittedAt). */
+const KYC_REQUEST = { status: KycStatus.PENDING, submittedAt: { not: null } };
+
+/**
+ * Where a provider's verification stands, for the providers list: APPROVED, REQUEST (sent, waiting for an admin),
+ * REJECTED, or NOT_SENT (never sent).
+ */
+export type DirectoryKycStatus = 'APPROVED' | 'REQUEST' | 'REJECTED' | 'NOT_SENT';
+const directoryKycStatus = (kyc: { status: KycStatus; submittedAt: Date | null } | null | undefined): DirectoryKycStatus => {
+  if (kyc?.status === KycStatus.APPROVED) return 'APPROVED';
+  if (kyc?.status === KycStatus.REJECTED) return 'REJECTED';
+  return kyc?.submittedAt ? 'REQUEST' : 'NOT_SENT';
 };
 
 export const isSupportStaff = (role: string) => STAFF_ROLES.includes(role as UserRole);
@@ -32,9 +46,14 @@ export class SupportChatService {
     this.assertStaff(viewer);
     const term = search?.trim();
 
+    const isProviders = role === 'PROVIDER';
     const members = await this.prisma.user.findMany({
       where: {
-        role: { in: ROLES_BY_DIRECTORY[role] },
+        // The providers list also has customers who sent a verification to become a provider (they stay customers
+        // until approved), so an admin finds every request in one place.
+        ...(isProviders
+          ? { OR: [{ role: { in: ROLES_BY_DIRECTORY[role] } }, { role: UserRole.CUSTOMER, providerProfile: { kyc: KYC_REQUEST } }] }
+          : { role: { in: ROLES_BY_DIRECTORY[role] } }),
         ...(term
           ? {
               OR: [
@@ -54,6 +73,7 @@ export class SupportChatService {
         role: true,
         status: true,
         isRestricted: true,
+        providerProfile: { select: { kyc: { select: { status: true, submittedAt: true } } } },
         supportThread: {
           select: {
             id: true,
@@ -67,7 +87,7 @@ export class SupportChatService {
     });
 
     const rows = await Promise.all(
-      members.map(async ({ supportThread, ...member }) => {
+      members.map(async ({ supportThread, providerProfile, ...member }) => {
         const lastMessage = supportThread?.messages[0] ?? null;
         const unreadCount = supportThread
           ? await this.prisma.supportMessage.count({
@@ -78,7 +98,14 @@ export class SupportChatService {
               },
             })
           : 0;
-        return { ...member, threadId: supportThread?.id ?? null, lastMessage, unreadCount };
+        return {
+          ...member,
+          // Providers only: their verification, so the list can show requests and unverified providers.
+          ...(isProviders ? { kycStatus: directoryKycStatus(providerProfile?.kyc), kycSubmittedAt: providerProfile?.kyc?.submittedAt ?? null } : {}),
+          threadId: supportThread?.id ?? null,
+          lastMessage,
+          unreadCount,
+        };
       }),
     );
 

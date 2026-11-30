@@ -144,6 +144,15 @@ export class ProviderKycController {
     res.sendFile(this.kyc.filePath(key, req.user));
   }
 
+  @Get('requests/count')
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @ApiOperation({
+    summary: 'ADMIN / MANAGER: how many verifications are sent and waiting for an admin (the rail badge)',
+  })
+  countRequests() {
+    return this.kyc.countRequests();
+  }
+
   @Get('member/:userId')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
