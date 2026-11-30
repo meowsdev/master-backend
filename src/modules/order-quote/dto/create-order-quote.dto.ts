@@ -4,6 +4,8 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -14,6 +16,14 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+export const QUOTE_ITEM_TYPES = ['PARTS', 'TOOLS', 'LABOUR', 'OTHER'] as const;
+export type QuoteItemType = (typeof QUOTE_ITEM_TYPES)[number];
+
+/**
+ * One line of a price (quotation). `label` and `amount` are all an old client sends. A quotation line can also say
+ * what kind it is, what it is for, how many at what price (then the amount is worked out from them), and whether it
+ * may not be needed (listed, but not counted in the total).
+ */
 export class OrderQuoteItemDto {
   @ApiProperty({ example: 'Compressor repair (labour)' })
   @IsString()
@@ -26,13 +36,45 @@ export class OrderQuoteItemDto {
   @Min(1)
   @Max(1_000_000)
   amount!: number;
+
+  @ApiPropertyOptional({ enum: QUOTE_ITEM_TYPES })
+  @IsOptional()
+  @IsIn(QUOTE_ITEM_TYPES)
+  type?: QuoteItemType;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  purpose?: string;
+
+  @ApiPropertyOptional({ minimum: 0.01 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(100_000)
+  quantity?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000)
+  unitPrice?: number;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isOptional?: boolean;
 }
 
 export class CreateOrderQuoteDto {
   @ApiProperty({ type: [OrderQuoteItemDto] })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(40)
   @ValidateNested({ each: true })
   @Type(() => OrderQuoteItemDto)
   items!: OrderQuoteItemDto[];

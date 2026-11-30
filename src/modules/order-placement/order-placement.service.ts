@@ -5,8 +5,9 @@ import { OrderCreator, Prisma, PriceUnit, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LocationsService } from '../locations/locations.service';
 import { OrderOrigin, OrdersService } from '../orders/orders.service';
-import { AdminCustomOrderDto, AdminPlaceCartOrderDto, AdminPlaceOrderDto, CustomerCustomOrderDto, OrderPlaceFieldsDto, PlaceCartOrderDto, PlaceOrderDto, QuoteCartDto, QuoteOrderDto } from './dto/place-order.dto';
+import { AdminCustomOrderDto, QuotationOrderDto, AdminPlaceCartOrderDto, AdminPlaceOrderDto, CustomerCustomOrderDto, OrderPlaceFieldsDto, PlaceCartOrderDto, PlaceOrderDto, QuoteCartDto, QuoteOrderDto } from './dto/place-order.dto';
 import { ensureCustomService } from './custom-service';
+import { assertQuoteHasNoPhoneNumber, buildQuoteItems } from '../order-quote/order-quote.service';
 import { kycAllowsOrders } from '../provider-kyc/kyc-rules';
 import { ensureCategoryCustomService } from '../catalog/catalog-custom';
 import { calculateCartQuote, calculateQuote, PriceLine, PricedAnswer } from './order-pricing';
@@ -230,6 +231,73 @@ export class OrderPlacementService {
       orderBy: { createdAt: 'asc' },
       select: { id: true, name: true, role: true, status: true, districtId: true, upazilaId: true },
     });
+  }
+
+  /**
+   * The + button's Quotation (a provider or an admin): a custom order with no fixed price, made together with its
+   * first price (the quotation), item by item. A provider's is theirs and running at once; an admin's is offered to
+   * providers like any admin order. The customer talks it over in the order chat; the provider or an admin can edit
+   * the price (OrderQuoteService.send); accepting makes it the order's price, as for any custom order.
+   */
+  async placeQuotationOrder(dto: QuotationOrderDto, origin: OrderOrigin) {
+    const mainServiceName = dto.mainServiceName.trim();
+    const subServiceName = dto.subServiceName.trim();
+    if (!mainServiceName || !subServiceName) throw new BadRequestException('Write the main service and the sub-service');
+    // Providers and the customer read all of these, so none may carry a phone number.
+    [mainServiceName, subServiceName, dto.description].forEach((text) => assertNoPhoneNumber(text));
+    assertQuoteHasNoPhoneNumber(dto);
+    if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
+      throw new BadRequestException('Please choose a valid district and upazila');
+    }
+    assertValidSchedule(dto.scheduledDate, dto.timeSlot);
+    // Checked before anything is saved: a quotation without a counted line has no price to accept.
+    const { items, totalAmount } = buildQuoteItems(dto.items);
+
+    const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
+    const serviceId = await ensureCustomService(this.prisma);
+    const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
+    const order = await this.orders.create({ serviceId, originalPrice: 0 }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, isPricePending: true });
+
+    try {
+      await this.prisma.$transaction([
+        this.prisma.orderItem.create({
+          data: { orderId: order.id, subServiceId: serviceId, nameSnapshot: subServiceName.slice(0, 100), unitPriceSnapshot: 0, priceUnitSnapshot: PriceUnit.FIXED, quantity: 1, lineTotal: 0 },
+        }),
+        this.prisma.orderBookingDetail.create({
+          data: {
+            orderId: order.id,
+            subServiceId: serviceId,
+            subServiceName,
+            customServiceName: mainServiceName,
+            quantity: 1,
+            description: dto.description?.trim() || null,
+            districtId: dto.districtId,
+            upazilaId: dto.upazilaId,
+            addressDetail: dto.addressDetail.trim(),
+            scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
+            timeSlot: dto.timeSlot,
+            imageUrls: [],
+            priceBreakdown: [],
+          },
+        }),
+        this.prisma.orderQuote.create({
+          data: {
+            orderId: order.id,
+            requestedById: origin.createdById,
+            items: items as unknown as Prisma.InputJsonValue,
+            totalAmount,
+            note: dto.note?.trim() || null,
+          },
+        }),
+      ]);
+    } catch (error) {
+      // Never leave a quotation order behind without its details or its price.
+      await this.prisma.order.delete({ where: { id: order.id } });
+      throw error;
+    }
+
+    await this.rememberAddress(customerId, dto);
+    return { order, quote: { lines: [], total: totalAmount } };
   }
 
   async placeOrder(dto: PlaceOrderDto, user: { id: string; role: UserRole }, origin?: OrderOrigin) {

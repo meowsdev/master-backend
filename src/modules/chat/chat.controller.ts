@@ -104,9 +104,19 @@ export class ChatController {
     }
 
     let targetServiceId = dto.serviceId;
+    // An active service, or one this customer has an order on: admin custom and quotation orders hang off a hidden
+    // (inactive) service, and without this their chat fell back to another service's conversation, so the
+    // customer's messages on such an order were refused ("Order not found in this conversation").
     const service = targetServiceId
       ? await this.prisma.service.findFirst({
-          where: { id: targetServiceId, isActive: true, isDeleted: false },
+          where: {
+            id: targetServiceId,
+            isDeleted: false,
+            OR: [
+              { isActive: true },
+              { orders: { some: { customerId: customerProfile.id } } },
+            ],
+          },
           select: { id: true },
         })
       : null;

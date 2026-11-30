@@ -92,6 +92,9 @@ import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
     LocationsModule,
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_INTERCEPTOR, useClass: ContactPrivacyInterceptor }],
+  providers: [
+    AppService,
+    { provide: APP_INTERCEPTOR, useClass: ContactPrivacyInterceptor },
+  ],
 })
 export class AppModule {}

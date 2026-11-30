@@ -1,7 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { OrderQuoteItemDto } from '../../order-quote/dto/create-order-quote.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsInt,
   IsNotEmpty,
@@ -39,7 +41,12 @@ export class QuoteOrderDto {
   @IsUUID()
   serviceId!: string;
 
-  @ApiPropertyOptional({ minimum: 1, default: 1, description: 'Units (ACs, fans, ...) when the sub-service is priced per unit' })
+  @ApiPropertyOptional({
+    minimum: 1,
+    default: 1,
+    description:
+      'Units (ACs, fans, ...) when the sub-service is priced per unit',
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -76,7 +83,9 @@ export class PlaceOrderDto extends QuoteOrderDto {
   addressDetail!: string;
 
   @ApiProperty({ example: '2026-11-20' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'scheduledDate must be YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'scheduledDate must be YYYY-MM-DD',
+  })
   scheduledDate!: string;
 
   @ApiProperty({ example: '09:00 AM - 11:00 AM' })
@@ -100,7 +109,11 @@ export class CustomerLookupQueryDto {
 
 /** An order an admin places for a customer who did not order through the app. */
 export class AdminPlaceOrderDto extends PlaceOrderDto {
-  @ApiProperty({ example: '+8801712345678', description: 'The customer; created as a customer account if the number is new' })
+  @ApiProperty({
+    example: '+8801712345678',
+    description:
+      'The customer; created as a customer account if the number is new',
+  })
   @IsPhoneNumber()
   customerPhone!: string;
 
@@ -120,7 +133,11 @@ export const MAX_CUSTOM_ORDER_PRICE = 200000;
  * the details and the price. Everything else (customer, place, time) is the same as any admin order.
  */
 export class AdminCustomOrderDto {
-  @ApiProperty({ example: '+8801712345678', description: 'The customer; created as a customer account if the number is new' })
+  @ApiProperty({
+    example: '+8801712345678',
+    description:
+      'The customer; created as a customer account if the number is new',
+  })
   @IsPhoneNumber()
   customerPhone!: string;
 
@@ -148,7 +165,11 @@ export class AdminCustomOrderDto {
   @MaxLength(1000)
   description?: string;
 
-  @ApiProperty({ example: 2500, minimum: MIN_CUSTOM_ORDER_PRICE, maximum: MAX_CUSTOM_ORDER_PRICE })
+  @ApiProperty({
+    example: 2500,
+    minimum: MIN_CUSTOM_ORDER_PRICE,
+    maximum: MAX_CUSTOM_ORDER_PRICE,
+  })
   @IsInt()
   @Min(MIN_CUSTOM_ORDER_PRICE)
   @Max(MAX_CUSTOM_ORDER_PRICE)
@@ -168,7 +189,9 @@ export class AdminCustomOrderDto {
   addressDetail!: string;
 
   @ApiProperty({ example: '2026-11-20' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'scheduledDate must be YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'scheduledDate must be YYYY-MM-DD',
+  })
   scheduledDate!: string;
 
   @ApiProperty({ example: '09:00 AM - 11:00 AM' })
@@ -191,7 +214,10 @@ export class CartItemDto {
 
 /** A cart of one main service's options. Shared by the live quote and the order. */
 export class QuoteCartDto {
-  @ApiProperty({ format: 'uuid', description: 'The main service (chat) the cart belongs to' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'The main service (chat) the cart belongs to',
+  })
   @IsUUID()
   categoryId!: string;
 
@@ -227,7 +253,9 @@ export class OrderPlaceFieldsDto {
   addressDetail!: string;
 
   @ApiProperty({ example: '2026-11-20' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'scheduledDate must be YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'scheduledDate must be YYYY-MM-DD',
+  })
   scheduledDate!: string;
 
   @ApiProperty({ example: '09:00 AM - 11:00 AM' })
@@ -272,7 +300,10 @@ export class PlaceCartOrderDto extends OrderPlaceFieldsDto {
 
 /** The customer's Custom card: a problem not in the catalog. No price; the provider quotes after a free visit. */
 export class CustomerCustomOrderDto extends OrderPlaceFieldsDto {
-  @ApiProperty({ format: 'uuid', description: 'The main service the problem belongs to' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'The main service the problem belongs to',
+  })
   @IsUUID()
   categoryId!: string;
 
@@ -285,7 +316,11 @@ export class CustomerCustomOrderDto extends OrderPlaceFieldsDto {
 
 /** A cart an admin orders for a customer, identified by phone number (created as a customer if new). */
 export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
-  @ApiProperty({ example: '+8801712345678', description: 'The customer; created as a customer account if the number is new' })
+  @ApiProperty({
+    example: '+8801712345678',
+    description:
+      'The customer; created as a customer account if the number is new',
+  })
   @IsPhoneNumber()
   customerPhone!: string;
 
@@ -294,4 +329,27 @@ export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
   @IsString()
   @MaxLength(100)
   customerName?: string;
+}
+
+/**
+ * The + button's Quotation (a provider or an admin): a custom order made with its first price, item by item, for
+ * the customer to accept in the order chat. The same customer, service and place as a custom order, but no fixed
+ * price: the order's price is the quotation the customer accepts.
+ */
+export class QuotationOrderDto extends OmitType(AdminCustomOrderDto, [
+  'price',
+] as const) {
+  @ApiProperty({ type: [OrderQuoteItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => OrderQuoteItemDto)
+  items!: OrderQuoteItemDto[];
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }

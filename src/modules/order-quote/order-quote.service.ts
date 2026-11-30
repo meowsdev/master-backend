@@ -5,18 +5,42 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderStatus, Prisma, QuoteStatus, UserRole } from '@prisma/client';
+import {
+  OrderCreator,
+  OrderStatus,
+  Prisma,
+  QuoteStatus,
+  UserRole,
+} from '@prisma/client';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { isOrderStaff } from '../auth/role-policy';
-import { DEFAULT_COMMISSION_PERCENT, commissionFor } from '../orders/orders.helpers';
+import {
+  DEFAULT_COMMISSION_PERCENT,
+  commissionFor,
+} from '../orders/orders.helpers';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateOrderQuoteDto } from './dto/create-order-quote.dto';
+import {
+  CreateOrderQuoteDto,
+  OrderQuoteItemDto,
+  QuoteItemType,
+} from './dto/create-order-quote.dto';
 
 type Actor = { id: string; role: UserRole };
 
 /** How many quotes a provider may send for one custom order (each new one replaces the unanswered one). */
 export const maxQuotesPerOrder = () =>
   Number(process.env.ORDER_QUOTE_MAX_PER_ORDER) || 3;
+
+/** How many prices a quotation order (made from the + button's Quotation) may get: the first and its edits. */
+export const maxQuotationPrices = () =>
+  Number(process.env.ORDER_QUOTATION_MAX_PRICES) || 10;
+
+/** A quotation order not accepted this long after its latest price (or after a provider took it) goes on hold. */
+export const QUOTATION_ACCEPT_HOURS = 72;
+
+/** The hold reason the 72-hour rule writes; a new price or the customer's acceptance lifts only this hold. */
+export const QUOTATION_AUTO_HOLD_REASON =
+  'Quotation not accepted within 72 hours';
 
 /** The provider can price the job once they have taken it: after the visit, before or during the work. */
 const QUOTABLE_STATUSES: OrderStatus[] = [
@@ -30,15 +54,93 @@ const ORDER_SELECT = {
   isPricePending: true,
   advancePaid: true,
   commissionRate: true,
+  createdByRole: true,
+  isOnHold: true,
+  holdReason: true,
   customer: { select: { userId: true } },
   provider: { select: { userId: true } },
   technician: { select: { userId: true } },
 } as const;
 
+/** A frozen line of a sent price. Old quotes hold only label and amount. */
+export interface QuoteItem {
+  label: string;
+  amount: number;
+  type?: QuoteItemType;
+  purpose?: string | null;
+  quantity?: number;
+  unitPrice?: number;
+  isOptional?: boolean;
+}
+
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
 /**
- * A customer's custom order has no price when it is placed (the visit is free). The provider visits, sends a
- * quote, and the customer accepts it (the quote becomes the order's price and the work can go on) or rejects
- * it (the order is cancelled with nothing to pay).
+ * A quotation order: made by a provider or an admin from the + button's Quotation (not a customer's own custom
+ * order). It is priced like any custom order, and also takes an admin's prices and the 72-hour hold.
+ */
+export const isQuotationOrder = (order: { createdByRole: OrderCreator }) =>
+  order.createdByRole !== OrderCreator.CUSTOMER;
+
+/**
+ * Pure: the frozen lines and the total of a price. A line with a quantity and a unit price gets its amount from
+ * them; a line that may not be needed is listed but not counted.
+ */
+export function buildQuoteItems(dtoItems: OrderQuoteItemDto[]) {
+  const items: QuoteItem[] = dtoItems.map((item) => {
+    const hasBreakdown =
+      item.quantity !== undefined && item.unitPrice !== undefined;
+    const line: QuoteItem = {
+      label: item.label.trim(),
+      amount: hasBreakdown
+        ? roundMoney(item.quantity! * item.unitPrice!)
+        : item.amount,
+    };
+    if (item.type) line.type = item.type;
+    if (item.purpose?.trim()) line.purpose = item.purpose.trim();
+    if (hasBreakdown) {
+      line.quantity = item.quantity;
+      line.unitPrice = item.unitPrice;
+    }
+    if (item.isOptional) line.isOptional = true;
+    return line;
+  });
+  const totalAmount = roundMoney(
+    items
+      .filter((item) => !item.isOptional)
+      .reduce((sum, item) => sum + item.amount, 0),
+  );
+  if (totalAmount <= 0)
+    throw new BadRequestException(
+      'The price needs at least one line that is not optional',
+    );
+  return { items, totalAmount };
+}
+
+/** The customer reads and downloads these, so they cannot carry a phone number. */
+export function assertQuoteHasNoPhoneNumber(dto: CreateOrderQuoteDto) {
+  dto.items.forEach((item) => {
+    assertNoPhoneNumber(item.label);
+    assertNoPhoneNumber(item.purpose);
+  });
+  assertNoPhoneNumber(dto.note);
+}
+
+/** Lifts the 72-hour hold (and only that hold) once there is a new price or the customer has accepted. */
+const liftAutoHold = (order: {
+  isOnHold: boolean;
+  holdReason: string | null;
+}): Prisma.OrderUpdateInput | null =>
+  order.isOnHold && order.holdReason === QUOTATION_AUTO_HOLD_REASON
+    ? { isOnHold: false, holdReason: null, heldAt: null }
+    : null;
+
+/**
+ * A custom order has no price until the customer accepts a quote. A customer's own custom order: the provider
+ * visits and sends a quote. A quotation order (the + button's Quotation, by a provider or an admin): it is made
+ * with its first price. Once a provider has taken it, the order chat opens: the customer asks, the provider or an
+ * admin answers and can edit the price (raise or lower). Accepting makes the quote the order's price; rejecting cancels the order. A quotation order
+ * not accepted within 72 hours of its latest price goes on hold.
  */
 @Injectable()
 export class OrderQuoteService {
@@ -55,33 +157,35 @@ export class OrderQuoteService {
 
   async send(orderId: string, dto: CreateOrderQuoteDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
+    const isQuotation = isQuotationOrder(order);
+    const isAdminOnQuotation = isQuotation && actor.role === UserRole.ADMIN;
     const isWorkingOnOrder =
       order.provider.userId === actor.id ||
       order.technician?.userId === actor.id;
-    if (!isWorkingOnOrder)
+    if (!isWorkingOnOrder && !isAdminOnQuotation)
       throw new ForbiddenException(
-        'Only the provider handling this order can send a price',
+        isQuotation
+          ? 'Only the provider handling this order or an admin can change its price'
+          : 'Only the provider handling this order can send a price',
       );
     if (!order.isPricePending)
       throw new BadRequestException('This order already has a price');
-    if (!QUOTABLE_STATUSES.includes(order.orderStatus))
+    // A price is changed only once a provider has taken the order: the order chat is open then, so the customer
+    // and the provider (or an admin) talk it over first. A pending order's provider is only a stand-in.
+    const canPriceNow = QUOTABLE_STATUSES.includes(order.orderStatus);
+    if (!canPriceNow)
       throw new BadRequestException('Accept the order before sending a price');
 
+    const limit = isQuotation ? maxQuotationPrices() : maxQuotesPerOrder();
     const sent = await this.prisma.orderQuote.count({ where: { orderId } });
-    if (sent >= maxQuotesPerOrder())
+    if (sent >= limit)
       throw new BadRequestException(
-        `A price can be sent at most ${maxQuotesPerOrder()} times`,
+        `A price can be sent at most ${limit} times`,
       );
 
-    // The customer reads these, so they cannot carry the provider's phone number.
-    dto.items.forEach((item) => assertNoPhoneNumber(item.label));
-    assertNoPhoneNumber(dto.note);
-
-    const items = dto.items.map(({ label, amount }) => ({
-      label: label.trim(),
-      amount,
-    }));
-    const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
+    assertQuoteHasNoPhoneNumber(dto);
+    const { items, totalAmount } = buildQuoteItems(dto.items);
+    const resume = liftAutoHold(order);
 
     return this.prisma.$transaction(async (tx) => {
       // A newer price replaces one the customer has not answered yet.
@@ -89,11 +193,14 @@ export class OrderQuoteService {
         where: { orderId, status: QuoteStatus.PENDING },
         data: { status: QuoteStatus.REPLACED, respondedAt: new Date() },
       });
+      // A new price restarts the 72 hours, so the hold they ran out into is lifted.
+      if (resume)
+        await tx.order.update({ where: { id: orderId }, data: resume });
       return tx.orderQuote.create({
         data: {
           orderId,
           requestedById: actor.id,
-          items,
+          items: items as unknown as Prisma.InputJsonValue,
           totalAmount,
           note: dto.note?.trim() || null,
         },
@@ -148,11 +255,15 @@ export class OrderQuoteService {
       if (decision === 'ACCEPTED') {
         await tx.order.update({
           where: { id: order.id },
-          data: acceptedQuotePrices(
-            Number(quote.totalAmount),
-            Number(order.advancePaid),
-            Number(order.commissionRate),
-          ),
+          data: {
+            ...acceptedQuotePrices(
+              Number(quote.totalAmount),
+              Number(order.advancePaid),
+              Number(order.commissionRate),
+            ),
+            // Accepted after the 72 hours ran out: the order carries on.
+            ...(liftAutoHold(order) ?? {}),
+          },
         });
       } else {
         await tx.order.update({
@@ -162,6 +273,52 @@ export class OrderQuoteService {
       }
       return tx.orderQuote.findUniqueOrThrow({ where: { id: quoteId } });
     });
+  }
+
+  /**
+   * The 72-hour rule: a running quotation order whose latest price the customer has not accepted within 72 hours
+   * goes on hold. The hours count from that price, or from when a provider took the order if that was later (an
+   * admin's quotation waits for a provider first). Only the hold flag changes; status and money stay as they are.
+   * Returns how many orders it held.
+   */
+  async holdExpiredQuotations(now = new Date()): Promise<number> {
+    const cutoff = new Date(
+      now.getTime() - QUOTATION_ACCEPT_HOURS * 60 * 60 * 1000,
+    );
+    const candidates = await this.prisma.order.findMany({
+      where: {
+        isPricePending: true,
+        isOnHold: false,
+        createdByRole: { in: [OrderCreator.PROVIDER, OrderCreator.ADMIN] },
+        orderStatus: { in: QUOTABLE_STATUSES },
+        quotes: {
+          some: { status: QuoteStatus.PENDING, createdAt: { lte: cutoff } },
+        },
+        OR: [{ acceptedAt: null }, { acceptedAt: { lte: cutoff } }],
+      },
+      select: { id: true },
+      take: 200,
+    });
+    if (candidates.length === 0) return 0;
+
+    // The same conditions again in the write, so an order accepted or re-priced in between is left alone.
+    const held = await this.prisma.order.updateMany({
+      where: {
+        id: { in: candidates.map((order) => order.id) },
+        isPricePending: true,
+        isOnHold: false,
+        orderStatus: { in: QUOTABLE_STATUSES },
+        quotes: {
+          some: { status: QuoteStatus.PENDING, createdAt: { lte: cutoff } },
+        },
+      },
+      data: {
+        isOnHold: true,
+        holdReason: QUOTATION_AUTO_HOLD_REASON,
+        heldAt: now,
+      },
+    });
+    return held.count;
   }
 }
 
