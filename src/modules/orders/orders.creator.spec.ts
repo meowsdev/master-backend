@@ -203,3 +203,43 @@ describe('the created-by tag on other orders', () => {
     );
   });
 });
+
+describe("a technician's own order (for their provider)", () => {
+  it('goes to their provider with that technician on it', async () => {
+    const { service, prisma } = build(null);
+    Object.assign(prisma, {
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'tp1' }),
+      },
+    });
+    await service.create(
+      order,
+      { id: 'u-c', role: 'CUSTOMER' as never },
+      undefined,
+      {
+        origin: {
+          createdByRole: 'PROVIDER',
+          createdById: 'u-t',
+          ownProviderId: 'p1',
+          technicianId: 'tp1',
+        } as never,
+      },
+    );
+    expect(created(prisma)).toEqual(
+      expect.objectContaining({
+        providerId: 'p1',
+        technicianId: 'tp1',
+        orderStatus: 'IN_PROGRESS',
+        createdById: 'u-t',
+      }),
+    );
+  });
+
+  it("leaves a provider's own order without a technician", async () => {
+    const { service, prisma } = build(null);
+    await service.create(order, undefined, undefined, {
+      origin: providerOrigin,
+    });
+    expect(created(prisma).technicianId).toBeUndefined();
+  });
+});

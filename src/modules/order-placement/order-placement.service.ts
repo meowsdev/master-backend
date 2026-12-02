@@ -119,12 +119,49 @@ export class OrderPlacementService {
    * provider for their own customer (the order is theirs at once, charged by the admin's provider-order rule).
    */
   async originFor(user: { id: string; role: UserRole }): Promise<OrderOrigin> {
+    if (user.role === UserRole.TECHNICIAN) return this.technicianOrigin(user.id);
     if (user.role !== UserRole.PROVIDER) return { createdByRole: OrderCreator.ADMIN, createdById: user.id };
     const provider = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true, kycGraceUntil: true, kyc: { select: { status: true } } } });
     if (!provider) throw new BadRequestException('Provider profile not found');
     // Same rule as getting offers: verified, or still in the grace period of a provider from before KYC.
     if (!kycAllowsOrders(provider)) throw new ForbiddenException('Complete your verification (KYC) and wait for approval before creating orders');
     return { createdByRole: OrderCreator.PROVIDER, createdById: user.id, ownProviderId: provider.id };
+  }
+
+  /**
+   * A technician creates an order for the provider they work under: it is that provider's own order (theirs at once,
+   * charged by the provider-order rule, only while the provider may take orders) with this technician on it. Recorded
+   * as made by the provider's side (there is no TECHNICIAN creator), with the technician's account as its creator.
+   */
+  private async technicianOrigin(userId: string): Promise<OrderOrigin> {
+    const technician = await this.prisma.technicianProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        providerAgency: {
+          select: {
+            id: true,
+            kycGraceUntil: true,
+            kyc: { select: { status: true } },
+          },
+        },
+      },
+    });
+    const provider = technician?.providerAgency;
+    if (!technician || !provider)
+      throw new ForbiddenException(
+        "You are not in a provider's team, so you cannot create orders",
+      );
+    if (!kycAllowsOrders(provider))
+      throw new ForbiddenException(
+        'Your provider must complete verification (KYC) before orders can be created',
+      );
+    return {
+      createdByRole: OrderCreator.PROVIDER,
+      createdById: userId,
+      ownProviderId: provider.id,
+      technicianId: technician.id,
+    };
   }
 
   /**

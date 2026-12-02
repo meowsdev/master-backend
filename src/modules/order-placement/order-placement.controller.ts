@@ -192,13 +192,15 @@ export class OrderPlacementController {
    * theirs at once (never offered to other providers) and is charged by the admin's provider-order rule.
    * There is no customer lookup for providers: they must not read other people's names and addresses.
    */
+  // A technician uses it too: the order is their provider's, with the technician on it (originFor).
   @Post('provider/custom')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER)
+  @Roles(UserRole.PROVIDER, UserRole.TECHNICIAN)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'PROVIDER: own order for a service not in the catalog',
+    summary:
+      "PROVIDER / TECHNICIAN: own order (a technician's goes to their provider) for a service not in the catalog",
   })
   async providerPlaceCustom(
     @Body() dto: AdminCustomOrderDto,

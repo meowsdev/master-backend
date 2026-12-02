@@ -164,3 +164,79 @@ describe('OrderPlacementService.originFor (who is booking for a customer)', () =
     await expect(buildOrigin(null).originFor({ id: 'u1', role: 'PROVIDER' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('OrderPlacementService.originFor (a technician booking for their provider)', () => {
+  function buildTechnicianOrigin(
+    technician: {
+      id: string;
+      providerAgency: {
+        id: string;
+        kycGraceUntil?: Date | null;
+        kyc?: { status: string } | null;
+      } | null;
+    } | null,
+  ) {
+    const prisma = {
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue(technician),
+      },
+    };
+    return new OrderPlacementService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  }
+
+  it("gives the order to the technician's provider, with the technician on it", async () => {
+    const technician = {
+      id: 'tp1',
+      providerAgency: {
+        id: 'pp1',
+        kycGraceUntil: null,
+        kyc: { status: 'APPROVED' },
+      },
+    };
+    await expect(
+      buildTechnicianOrigin(technician).originFor({
+        id: 't1',
+        role: 'TECHNICIAN',
+      }),
+    ).resolves.toEqual({
+      createdByRole: 'PROVIDER',
+      createdById: 't1',
+      ownProviderId: 'pp1',
+      technicianId: 'tp1',
+    });
+  });
+
+  it('refuses a technician who is not in any provider team', async () => {
+    await expect(
+      buildTechnicianOrigin({ id: 'tp1', providerAgency: null }).originFor({
+        id: 't1',
+        role: 'TECHNICIAN',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      buildTechnicianOrigin(null).originFor({ id: 't1', role: 'TECHNICIAN' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('refuses while their provider is not verified and has no grace', async () => {
+    const technician = {
+      id: 'tp1',
+      providerAgency: {
+        id: 'pp1',
+        kycGraceUntil: null,
+        kyc: { status: 'PENDING' },
+      },
+    };
+    await expect(
+      buildTechnicianOrigin(technician).originFor({
+        id: 't1',
+        role: 'TECHNICIAN',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
