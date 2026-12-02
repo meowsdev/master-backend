@@ -1,0 +1,80 @@
+import { ForbiddenException } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { PublicProfileService } from './public-profile.service';
+
+const provider = {
+  id: 'p-user',
+  name: 'Rahim',
+  username: null,
+  profilePhoto: null,
+  role: UserRole.PROVIDER,
+  districtId: 1,
+  upazilaId: 2,
+  providerProfile: { id: 'p-prof', rating: 4.5, companyName: null },
+  customerProfile: null,
+};
+
+function makePrisma(sharedOrder: boolean) {
+  return {
+    user: { findUnique: jest.fn().mockResolvedValue(provider) },
+    order: {
+      findFirst: jest.fn().mockResolvedValue(sharedOrder ? { id: 'o1' } : null),
+      count: jest.fn().mockResolvedValue(3),
+    },
+    providerReview: {
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    serviceAssignee: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          service: {
+            id: 's1',
+            name: 'AC Doctor',
+            nameBn: null,
+            category: { id: 'm1', name: 'AC Service' },
+          },
+        },
+      ]),
+    },
+    providerServiceArea: {
+      findMany: jest.fn().mockResolvedValue([{ districtId: 1, upazilaId: 2 }]),
+    },
+  };
+}
+
+describe('PublicProfileService', () => {
+  it('refuses a customer who shares no order with the provider', async () => {
+    const service = new PublicProfileService(makePrisma(false) as never);
+    await expect(
+      service.get({ id: 'c-user', role: UserRole.CUSTOMER }, 'p-user'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('shows services, areas and rating to someone in the same order, and only public reviews', async () => {
+    const prisma = makePrisma(true);
+    const profile = await new PublicProfileService(prisma as never).get(
+      { id: 'c-user', role: UserRole.CUSTOMER },
+      'p-user',
+    );
+    expect(profile.services).toHaveLength(1);
+    expect(profile.areas).toEqual([{ districtId: 1, upazilaId: 2 }]);
+    expect(profile.stats).toMatchObject({
+      rating: 4.5,
+      count: 1,
+      completedOrders: 3,
+    });
+    expect(prisma.providerReview.count).toHaveBeenCalledWith({
+      where: { providerId: 'p-prof', isPublic: true },
+    });
+  });
+
+  it('lets staff open anyone without a shared order', async () => {
+    const prisma = makePrisma(false);
+    await new PublicProfileService(prisma as never).get(
+      { id: 'a-user', role: UserRole.ADMIN },
+      'p-user',
+    );
+    expect(prisma.order.findFirst).not.toHaveBeenCalled();
+  });
+});
