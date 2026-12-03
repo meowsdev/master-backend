@@ -1,0 +1,70 @@
+import {
+  EMPTY_SHOWCASE,
+  SHOWCASE_LIMITS,
+  cleanShowcase,
+  safePhone,
+  safeUrl,
+} from './company-showcase';
+
+describe('cleanShowcase: what an admin saves for the Support drawer', () => {
+  it('turns nothing (or junk) into the empty showcase', () => {
+    expect(cleanShowcase(undefined)).toEqual(EMPTY_SHOWCASE);
+    expect(cleanShowcase('hello')).toEqual(EMPTY_SHOWCASE);
+    expect(cleanShowcase({ stats: 'x', whyUs: [], app: 5 })).toEqual(
+      EMPTY_SHOWCASE,
+    );
+  });
+
+  it('keeps good rows, trims text, drops empty rows and caps every list', () => {
+    const stats = Array.from({ length: 9 }, (_, index) => ({
+      value: ` ${index}+ `,
+      label: 'Orders',
+    }));
+    const result = cleanShowcase({
+      stats: [{ value: '', label: 'no number' }, ...stats],
+    });
+    expect(result.stats).toHaveLength(SHOWCASE_LIMITS.stats);
+    expect(result.stats[0]).toEqual({ value: '0+', label: 'Orders' });
+  });
+
+  it('allows only the known icons, falling back to "verified"', () => {
+    const result = cleanShowcase({
+      whyUs: {
+        title: 'Why',
+        items: [
+          { icon: 'mask', label: 'Masks' },
+          { icon: '<script>', label: 'Gloves' },
+        ],
+      },
+    });
+    expect(result.whyUs.items.map((item) => item.icon)).toEqual([
+      'mask',
+      'verified',
+    ]);
+  });
+
+  it('keeps only http(s) links and dialable numbers', () => {
+    expect(safeUrl('https://youtu.be/abc')).toBe('https://youtu.be/abc');
+    expect(safeUrl('javascript:alert(1)')).toBeNull();
+    expect(safeUrl('not a link')).toBeNull();
+    expect(safePhone('16516')).toBe('16516');
+    expect(safePhone('+880 1700-000000')).toBe('+8801700000000');
+    expect(safePhone('call us')).toBeNull();
+
+    const result = cleanShowcase({
+      app: {
+        title: 'Get the app',
+        playStoreUrl: 'javascript:void(0)',
+        appStoreUrl: 'https://apps.apple.com/x',
+      },
+      stories: {
+        items: [
+          { quote: 'Great', name: 'Rina', videoUrl: 'data:text/html,hi' },
+        ],
+      },
+    });
+    expect(result.app.playStoreUrl).toBeNull();
+    expect(result.app.appStoreUrl).toBe('https://apps.apple.com/x');
+    expect(result.stories.items[0].videoUrl).toBeNull();
+  });
+});

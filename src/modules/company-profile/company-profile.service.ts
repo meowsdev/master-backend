@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateCompanyProfileDto } from './dto/update-company-profile.dto';
+import { CompanyShowcase, cleanShowcase } from './company-showcase';
 import {
   CreateCompanyReviewDto,
   UpdateCompanyReviewDto,
@@ -14,6 +15,8 @@ export interface CompanyProfileView {
   tagline: string | null;
   bio: string | null;
   logoUrl: string | null;
+  /** The Support drawer's sections; null until an admin saves them (the drawer then shows only the basics). */
+  showcase: CompanyShowcase | null;
   updatedAt: Date | null;
 }
 
@@ -22,6 +25,7 @@ const EMPTY: CompanyProfileView = {
   tagline: null,
   bio: null,
   logoUrl: null,
+  showcase: null,
   updatedAt: null,
 };
 
@@ -44,6 +48,8 @@ export class CompanyProfileService {
       tagline: row.tagline,
       bio: row.bio,
       logoUrl: row.logoUrl,
+      // Cleaned on the way out too, so a row written by hand can never break the drawer.
+      showcase: row.showcase === null ? null : cleanShowcase(row.showcase),
       updatedAt: row.updatedAt,
     };
   }
@@ -57,6 +63,11 @@ export class CompanyProfileService {
       tagline: clean(dto.tagline),
       bio: clean(dto.bio),
       logoUrl: clean(dto.logoUrl),
+      // Left out = unchanged; sent = replaced whole by its cleaned copy.
+      showcase:
+        dto.showcase === undefined
+          ? undefined
+          : (cleanShowcase(dto.showcase) as unknown as Prisma.InputJsonValue),
       updatedById: adminId,
     };
     await this.prisma.companyProfile.upsert({

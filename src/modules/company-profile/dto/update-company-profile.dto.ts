@@ -1,4 +1,5 @@
 import {
+  IsObject,
   IsOptional,
   IsString,
   IsUrl,
@@ -37,4 +38,12 @@ export class UpdateCompanyProfileDto {
     { message: 'Logo must be an uploaded image address' },
   )
   logoUrl?: string;
+
+  /**
+   * The Support drawer's sections (numbers, why choose us, how it works, stories, app, hotline). Sent whole; the
+   * server keeps only what fits (company-showcase.ts: cleanShowcase), so a field left out of it is cleared.
+   */
+  @IsOptional()
+  @IsObject()
+  showcase?: Record<string, unknown>;
 }

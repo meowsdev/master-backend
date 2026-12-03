@@ -1379,6 +1379,9 @@ model CompanyProfile {
   tagline     String?
   bio         String?
   logoUrl     String?
+  /// The admin-edited sections of the Support drawer (numbers, why choose us, how it works, stories, app, hotline);
+  /// shape and limits in company-profile/company-showcase.ts. null = none set yet.
+  showcase    Json?
   updatedAt   DateTime @updatedAt
   updatedById String?
 }

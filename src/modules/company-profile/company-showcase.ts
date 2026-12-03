@@ -1,0 +1,177 @@
+/**
+ * The company profile's showcase: the sections members see in the Support drawer, top to bottom, all edited by an
+ * admin. Every text is short and every list capped, so a bad save can never break the drawer. Links must be http(s)
+ * (a phone number is stored as digits and dialled by the app), and icons come from a fixed list.
+ */
+
+/** The icons an admin may pick for a "why choose us" point. The web maps each to a Hugeicon. */
+export const SHOWCASE_ICONS = [
+  'mask',
+  'support',
+  'sanitizer',
+  'glove',
+  'shield',
+  'verified',
+  'clock',
+  'wallet',
+  'star',
+  'home',
+  'tools',
+  'thumbsUp',
+] as const;
+export type ShowcaseIcon = (typeof SHOWCASE_ICONS)[number];
+
+export interface CompanyShowcase {
+  /** Big numbers right under the name, e.g. "১৫,০০০+" "সার্ভিস প্রোভাইডার". Up to 4. */
+  stats: { value: string; label: string }[];
+  /** Why choose us: a heading, up to 6 points with an icon, and one picture. */
+  whyUs: {
+    title: string;
+    items: { icon: ShowcaseIcon; label: string }[];
+    imageUrl: string | null;
+  };
+  /** How it works: a heading, up to 5 numbered steps, and an optional video (e.g. YouTube). */
+  howItWorks: {
+    title: string;
+    steps: { title: string; text: string }[];
+    videoUrl: string | null;
+  };
+  /** Customer stories: a heading and up to 10 quotes, each with a name, a line about them, a photo and a video. */
+  stories: {
+    title: string;
+    items: {
+      quote: string;
+      name: string;
+      role: string;
+      photoUrl: string | null;
+      videoUrl: string | null;
+    }[];
+  };
+  /** Get the app: a heading, one line, and the store links (either may be empty). */
+  app: {
+    title: string;
+    text: string;
+    playStoreUrl: string | null;
+    appStoreUrl: string | null;
+  };
+  /** The hotline at the end: one line and the number to call. */
+  hotline: { text: string; phone: string | null };
+}
+
+export const EMPTY_SHOWCASE: CompanyShowcase = {
+  stats: [],
+  whyUs: { title: '', items: [], imageUrl: null },
+  howItWorks: { title: '', steps: [], videoUrl: null },
+  stories: { title: '', items: [] },
+  app: { title: '', text: '', playStoreUrl: null, appStoreUrl: null },
+  hotline: { text: '', phone: null },
+};
+
+export const SHOWCASE_LIMITS = {
+  stats: 4,
+  whyUs: 6,
+  steps: 5,
+  stories: 10,
+} as const;
+
+type Loose = Record<string, unknown>;
+const asObject = (value: unknown): Loose =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Loose)
+    : {};
+const asArray = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : [];
+
+/** Trimmed text cut to `max` characters; anything that is not text becomes ''. */
+const text = (value: unknown, max: number) =>
+  typeof value === 'string' ? value.trim().slice(0, max) : '';
+
+/** An http(s) address (an upload, a store page, a video), or null. */
+export function safeUrl(value: unknown): string | null {
+  const raw = text(value, 500);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A phone number to dial: digits with an optional leading +, 3 to 20 long (e.g. 16516 or +8801700000000). */
+export function safePhone(value: unknown): string | null {
+  const digits = text(value, 40).replace(/[\s-]/g, '');
+  return /^\+?\d{3,20}$/.test(digits) ? digits : null;
+}
+
+/** Whatever the admin sent, as a complete, safe showcase. Empty rows are dropped; unknown fields are ignored. */
+export function cleanShowcase(input: unknown): CompanyShowcase {
+  const source = asObject(input);
+  const whyUs = asObject(source.whyUs);
+  const howItWorks = asObject(source.howItWorks);
+  const stories = asObject(source.stories);
+  const app = asObject(source.app);
+  const hotline = asObject(source.hotline);
+
+  return {
+    stats: asArray(source.stats)
+      .map((row) => asObject(row))
+      .map((row) => ({
+        value: text(row.value, 20),
+        label: text(row.label, 40),
+      }))
+      .filter((row) => row.value && row.label)
+      .slice(0, SHOWCASE_LIMITS.stats),
+    whyUs: {
+      title: text(whyUs.title, 80),
+      items: asArray(whyUs.items)
+        .map((row) => asObject(row))
+        .map((row) => ({
+          icon: (SHOWCASE_ICONS as readonly string[]).includes(
+            row.icon as string,
+          )
+            ? (row.icon as ShowcaseIcon)
+            : 'verified',
+          label: text(row.label, 40),
+        }))
+        .filter((row) => row.label)
+        .slice(0, SHOWCASE_LIMITS.whyUs),
+      imageUrl: safeUrl(whyUs.imageUrl),
+    },
+    howItWorks: {
+      title: text(howItWorks.title, 80),
+      steps: asArray(howItWorks.steps)
+        .map((row) => asObject(row))
+        .map((row) => ({
+          title: text(row.title, 60),
+          text: text(row.text, 240),
+        }))
+        .filter((row) => row.title)
+        .slice(0, SHOWCASE_LIMITS.steps),
+      videoUrl: safeUrl(howItWorks.videoUrl),
+    },
+    stories: {
+      title: text(stories.title, 80),
+      items: asArray(stories.items)
+        .map((row) => asObject(row))
+        .map((row) => ({
+          quote: text(row.quote, 400),
+          name: text(row.name, 60),
+          role: text(row.role, 80),
+          photoUrl: safeUrl(row.photoUrl),
+          videoUrl: safeUrl(row.videoUrl),
+        }))
+        .filter((row) => row.quote && row.name)
+        .slice(0, SHOWCASE_LIMITS.stories),
+    },
+    app: {
+      title: text(app.title, 80),
+      text: text(app.text, 160),
+      playStoreUrl: safeUrl(app.playStoreUrl),
+      appStoreUrl: safeUrl(app.appStoreUrl),
+    },
+    hotline: { text: text(hotline.text, 120), phone: safePhone(hotline.phone) },
+  };
+}
