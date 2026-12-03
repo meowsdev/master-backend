@@ -165,15 +165,18 @@ export class AdminCustomOrderDto {
   @MaxLength(1000)
   description?: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: 2500,
     minimum: MIN_CUSTOM_ORDER_PRICE,
     maximum: MAX_CUSTOM_ORDER_PRICE,
+    description:
+      'Optional: left out, the order waits for a price, which the provider sends after the visit (like a customer custom order)',
   })
+  @IsOptional()
   @IsInt()
   @Min(MIN_CUSTOM_ORDER_PRICE)
   @Max(MAX_CUSTOM_ORDER_PRICE)
-  price!: number;
+  price?: number;
 
   @ApiProperty()
   @IsInt()

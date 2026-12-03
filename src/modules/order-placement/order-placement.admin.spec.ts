@@ -128,6 +128,17 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
     expect(result.quote).toEqual({ lines: [{ label: 'Generator servicing', unitPrice: 2500, count: 1, amount: 2500 }], total: 2500 });
   });
 
+  it('without a price, waits for the price the provider sends after the visit', async () => {
+    const { service, prisma, orders } = buildCustom();
+    const { price: _price, ...noPrice } = customDto;
+    const result = await service.placeCustomOrderForCustomer(noPrice, adminOrigin);
+
+    expect(orders.create).toHaveBeenCalledWith({ serviceId: 'custom-svc', originalPrice: 0 }, { id: 'c1', role: 'CUSTOMER' }, { districtId: 1, upazilaId: 9 }, { origin: adminOrigin, isPricePending: true });
+    expect(prisma.orderItem.create).toHaveBeenCalledWith({ data: expect.objectContaining({ unitPriceSnapshot: 0, lineTotal: 0 }) });
+    expect(prisma.orderBookingDetail.create).toHaveBeenCalledWith({ data: expect.objectContaining({ priceBreakdown: [] }) });
+    expect(result.quote).toEqual({ lines: [], total: 0 });
+  });
+
   it('refuses a phone number in the typed names (providers read them)', async () => {
     const { service, orders } = buildCustom();
     await expect(service.placeCustomOrderForCustomer({ ...customDto, subServiceName: 'Call 01712345678' }, adminOrigin)).rejects.toBeInstanceOf(BadRequestException);

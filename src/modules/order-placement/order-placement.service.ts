@@ -183,12 +183,16 @@ export class OrderPlacementService {
     const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
     const serviceId = await ensureCustomService(this.prisma);
     const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
+    // No price given: like a customer's custom order, it waits for the price the provider sends after the visit.
+    const isPricePending = dto.price === undefined;
+    const price = dto.price ?? 0;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: dto.price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin }),
-      () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price }),
+      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(isPricePending ? { isPricePending: true } : {}) }),
+      () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 
-    const priceLine = { label: subServiceName, unitPrice: dto.price, count: 1, amount: dto.price };
+    const priceLine = { label: subServiceName, unitPrice: price, count: 1, amount: price };
+    const priceLines = isPricePending ? [] : [priceLine];
     try {
       await this.prisma.$transaction([
         this.prisma.orderItem.create({
@@ -196,10 +200,10 @@ export class OrderPlacementService {
             orderId: order.id,
             subServiceId: serviceId,
             nameSnapshot: subServiceName.slice(0, 100),
-            unitPriceSnapshot: dto.price,
+            unitPriceSnapshot: price,
             priceUnitSnapshot: PriceUnit.FIXED,
             quantity: 1,
-            lineTotal: dto.price,
+            lineTotal: price,
           },
         }),
         this.prisma.orderBookingDetail.create({
@@ -216,7 +220,7 @@ export class OrderPlacementService {
             scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
             timeSlot: dto.timeSlot,
             imageUrls: [],
-            priceBreakdown: [priceLine] as unknown as Prisma.InputJsonValue,
+            priceBreakdown: priceLines as unknown as Prisma.InputJsonValue,
           },
         }),
       ]);
@@ -227,7 +231,7 @@ export class OrderPlacementService {
     }
 
     await this.rememberAddress(customerId, dto);
-    return { order, quote: { lines: [priceLine], total: dto.price } };
+    return { order, quote: { lines: priceLines, total: price } };
   }
 
   /**
