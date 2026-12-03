@@ -3,6 +3,7 @@ import { OrderStatus } from '@prisma/client';
 import { map } from 'rxjs';
 import { isOrderChatOpen } from '../chat/order-chat-policy';
 import { revisionDeadline } from '../service-revision/revision-window';
+import { orderTiming, TimingSource } from '../order-timing/timing-rules';
 
 /** Stamp the moment an order is completed; it starts the revision window. Empty for other statuses. */
 export function completionStamp(status?: OrderStatus | string) {
@@ -127,9 +128,20 @@ const addOrderView = <T extends object>(order: T) => {
     revisionDeadline: revisionDeadline(source)?.toISOString() ?? null,
     /** False when the customer has not verified their number by OTP: the provider can only take cash. */
     canPayOnline: customerCanPayOnline(order as Parameters<typeof customerCanPayOnline>[0]),
+    /** Arrival / work deadlines and lateness (order-timing); null for untimed or untaken orders. */
+    timing: safeTiming(order),
     ...customServiceView(order as CustomServiceSource),
   };
 };
+
+/** Never lets the timing break an order response: an order loaded without the fields it needs gets null. */
+function safeTiming(order: object) {
+  try {
+    return orderTiming(order as TimingSource);
+  } catch {
+    return null;
+  }
+}
 
 interface CustomServiceSource {
   bookingDetail?: { customServiceName?: string | null; subServiceName?: string | null } | null;

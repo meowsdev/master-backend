@@ -18,6 +18,7 @@ const base: ProviderRankingStats = {
   level: ProviderLevel.LEVEL_1,
   completedOrders: 20,
   activeOrders: 1,
+  punctuality: 90,
 };
 const only = (factor: keyof RankingWeights): RankingWeights => ({
   responseRate: 0,
@@ -29,6 +30,7 @@ const only = (factor: keyof RankingWeights): RankingWeights => ({
   experience: 0,
   workload: 0,
   newcomer: 0,
+  punctuality: 0,
   [factor]: 10,
 });
 
@@ -38,6 +40,9 @@ describe('factor values', () => {
     expect(values.responseRate).toBeCloseTo(0.9);
     expect(values.responseSpeed).toBeCloseTo(2 / 3);
     expect(values.successScore).toBeCloseTo(0.8);
+    expect(values.punctuality).toBeCloseTo(0.9);
+    // No timed order yet: middling, neither punished nor favoured.
+    expect(factorValues({ ...base, punctuality: null }, 90).punctuality).toBe(0.5);
     expect(values.rating).toBeCloseTo(0.9);
     expect(values.level).toBeCloseTo(1 / 3);
     expect(values.experience).toBeCloseTo(0.4);

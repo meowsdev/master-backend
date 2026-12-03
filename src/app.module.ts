@@ -47,6 +47,7 @@ import { LegalEscalationModule } from './modules/legal-escalation/legal-escalati
 import { LocationsModule } from './modules/locations/locations.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
+import { OrderTimingModule } from './modules/order-timing/order-timing.module';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
     ServiceModule,
     CatalogModule,
     OrderQuoteModule,
+    OrderTimingModule,
     ChatModule,
     SupportChatModule,
     ProviderServiceAreasModule,

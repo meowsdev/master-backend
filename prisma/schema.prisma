@@ -719,6 +719,18 @@ model Order {
   /// When the order went to legal escalation (the order is held and the provider suspended). Replaces the old
   /// DISPUTED status: the escalated cases list and provider levels read this.
   legalEscalatedAt DateTime?
+  /// On time (order-timing/timing-rules.ts). False for orders made before it existed: they never show late.
+  isTimed          Boolean      @default(true)
+  /// When the provider / technician pressed "arrived, work started". The work deadline counts from here.
+  arrivedAt        DateTime?
+  /// The work time fixed at arrival, in minutes (the order lines' times, or the default).
+  workMinutes      Int?
+  /// Minutes the arrival / work deadline moved: accepted extensions and time on hold.
+  arrivalShiftMin  Int          @default(0)
+  workShiftMin     Int          @default(0)
+  /// The customer said the provider did not come; an admin decides (true = they really did not come).
+  arrivalDisputedAt         DateTime?
+  arrivalDisputeConfirmed   Boolean?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -734,6 +746,7 @@ model Order {
   revisions       ServiceRevision[]
   statusLogs      OrderStatusLog[]
   statusRequests  OrderStatusRequest[]
+  timeExtensions  OrderTimeExtension[]
   expenseClaims   OrderExpenseClaim[]
   providerReview  ProviderReview?
   bookingDetail   OrderBookingDetail?
@@ -843,6 +856,40 @@ model OrderStatusLog {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId, createdAt])
+}
+
+enum TimeExtensionKind {
+  ARRIVAL
+  WORK
+}
+
+enum TimeExtensionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  AUTO_ACCEPTED
+}
+
+/// A provider's / technician's ask for more time to arrive or to finish, sent before the deadline. The customer
+/// (or an admin) accepts or declines; unanswered, it is accepted on its own at autoAcceptAt.
+model OrderTimeExtension {
+  id              String              @id @default(uuid())
+  orderId         String
+  kind            TimeExtensionKind
+  minutes         Int
+  reason          String              @db.VarChar(300)
+  status          TimeExtensionStatus @default(PENDING)
+  requestedById   String
+  requestedByName String?             @db.VarChar(120)
+  respondedById   String?
+  respondedAt     DateTime?
+  autoAcceptAt    DateTime
+  createdAt       DateTime            @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status, autoAcceptAt])
 }
 
 enum OrderStatusRequestState {
@@ -1384,6 +1431,7 @@ model DispatchSetting {
   experience     Int      @default(3)
   workload       Int      @default(5)
   newcomer       Int      @default(3)
+  punctuality    Int      @default(7)
   updatedAt      DateTime @updatedAt
   updatedById    String?
 }
@@ -1403,6 +1451,8 @@ model ProviderDispatchStats {
   level              ProviderLevel @default(LEVEL_0)
   completedOrders    Int           @default(0)
   activeOrders       Int           @default(0)
+  /// 0-100: on time to arrive and to finish, last 60 days. null before any timed order.
+  punctuality        Int?
   refreshedAt        DateTime      @default(now())
 
   provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)

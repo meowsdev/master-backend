@@ -204,6 +204,7 @@ export class OrderPlacementService {
             priceUnitSnapshot: PriceUnit.FIXED,
             quantity: 1,
             lineTotal: price,
+            durationSnapshot: dto.durationMin ?? null,
           },
         }),
         this.prisma.orderBookingDetail.create({
@@ -324,7 +325,7 @@ export class OrderPlacementService {
     try {
       await this.prisma.$transaction([
         this.prisma.orderItem.create({
-          data: { orderId: order.id, subServiceId: serviceId, nameSnapshot: subServiceName.slice(0, 100), unitPriceSnapshot: 0, priceUnitSnapshot: PriceUnit.FIXED, quantity: 1, lineTotal: 0 },
+          data: { orderId: order.id, subServiceId: serviceId, nameSnapshot: subServiceName.slice(0, 100), unitPriceSnapshot: 0, priceUnitSnapshot: PriceUnit.FIXED, quantity: 1, lineTotal: 0, durationSnapshot: dto.durationMin ?? null },
         }),
         this.prisma.orderBookingDetail.create({
           data: {

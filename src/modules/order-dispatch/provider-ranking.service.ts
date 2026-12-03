@@ -28,6 +28,10 @@ import {
   behaviourScore,
   rankProviders,
 } from './ranking-rules';
+import {
+  punctualityStats,
+  TIMING_SELECT,
+} from '../order-timing/timing-rules';
 
 const SETTINGS_ID = 'default';
 /** How long a provider has to answer an offer (the same setting the dispatcher uses). */
@@ -66,19 +70,24 @@ export class ProviderRankingService {
 
   /** Applies to the next wave of every order. Turning it on refreshes the numbers first, so nobody is ranked blind. */
   async updateSettings(
-    input: { isEnabled: boolean; weights: RankingWeights },
+    input: { isEnabled: boolean; weights: Partial<RankingWeights> },
     adminId: string,
   ): Promise<DispatchSettings> {
+    const current = await this.getSettings();
+    // A factor the page did not send (an older page) keeps its saved weight.
     const weights = Object.fromEntries(
       RANKING_FACTORS.map((factor) => [
         factor,
         Math.min(
           MAX_WEIGHT,
-          Math.max(0, Math.round(input.weights[factor] ?? 0)),
+          Math.max(
+            0,
+            Math.round(input.weights[factor] ?? current.weights[factor]),
+          ),
         ),
       ]),
     ) as RankingWeights;
-    const wasEnabled = (await this.getSettings()).isEnabled;
+    const wasEnabled = current.isEnabled;
     if (input.isEnabled && !wasEnabled) await this.refreshAllStats();
     const data = {
       isEnabled: input.isEnabled,
@@ -113,6 +122,7 @@ export class ProviderRankingService {
           level: row.level,
           completedOrders: row.completedOrders,
           activeOrders: row.activeOrders,
+          punctuality: row.punctuality,
         },
       ]),
     );
@@ -201,6 +211,19 @@ export class ProviderRankingService {
           where: { providerId: provider.id, isPublic: true },
         }),
       ]);
+    // Taken orders with deadlines, same window: how often they arrived and finished on time.
+    const timedOrders = await this.prisma.order.findMany({
+      where: {
+        providerId: provider.id,
+        isTimed: true,
+        acceptedAt: { gte: since },
+        orderStatus: { not: OrderStatus.PENDING },
+      },
+      select: {
+        ...TIMING_SELECT,
+        timeExtensions: { select: { status: true } },
+      },
+    });
 
     const seconds = answered.map((offer) =>
       Math.max(
@@ -222,6 +245,7 @@ export class ProviderRankingService {
       level: provider.level,
       completedOrders: metrics.orders,
       activeOrders,
+      punctuality: punctualityStats(timedOrders).score,
       refreshedAt: new Date(),
     };
     await this.prisma.providerDispatchStats.upsert({

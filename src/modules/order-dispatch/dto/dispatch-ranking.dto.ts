@@ -22,6 +22,8 @@ export class RankingWeightsDto {
   @IsInt() @Min(0) @Max(10) experience!: number;
   @IsInt() @Min(0) @Max(10) workload!: number;
   @IsInt() @Min(0) @Max(10) newcomer!: number;
+  /** Optional so an older admin page that does not send it keeps working (the saved value is kept). */
+  @IsOptional() @IsInt() @Min(0) @Max(10) punctuality?: number;
 }
 
 export class UpdateDispatchSettingsDto {

@@ -68,7 +68,8 @@ export class DispatchRankingController {
     return this.dispatch.previewRanking({
       serviceId: dto.serviceId,
       location,
-      weights: dto.weights,
+      // An older admin page sends no punctuality weight: it then counts for nothing in the preview.
+      weights: { ...dto.weights, punctuality: dto.weights.punctuality ?? 0 },
     });
   }
 

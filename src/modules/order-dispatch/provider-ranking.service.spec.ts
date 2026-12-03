@@ -21,7 +21,11 @@ function build(row: Record<string, unknown> | null = null) {
         ]),
     },
     dueReminder: { count: jest.fn().mockResolvedValue(1) },
-    order: { count: jest.fn().mockResolvedValue(2) },
+    // No timed order yet: punctuality has no data (null).
+    order: {
+      count: jest.fn().mockResolvedValue(2),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     providerReview: { count: jest.fn().mockResolvedValue(3) },
     providerDispatchStats: {
       upsert: jest.fn().mockResolvedValue({}),
@@ -101,8 +105,17 @@ describe("refreshing providers' numbers", () => {
         behaviour: 60,
         completedOrders: 12,
         activeOrders: 2,
+        punctuality: null,
       }),
     );
+  });
+
+  it('keeps the saved weight of a factor an older admin page did not send', async () => {
+    const { service, prisma } = build({ isEnabled: false, ...DEFAULT_WEIGHTS, punctuality: 9 });
+    const { punctuality: _left, ...withoutPunctuality } = DEFAULT_WEIGHTS;
+    await service.updateSettings({ isEnabled: false, weights: withoutPunctuality }, 'admin');
+    const [[upsert]] = prisma.dispatchSetting.upsert.mock.calls as [[{ update: unknown }]];
+    expect(upsert.update).toEqual(expect.objectContaining({ punctuality: 9 }));
   });
 
   it('carries on with the others when one provider fails', async () => {

@@ -128,6 +128,10 @@ export class AdminPlaceOrderDto extends PlaceOrderDto {
 export const MIN_CUSTOM_ORDER_PRICE = 1;
 export const MAX_CUSTOM_ORDER_PRICE = 200000;
 
+/** Bounds for the work time staff give a custom order: 15 minutes to 24 hours. */
+export const MIN_ORDER_DURATION_MIN = 15;
+export const MAX_ORDER_DURATION_MIN = 24 * 60;
+
 /**
  * An admin's order for a service that is not in the catalog: the admin types the main service, the sub-service,
  * the details and the price. Everything else (customer, place, time) is the same as any admin order.
@@ -177,6 +181,19 @@ export class AdminCustomOrderDto {
   @Min(MIN_CUSTOM_ORDER_PRICE)
   @Max(MAX_CUSTOM_ORDER_PRICE)
   price?: number;
+
+  @ApiPropertyOptional({
+    example: 180,
+    minimum: MIN_ORDER_DURATION_MIN,
+    maximum: MAX_ORDER_DURATION_MIN,
+    description:
+      'Optional: how long the work should take, in minutes (the form asks in hours)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_ORDER_DURATION_MIN)
+  @Max(MAX_ORDER_DURATION_MIN)
+  durationMin?: number;
 
   @ApiProperty()
   @IsInt()

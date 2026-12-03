@@ -96,6 +96,50 @@ describe('OrderQuoteService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('on a timed order, the provider prices only after "arrived"; untimed orders and admins are not held', async () => {
+    const visit = {
+      isTimed: true,
+      arrivedAt: null,
+      bookingDetail: {
+        scheduledDate: new Date('2026-12-04T00:00:00Z'),
+        timeSlot: '09:00 AM - 11:00 AM',
+      },
+    };
+    await expect(
+      setup(order(visit)).service.send('o1', { items }, provider),
+    ).rejects.toThrow('পৌঁছেছি');
+    await expect(
+      setup(order({ ...visit, arrivedAt: new Date() })).service.send(
+        'o1',
+        { items },
+        provider,
+      ),
+    ).resolves.toMatchObject({ totalAmount: 2000 });
+    // Old (untimed) order, or one without a readable visit time: as before.
+    await expect(
+      setup(order({ ...visit, isTimed: false })).service.send(
+        'o1',
+        { items },
+        provider,
+      ),
+    ).resolves.toMatchObject({ totalAmount: 2000 });
+    await expect(
+      setup(order({ ...visit, bookingDetail: null })).service.send(
+        'o1',
+        { items },
+        provider,
+      ),
+    ).resolves.toMatchObject({ totalAmount: 2000 });
+    // An admin edits a quotation's price without visiting.
+    await expect(
+      setup(order({ ...visit, createdByRole: 'ADMIN' })).service.send(
+        'o1',
+        { items },
+        { id: 'admin', role: 'ADMIN' as never },
+      ),
+    ).resolves.toMatchObject({ totalAmount: 2000 });
+  });
+
   it('prices the order when the customer accepts', async () => {
     const { service, tx } = setup();
     await service.respond('q1', 'ACCEPTED', customer);

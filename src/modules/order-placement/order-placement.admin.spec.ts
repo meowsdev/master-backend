@@ -131,10 +131,11 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
   it('without a price, waits for the price the provider sends after the visit', async () => {
     const { service, prisma, orders } = buildCustom();
     const { price: _price, ...noPrice } = customDto;
-    const result = await service.placeCustomOrderForCustomer(noPrice, adminOrigin);
+    const result = await service.placeCustomOrderForCustomer({ ...noPrice, durationMin: 180 }, adminOrigin);
 
     expect(orders.create).toHaveBeenCalledWith({ serviceId: 'custom-svc', originalPrice: 0 }, { id: 'c1', role: 'CUSTOMER' }, { districtId: 1, upazilaId: 9 }, { origin: adminOrigin, isPricePending: true });
-    expect(prisma.orderItem.create).toHaveBeenCalledWith({ data: expect.objectContaining({ unitPriceSnapshot: 0, lineTotal: 0 }) });
+    // The work time staff gave (3 hours) is kept on the order line.
+    expect(prisma.orderItem.create).toHaveBeenCalledWith({ data: expect.objectContaining({ unitPriceSnapshot: 0, lineTotal: 0, durationSnapshot: 180 }) });
     expect(prisma.orderBookingDetail.create).toHaveBeenCalledWith({ data: expect.objectContaining({ priceBreakdown: [] }) });
     expect(result.quote).toEqual({ lines: [], total: 0 });
   });

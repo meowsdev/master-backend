@@ -12,6 +12,7 @@ import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES, ORDER
 import { createWithUniqueReference } from './order-reference';
 import { AreaNotCoveredException } from './area-not-covered.exception';
 import { acceptanceStamp, completionStamp } from './order-view';
+import { shiftOnResume } from '../order-timing/timing-rules';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import { assertOrderMove, orderMoveContext } from './order-transitions';
@@ -511,7 +512,8 @@ export class OrdersService {
 
     return this.prisma.order.update({
       where: { id: order.id },
-      data: { isOnHold: false, holdReason: null, heldAt: null },
+      // The time on hold moves the arrival / work deadline, so a hold never makes the provider late.
+      data: { isOnHold: false, holdReason: null, heldAt: null, ...(order.isOnHold ? shiftOnResume(order) : {}) },
       include: ORDER_RELATIONS_INCLUDE,
     });
   }

@@ -15,6 +15,7 @@ import { ProviderLevel } from '@prisma/client';
  * - experience: completed orders, full marks from EXPERIENCE_FULL_AT.
  * - workload: fewer running orders score higher, so work is spread out instead of piling on a few.
  * - newcomer: a lift for providers with fewer than NEWCOMER_UNTIL completed orders, so new ones get a start.
+ * - punctuality: on time to arrive and to finish, last 60 days (order-timing/timing-rules.ts punctualityStats).
  */
 export const RANKING_FACTORS = [
   'responseRate',
@@ -26,6 +27,7 @@ export const RANKING_FACTORS = [
   'experience',
   'workload',
   'newcomer',
+  'punctuality',
 ] as const;
 export type RankingFactor = (typeof RANKING_FACTORS)[number];
 export type RankingWeights = Record<RankingFactor, number>;
@@ -49,6 +51,7 @@ export const DEFAULT_WEIGHTS: RankingWeights = {
   experience: 3,
   workload: 5,
   newcomer: 3,
+  punctuality: 7,
 };
 
 /** Ready-made weight sets the admin can start from. */
@@ -67,6 +70,7 @@ export const RANKING_PRESETS: Record<
     experience: 1,
     workload: 3,
     newcomer: 1,
+    punctuality: 5,
   },
   QUALITY_FIRST: {
     responseRate: 4,
@@ -78,6 +82,7 @@ export const RANKING_PRESETS: Record<
     experience: 5,
     workload: 2,
     newcomer: 1,
+    punctuality: 8,
   },
   FAIR_SHARE: {
     responseRate: 6,
@@ -89,6 +94,7 @@ export const RANKING_PRESETS: Record<
     experience: 1,
     workload: 10,
     newcomer: 8,
+    punctuality: 5,
   },
 };
 
@@ -102,6 +108,8 @@ export interface ProviderRankingStats {
   level: ProviderLevel;
   completedOrders: number;
   activeOrders: number;
+  /** 0-100; null before any timed order. */
+  punctuality: number | null;
 }
 
 const NO_DATA = 0.5;
@@ -136,6 +144,10 @@ export function factorValues(
       stats.completedOrders < NEWCOMER_UNTIL
         ? (NEWCOMER_UNTIL - stats.completedOrders) / NEWCOMER_UNTIL
         : 0,
+    punctuality:
+      typeof stats.punctuality === 'number'
+        ? clamp01(stats.punctuality / 100)
+        : NO_DATA,
   };
 }
 
@@ -147,14 +159,14 @@ export function dispatchScore(
 ) {
   const values = factorValues(stats, offerSeconds);
   const totalWeight = RANKING_FACTORS.reduce(
-    (sum, factor) => sum + Math.max(0, weights[factor]),
+    (sum, factor) => sum + Math.max(0, weights[factor] ?? 0),
     0,
   );
   const parts = Object.fromEntries(
     RANKING_FACTORS.map((factor) => [
       factor,
       totalWeight > 0
-        ? (100 * Math.max(0, weights[factor]) * values[factor]) / totalWeight
+        ? (100 * Math.max(0, weights[factor] ?? 0) * values[factor]) / totalWeight
         : 0,
     ]),
   ) as Record<RankingFactor, number>;
@@ -195,6 +207,7 @@ export function rankProviders(
     level: ProviderLevel.LEVEL_0,
     completedOrders: 0,
     activeOrders: 0,
+    punctuality: null,
   };
   return candidateIds
     .map((id, index) => ({

@@ -19,6 +19,7 @@ import {
   commissionFor,
 } from '../orders/orders.helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { shiftOnResume, slotWindow } from '../order-timing/timing-rules';
 import {
   CreateOrderQuoteDto,
   OrderQuoteItemDto,
@@ -57,6 +58,12 @@ const ORDER_SELECT = {
   createdByRole: true,
   isOnHold: true,
   holdReason: true,
+  // For moving the deadline when the hold is lifted (order-timing).
+  isTimed: true,
+  heldAt: true,
+  arrivedAt: true,
+  completedAt: true,
+  bookingDetail: { select: { scheduledDate: true, timeSlot: true } },
   customer: { select: { userId: true } },
   provider: { select: { userId: true } },
   technician: { select: { userId: true } },
@@ -117,6 +124,21 @@ export function buildQuoteItems(dtoItems: OrderQuoteItemDto[]) {
   return { items, totalAmount };
 }
 
+/**
+ * A timed order with a readable visit time that the provider has not arrived at yet. (An order arrival cannot be
+ * marked on — old, or without a visit time — never waits for it.)
+ */
+export const mustArriveBeforePricing = (order: {
+  isTimed: boolean;
+  arrivedAt: Date | null;
+  bookingDetail: { scheduledDate: Date; timeSlot: string } | null;
+}) =>
+  order.isTimed &&
+  !order.arrivedAt &&
+  order.bookingDetail !== null &&
+  slotWindow(order.bookingDetail.scheduledDate, order.bookingDetail.timeSlot) !==
+    null;
+
 /** The customer reads and downloads these, so they cannot carry a phone number. */
 export function assertQuoteHasNoPhoneNumber(dto: CreateOrderQuoteDto) {
   dto.items.forEach((item) => {
@@ -127,12 +149,15 @@ export function assertQuoteHasNoPhoneNumber(dto: CreateOrderQuoteDto) {
 }
 
 /** Lifts the 72-hour hold (and only that hold) once there is a new price or the customer has accepted. */
-const liftAutoHold = (order: {
-  isOnHold: boolean;
-  holdReason: string | null;
-}): Prisma.OrderUpdateInput | null =>
+const liftAutoHold = (
+  order: {
+    isOnHold: boolean;
+    holdReason: string | null;
+  } & Parameters<typeof shiftOnResume>[0],
+): Prisma.OrderUpdateInput | null =>
   order.isOnHold && order.holdReason === QUOTATION_AUTO_HOLD_REASON
-    ? { isOnHold: false, holdReason: null, heldAt: null }
+    ? // The time on hold moves the arrival / work deadline, so the hold never makes the provider late.
+      { isOnHold: false, holdReason: null, heldAt: null, ...shiftOnResume(order) }
     : null;
 
 /**
@@ -175,6 +200,12 @@ export class OrderQuoteService {
     const canPriceNow = QUOTABLE_STATUSES.includes(order.orderStatus);
     if (!canPriceNow)
       throw new BadRequestException('Accept the order before sending a price');
+    // The provider / technician prices the job after seeing it: on a timed order with a visit time, they press
+    // "পৌঁছেছি, কাজ শুরু" at the customer's place first. Admins (on a quotation) and untimed orders are not held.
+    if (isWorkingOnOrder && mustArriveBeforePricing(order))
+      throw new BadRequestException(
+        'আগে কাস্টমারের বাসায় পৌঁছে "পৌঁছেছি, কাজ শুরু" চাপুন, তারপর দাম পাঠান',
+      );
 
     const limit = isQuotation ? maxQuotationPrices() : maxQuotesPerOrder();
     const sent = await this.prisma.orderQuote.count({ where: { orderId } });
