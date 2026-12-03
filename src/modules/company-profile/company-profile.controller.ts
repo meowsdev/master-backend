@@ -22,7 +22,10 @@ import {
   UpdateCompanyReviewDto,
 } from './dto/company-review.dto';
 
-/** The company's public face: the profile itself is open to guests too (the app's logo); its reviews need a sign-in. */
+/**
+ * The company's public face, open to guests too: the profile (the app's logo) and its store reviews, which a visitor
+ * sees in the Support chat's company info before logging in. Writing to Support needs a sign-in.
+ */
 @ApiTags('Company profile')
 @Controller('company-profile')
 export class CompanyProfileController {
@@ -38,11 +41,9 @@ export class CompanyProfileController {
   }
 
   @Get('reviews')
-  @ApiBearerAuth('JWT-auth')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary:
-      'Any signed-in user: the store reviews (Google Play / App Store) on the company profile, newest first',
+      'Anyone, guests too: the store reviews (Google Play / App Store) on the company profile, newest first',
   })
   listReviews() {
     return this.profile.listReviews();
