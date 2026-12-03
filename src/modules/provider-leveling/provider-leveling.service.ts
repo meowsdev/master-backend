@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
-import { OfferStatus, OrderStatus, ProviderLevel } from '@prisma/client';
+import { KycStatus, OfferStatus, OrderStatus, Prisma, ProviderLevel } from '@prisma/client';
+import { kycAllowsOrdersWhere, providerAccountWhere } from '../provider-kyc/kyc-rules';
 import {
   DEFAULT_LEVEL_TARGETS,
   LEVEL_ORDER,
@@ -22,6 +23,15 @@ import {
 const SUCCESS_MIN_STARS = 4;
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+/**
+ * Who has a level: a provider account that may get orders (KYC approved, or working from before KYC and still in their
+ * grace period). Customers, and applicants not yet approved (or rejected), have none: they are not in the Levels tab,
+ * the counts, the monthly evaluation or "give many a level". Their stored level stays and counts once approved.
+ */
+export const levelingWhere = (now = new Date()): Prisma.ProviderProfileWhereInput => ({
+  AND: [providerAccountWhere(), kycAllowsOrdersWhere(now)],
+});
 
 type ProviderForLevel = { id: string; level: ProviderLevel; rating: unknown; isLevelLocked: boolean; levelLockReason: string | null };
 const PROVIDER_LEVEL_SELECT = { id: true, level: true, rating: true, isLevelLocked: true, levelLockReason: true } as const;
@@ -124,7 +134,10 @@ export class ProviderLevelingService {
 
   /** Works out every provider's level from their numbers. A level an admin locked is left as it is. */
   async runLevelingProcess() {
-    const [providers, table] = await Promise.all([this.prisma.providerProfile.findMany({ select: PROVIDER_LEVEL_SELECT }), this.targets()]);
+    const [providers, table] = await Promise.all([
+      this.prisma.providerProfile.findMany({ where: levelingWhere(), select: PROVIDER_LEVEL_SELECT }),
+      this.targets(),
+    ]);
 
     const summary: Record<string, number> = { totalEvaluated: providers.length, locked: 0 };
     LEVEL_ORDER.forEach((level) => (summary[level] = 0));
@@ -221,16 +234,22 @@ export class ProviderLevelingService {
   async setLevelForMany(userIds: string[], input: { level: ProviderLevel; isLocked: boolean; reason?: string }) {
     const reason = input.reason?.trim() || null;
     const updated = await this.prisma.providerProfile.updateMany({
-      where: { userId: { in: [...new Set(userIds)] } },
+      // Only providers who have a level: a customer or an applicant ticked by mistake is left out.
+      where: { userId: { in: [...new Set(userIds)] }, ...levelingWhere() },
       data: { level: input.level, isLevelLocked: input.isLocked, levelLockReason: input.isLocked ? reason : null },
     });
     return { updatedCount: updated.count };
   }
 
-  /** Staff: every provider with the level they hold, for the Levels tab. */
+  /**
+   * Staff: every provider who has a level (see levelingWhere), with the level they hold, for the Levels tab.
+   * isKycApproved false = working from before KYC, inside the grace period ("KYC বাকি").
+   */
   async listProviders() {
     const providers = await this.prisma.providerProfile.findMany({
+      where: levelingWhere(),
       select: {
+        kyc: { select: { status: true } },
         id: true,
         userId: true,
         companyName: true,
@@ -254,6 +273,7 @@ export class ProviderLevelingService {
       levelLockReason: provider.levelLockReason,
       rating: Number(provider.rating),
       totalCompletedOrders: provider.totalCompletedOrders,
+      isKycApproved: provider.kyc?.status === KycStatus.APPROVED,
     }));
   }
 
@@ -279,6 +299,7 @@ export class ProviderLevelingService {
 
   async getLevelDistribution() {
     const providers = await this.prisma.providerProfile.findMany({
+      where: levelingWhere(),
       select: { id: true, level: true, isLevelLocked: true, rating: true, walletBalance: true, user: { select: { name: true, mobileNumber: true } } },
     });
 
