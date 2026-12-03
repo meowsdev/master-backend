@@ -10,7 +10,7 @@ const provider = {
   role: UserRole.PROVIDER,
   districtId: 1,
   upazilaId: 2,
-  providerProfile: { id: 'p-prof', rating: 4.5, companyName: null },
+  providerProfile: { id: 'p-prof', rating: 4.5, companyName: null, level: 'TOP_RATED' },
   customerProfile: null,
 };
 
@@ -59,6 +59,8 @@ describe('PublicProfileService', () => {
     );
     expect(profile.services).toHaveLength(1);
     expect(profile.areas).toEqual([{ districtId: 1, upazilaId: 2 }]);
+    // The customer sees which level of provider this is.
+    expect(profile.level).toBe('TOP_RATED');
     expect(profile.stats).toMatchObject({
       rating: 4.5,
       count: 1,

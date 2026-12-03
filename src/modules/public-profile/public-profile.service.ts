@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, UserRole } from '@prisma/client';
+import { Prisma, ProviderLevel, UserRole } from '@prisma/client';
 import { canSeeContactDetails } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -53,6 +53,8 @@ export interface PublicProfile {
   }[];
   /** Upazilas a provider takes orders in. */
   areas: { districtId: number; upazilaId: number }[];
+  /** A provider's level (New, Level 1, Level 2, Top Rated); null for everyone else. Optional for older clients. */
+  level?: ProviderLevel | null;
 }
 
 /*
@@ -80,7 +82,7 @@ export class PublicProfileService {
         districtId: true,
         upazilaId: true,
         providerProfile: {
-          select: { id: true, rating: true, companyName: true },
+          select: { id: true, rating: true, companyName: true, level: true },
         },
         customerProfile: { select: { id: true, rating: true } },
       },
@@ -136,7 +138,9 @@ export class PublicProfileService {
         : Promise.resolve([]),
     ]);
 
-    return { ...base, stats, services, areas };
+    // The level customers see on a provider's profile ("টপ রেটেড প্রোভাইডার" and so on).
+    const level = target.role === UserRole.PROVIDER ? (target.providerProfile?.level ?? null) : null;
+    return { ...base, stats, services, areas, level };
   }
 
   private async stats(
