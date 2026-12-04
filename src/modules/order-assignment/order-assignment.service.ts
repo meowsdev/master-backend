@@ -5,6 +5,7 @@ import { OrderDispatchService } from '../order-dispatch/order-dispatch.service';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { acceptanceStamp } from '../orders/order-view';
+import { reassignBlock } from '../order-dispatch/order-reassignment.service';
 import { AssignmentMode } from './dto/assign-order.dto';
 
 /** How long a provider has to answer an offer an admin sent personally. Longer than an automatic wave: someone chose them. */
@@ -35,10 +36,15 @@ export class OrderAssignmentService {
   /** Every provider with what stops them (if anything) and whether they cover this order's place. */
   async listAssignable(orderId: string) {
     const order = await this.loadOrder(this.prisma, orderId);
-    if (order.orderStatus !== OrderStatus.PENDING) throw new ConflictException('This order is no longer waiting for a provider');
+    // A running order nobody reached yet may go to another provider (reassign); its own provider is left out.
+    const isReassign = order.orderStatus !== OrderStatus.PENDING;
+    if (isReassign) {
+      const block = reassignBlock(order);
+      if (block) throw new ConflictException(block);
+    }
 
     const providers = await this.prisma.providerProfile.findMany({
-      where: { user: { role: UserRole.PROVIDER } },
+      where: { user: { role: UserRole.PROVIDER }, ...(isReassign ? { id: { not: order.providerId } } : {}) },
       select: {
         id: true,
         companyName: true,
@@ -152,6 +158,9 @@ export class OrderAssignmentService {
       select: {
         referenceCode: true,
         orderStatus: true,
+        providerId: true,
+        arrivedAt: true,
+        completedAt: true,
         serviceId: true,
         service: { select: { name: true } },
         customer: { select: { userId: true } },
@@ -163,6 +172,9 @@ export class OrderAssignmentService {
     return {
       referenceCode: order.referenceCode,
       orderStatus: order.orderStatus,
+      providerId: order.providerId,
+      arrivedAt: order.arrivedAt,
+      completedAt: order.completedAt,
       serviceId: order.serviceId,
       // An admin's custom order is named by what the admin typed, not by the hidden service it hangs off.
       serviceName: detail?.customServiceName ? `${detail.customServiceName}: ${detail.subServiceName}` : order.service.name,

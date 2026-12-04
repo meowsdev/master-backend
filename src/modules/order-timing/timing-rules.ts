@@ -228,6 +228,12 @@ export interface PunctualityOrder extends TimingSource {
   timeExtensions?: Array<{ status: string }>;
 }
 
+/** An order reassigned away from the provider (OrderReassignment, DONE): how late they were when it left them. */
+export interface RemovedOrder {
+  arrivalLateMin: number;
+  noShowConfirmed: boolean;
+}
+
 export interface PunctualityStats {
   /** Timed orders that count (taken in the window and either finished, cancelled after a deadline, or running late). */
   orders: number;
@@ -253,7 +259,7 @@ const EXTRA_EXTENSION_PENALTY = 2;
  * minus confirmed no-shows and repeated extensions. Only finished facts count: an arrival once it happened (or a
  * running order already late to arrive), a finish once completed.
  */
-export function punctualityStats(orders: PunctualityOrder[], now = new Date()): PunctualityStats {
+export function punctualityStats(orders: PunctualityOrder[], now = new Date(), removed: RemovedOrder[] = []): PunctualityStats {
   let onTimeArrivals = 0;
   let arrivalsCounted = 0;
   let onTimeFinishes = 0;
@@ -264,6 +270,19 @@ export function punctualityStats(orders: PunctualityOrder[], now = new Date()): 
   let extensions = 0;
   let extraExtensions = 0;
   let counted = 0;
+
+  // Orders an admin took away from this provider before they arrived (the order is someone else's now, so it is not
+  // in `orders`). Late at that moment: a late arrival; a confirmed no-show as well. Not late: nothing counts.
+  for (const order of removed) {
+    if (order.noShowConfirmed) confirmedNoShows += 1;
+    else if (order.arrivalLateMin <= 0) continue;
+    arrivalsCounted += 1;
+    counted += 1;
+    if (order.arrivalLateMin > 0) {
+      lateMinutes += order.arrivalLateMin;
+      lateCount += 1;
+    }
+  }
 
   for (const order of orders) {
     const timing = orderTiming(order, now);

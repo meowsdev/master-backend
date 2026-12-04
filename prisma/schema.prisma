@@ -764,6 +764,7 @@ model Order {
   advancePayments OrderAdvancePayment[]
   offers          OrderOffer[]
   assignmentLog   OrderAssignmentLog[]
+  reassignments   OrderReassignment[]
   walletCredits   WalletCredit[]
 
   @@index([providerId])
@@ -1226,6 +1227,42 @@ model UserModerationLog {
 }
 
 /// An admin sent a not-yet-accepted order to one provider: OFFER (they may accept or decline) or ASSIGN (theirs at once).
+enum OrderReassignmentState {
+  /// Offered to the new provider; the old one still has the order until they accept.
+  OFFERED
+  /// The order moved to the new provider and the old one was removed.
+  DONE
+  /// The offer ended without a change (declined, expired, the old provider arrived, or another change came first).
+  CLOSED
+}
+
+/// An admin moving a running order, before anyone arrived, from a (usually late) provider to another one.
+/// A DONE row is also the old provider's record: it counts in their punctuality (a late arrival when they were late).
+model OrderReassignment {
+  id               String                 @id @default(uuid())
+  orderId          String
+  /// ProviderProfile ids; plain columns so a provider's profile is never held back by this history.
+  fromProviderId   String
+  fromTechnicianId String?
+  toProviderId     String
+  actorId          String
+  /// ASSIGN (moved at once) or OFFER (moves when the new provider accepts).
+  mode             String                 @db.VarChar(10)
+  reason           String                 @db.VarChar(300)
+  state            OrderReassignmentState @default(OFFERED)
+  /// How late the old provider was to arrive when the order left them (0 = not late). Set when DONE.
+  arrivalLateMin   Int?
+  /// The customer said the old provider did not come and an admin confirmed it.
+  noShowConfirmed  Boolean                @default(false)
+  createdAt        DateTime               @default(now())
+  doneAt           DateTime?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, state])
+  @@index([fromProviderId, doneAt])
+}
+
 model OrderAssignmentLog {
   id         String   @id @default(uuid())
   orderId    String

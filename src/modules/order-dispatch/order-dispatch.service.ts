@@ -300,6 +300,12 @@ export class OrderDispatchService {
       data: { status: OfferStatus.DECLINED, respondedAt: new Date() },
     });
     if (declined.count === 0) throw new ConflictException('There is no open offer for you on this order');
+    // An admin's reassignment offer on a running order ends here too (the order stays with its provider).
+    try {
+      await this.prisma.orderReassignment.updateMany({ where: { orderId, toProviderId: provider.id, state: 'OFFERED' }, data: { state: 'CLOSED' } });
+    } catch (error) {
+      this.logger.warn(`Could not close the reassignment offer on order ${orderId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
 
     const stillOpen = await this.prisma.orderOffer.count({ where: { orderId, status: OfferStatus.OFFERED, expiresAt: { gt: new Date() } } });
     if (stillOpen === 0) await this.dispatchNextWave(orderId);

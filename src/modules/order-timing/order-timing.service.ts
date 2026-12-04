@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { isOrderStaff, ORDER_HOLD_STAFF_ROLES } from '../auth/role-policy';
 import { RequestTimeExtensionDto } from './dto/order-timing.dto';
+import { reassignedAway } from './reassigned-away';
 import {
   ARRIVAL_DISPUTE_WINDOW_MIN,
   EXTENSION_AUTO_ACCEPT_MIN,
@@ -225,7 +226,8 @@ export class OrderTimingService {
   /** One provider's punctuality score (0-100) over the window, or null with nothing counted. For the dispatch ranking. */
   async scoreFor(providerId: string): Promise<number | null> {
     const since = new Date(Date.now() - PUNCTUALITY_WINDOW_DAYS * DAY_MS);
-    return punctualityStats(await this.timedOrders({ providerId, acceptedAt: { gte: since } })).score;
+    const [orders, removed] = await Promise.all([this.timedOrders({ providerId, acceptedAt: { gte: since } }), reassignedAway(this.prisma, since, providerId)]);
+    return punctualityStats(orders, new Date(), removed.get(providerId) ?? []).score;
   }
 
   /** The admin's card on a provider (found by their account id): numbers over the window and the recent late orders. */
@@ -235,7 +237,7 @@ export class OrderTimingService {
     const providerId = profile.id;
     const now = new Date();
     const since = new Date(now.getTime() - PUNCTUALITY_WINDOW_DAYS * DAY_MS);
-    const orders = await this.timedOrders({ providerId, acceptedAt: { gte: since } });
+    const [orders, removed] = await Promise.all([this.timedOrders({ providerId, acceptedAt: { gte: since } }), reassignedAway(this.prisma, since, providerId)]);
     const late = orders
       .map((order) => ({ order, timing: orderTiming(order, now) }))
       .filter(({ order, timing }) => timing && (timing.arrivalLateMin > 0 || timing.workLateMin > 0 || order.arrivalDisputedAt))
@@ -250,7 +252,14 @@ export class OrderTimingService {
         arrivalDisputeConfirmed: timing!.arrivalDisputeConfirmed,
         phase: timing!.phase,
       }));
-    return { windowDays: PUNCTUALITY_WINDOW_DAYS, ...punctualityStats(orders, now), lateOrders: late };
+    const removedOrders = removed.get(providerId) ?? [];
+    return {
+      windowDays: PUNCTUALITY_WINDOW_DAYS,
+      ...punctualityStats(orders, now, removedOrders),
+      lateOrders: late,
+      // Orders an admin gave to someone else before this provider arrived (and how many of those were late).
+      reassignedAway: removedOrders.length,
+    };
   }
 
   /**
@@ -261,17 +270,21 @@ export class OrderTimingService {
   async watchList() {
     const now = new Date();
     const since = new Date(now.getTime() - WATCH_WINDOW_DAYS * DAY_MS);
-    const orders = await this.timedOrders({ acceptedAt: { gte: since } });
+    const [orders, removed] = await Promise.all([this.timedOrders({ acceptedAt: { gte: since } }), reassignedAway(this.prisma, since)]);
     const byProvider = new Map<string, typeof orders>();
     for (const order of orders) byProvider.set(order.providerId, [...(byProvider.get(order.providerId) ?? []), order]);
+    // A provider whose only orders in the window were taken away for being late is on the list too.
+    for (const providerId of removed.keys()) if (!byProvider.has(providerId)) byProvider.set(providerId, []);
 
     const flagged = [...byProvider.entries()]
       .map(([providerId, list]) => {
-        const stats = punctualityStats(list, now);
-        const lateOrders = list.filter((order) => {
-          const timing = orderTiming(order, now);
-          return order.arrivalDisputeConfirmed || (timing && (timing.arrivalLateMin > 0 || timing.workLateMin > 0));
-        }).length;
+        const removedOrders = removed.get(providerId) ?? [];
+        const stats = punctualityStats(list, now, removedOrders);
+        const lateOrders =
+          list.filter((order) => {
+            const timing = orderTiming(order, now);
+            return order.arrivalDisputeConfirmed || (timing && (timing.arrivalLateMin > 0 || timing.workLateMin > 0));
+          }).length + removedOrders.filter((order) => order.arrivalLateMin > 0 || order.noShowConfirmed).length;
         return { providerId, lateOrders, ...stats };
       })
       .filter((row) => row.lateOrders > WATCH_LATE_ORDERS || (row.score !== null && row.score < WATCH_SCORE_BELOW));

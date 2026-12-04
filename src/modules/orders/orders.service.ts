@@ -10,6 +10,7 @@ import { UserRole, OrderStatus, OrderCreator, Prisma } from '@prisma/client';
 import { changeWalletBalance } from '../provider-wallet/wallet-ledger';
 import { OrderExpenseClaimService, approvedClaimData } from '../order-expense-claim/order-expense-claim.service';
 import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
+import { OrderReassignmentService } from '../order-dispatch/order-reassignment.service';
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from './auto-approver';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
@@ -71,6 +72,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly dispatch: OrderDispatchService,
     @Optional() private readonly expenses?: OrderExpenseClaimService,
+    @Optional() private readonly reassignment?: OrderReassignmentService,
   ) {}
 
   /**
@@ -218,13 +220,40 @@ export class OrdersService {
             { providerId: provider.id, orderStatus: { notIn: [OrderStatus.PENDING, OrderStatus.CANCELLED] } },
             { providerId: provider.id, orderStatus: OrderStatus.CANCELLED, acceptedAt: { not: null } },
             { orderStatus: OrderStatus.PENDING, offers: { some: { providerId: provider.id, status: 'OFFERED', expiresAt: { gt: now } } } },
+            // A running order an admin offered them in place of its late provider (nobody arrived yet).
+            {
+              orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] },
+              providerId: { not: provider.id },
+              arrivedAt: null,
+              offers: { some: { providerId: provider.id, status: 'OFFERED', expiresAt: { gt: now } } },
+              reassignments: { some: { toProviderId: provider.id, state: 'OFFERED' } },
+            },
           ],
         },
         orderBy: { createdAt: 'desc' },
         include: { ...ORDER_RELATIONS_INCLUDE, offers: { where: { providerId: provider.id, status: 'OFFERED' }, select: { expiresAt: true } } },
       });
       // `myOfferExpiresAt`: when the offer on this order runs out, so the screen can count down.
-      return orders.map(({ offers, ...order }) => ({ ...order, myOfferExpiresAt: order.orderStatus === OrderStatus.PENDING ? (offers[0]?.expiresAt ?? null) : null }));
+      return orders.map(({ offers, ...order }) => {
+        if (order.providerId !== provider.id && order.orderStatus !== OrderStatus.PENDING) {
+          // A reassignment offer reads like any new offer (Accept / Decline) until they take it: none of the old
+          // provider's running state (their technician, hold, requests, the clock) is shown to them.
+          return {
+            ...order,
+            orderStatus: OrderStatus.PENDING,
+            acceptedAt: null,
+            technicianId: null,
+            technician: null,
+            isOnHold: false,
+            holdReason: null,
+            heldAt: null,
+            statusRequests: [],
+            myOfferExpiresAt: offers[0]?.expiresAt ?? null,
+            isReassignOffer: true,
+          };
+        }
+        return { ...order, myOfferExpiresAt: order.orderStatus === OrderStatus.PENDING ? (offers[0]?.expiresAt ?? null) : null };
+      });
     }
 
     if (effectiveRole === UserRole.TECHNICIAN) {
@@ -537,6 +566,18 @@ export class OrdersService {
         await this.dispatch.closeOffersAfterAcceptance(tx, id, provider.id);
         return tx.order.findUniqueOrThrow({ where: { id }, include: ORDER_RELATIONS_INCLUDE });
       });
+    }
+
+    // The new provider accepting an admin's reassignment offer on a running order: the order moves to them.
+    if (user.role === UserRole.PROVIDER && this.reassignment && (data.orderStatus === OrderStatus.IN_PROGRESS || data.orderStatus === OrderStatus.ACCEPTED)) {
+      const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+      if (isRunning && order.provider?.user?.id !== user.id) {
+        const provider = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+        if (provider && (await this.reassignment.hasLiveOffer(id, provider.id))) {
+          await this.reassignment.acceptOffer(id, user);
+          return this.findOne(id);
+        }
+      }
     }
 
     // Assert authorization before executing other status changes
