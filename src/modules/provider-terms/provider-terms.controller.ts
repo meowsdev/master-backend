@@ -31,7 +31,7 @@ export class ProviderTermsController {
   constructor(private readonly terms: ProviderTermsService) {}
 
   @Get('provider-terms/current')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.ADMIN, UserRole.MANAGER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN, UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
     summary: 'The provider terms in force now (shown before sending a KYC)',
   })
@@ -40,7 +40,7 @@ export class ProviderTermsController {
   }
 
   @Get('provider-terms/me')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN)
   @ApiOperation({
     summary:
       'PROVIDER: the current terms and whether I still have to accept them',
@@ -51,7 +51,7 @@ export class ProviderTermsController {
 
   @Post('provider-terms/accept')
   @HttpCode(HttpStatus.OK)
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN)
   @ApiOperation({
     summary:
       'PROVIDER: accept the current version of the terms (recorded as proof)',

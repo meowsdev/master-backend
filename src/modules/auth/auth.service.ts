@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -13,7 +14,7 @@ import { getOtpConfig } from './otp.config';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { CompleteProfileDto } from './dto/complete-profile.dto';
 import { TechnicianLoginDto } from './dto/technician-login.dto';
-import { UserRole } from '@prisma/client';
+import { OrderStatus, Prisma, RevisionStatus, UserRole } from '@prisma/client';
 import { SessionContext, SessionsService } from './sessions.service';
 import { LocationsService } from '../locations/locations.service';
 import { SELF_SERVICE_SIGNUP_ROLES } from './role-policy';
@@ -37,6 +38,15 @@ const USER_SELECT = {
   createdAt: true,
   updatedAt: true,
 } as const;
+
+/** A technician's jobs still running: accepted / in progress, or completed with a revision open. */
+const technicianRunningJobsWhere = (technicianId: string): Prisma.OrderWhereInput => ({
+  technicianId,
+  OR: [
+    { orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } },
+    { orderStatus: OrderStatus.COMPLETED, revisions: { some: { revisionStatus: { in: [RevisionStatus.REQUESTED, RevisionStatus.ACCEPTED] } } } },
+  ],
+});
 
 @Injectable()
 export class AuthService {
@@ -133,7 +143,9 @@ export class AuthService {
       );
     }
 
-    if (user.role !== UserRole.TECHNICIAN) {
+    // A technician who switched to their customer side still signs in here (they switch back with Switch Account).
+    const isTechnician = user.role === UserRole.TECHNICIAN || Boolean(user.technicianProfile?.providerAgencyId);
+    if (!isTechnician) {
       throw new UnauthorizedException(
         `This phone number is registered as ${user.role}. Each phone number can only have one role and cannot be used as a technician.`,
       );
@@ -326,7 +338,12 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, role: true, providerProfile: { select: { kycGraceUntil: true, kyc: { select: { status: true } } } } },
+      select: {
+        id: true,
+        role: true,
+        providerProfile: { select: { kycGraceUntil: true, kyc: { select: { status: true } } } },
+        technicianProfile: { select: { id: true, providerAgencyId: true } },
+      },
     });
 
     if (!user) {
@@ -335,22 +352,40 @@ export class AuthService {
     if (user.role === role) return this.getMe(userId);
 
     /*
-     * One number, two sides: a customer who is also a verified provider switches between the two with Switch
-     * Account. The active side is User.role, which every request reads fresh, so the whole app follows at once.
-     * Every other change of role (technician, staff, counselor) stays impossible, as before.
+     * One number, several sides, switched with Switch Account. The active side is User.role, which every request
+     * reads fresh, so the whole app follows at once.
+     * - customer ⇄ provider: provider once their KYC is approved (as before);
+     * - technician → customer, technician → provider (KYC approved, like a customer), and back to technician while
+     *   they still have a technician side (they are in a provider's team). Becoming a provider ends the technician
+     *   side: they leave their provider's team (the owner's rule);
+     * - leaving the technician side waits until their running jobs are done.
+     * Every other change of role (staff, counselor) stays impossible, as before.
      */
-    const isCustomerToProvider = user.role === UserRole.CUSTOMER && role === UserRole.PROVIDER;
-    const isProviderToCustomer = user.role === UserRole.PROVIDER && role === UserRole.CUSTOMER;
-    if (!isCustomerToProvider && !isProviderToCustomer) {
+    const hasTechnicianSide = this.hasTechnicianSide(user);
+    const canSwitch =
+      (role === UserRole.CUSTOMER && (user.role === UserRole.PROVIDER || user.role === UserRole.TECHNICIAN)) ||
+      (role === UserRole.PROVIDER && (user.role === UserRole.CUSTOMER || user.role === UserRole.TECHNICIAN)) ||
+      (role === UserRole.TECHNICIAN && (user.role === UserRole.CUSTOMER || user.role === UserRole.PROVIDER) && hasTechnicianSide);
+    if (!canSwitch) {
       throw new BadRequestException(`This account is registered as ${user.role} and cannot switch to ${role}.`);
     }
-    if (isCustomerToProvider && !(user.providerProfile && kycAllowsOrders(user.providerProfile))) {
+    if (role === UserRole.PROVIDER && !(user.providerProfile && kycAllowsOrders(user.providerProfile))) {
       throw new ForbiddenException('Your provider verification (KYC) must be approved before you can switch to provider.');
+    }
+    if (user.role === UserRole.TECHNICIAN && user.technicianProfile) {
+      const runningJobs = await this.prisma.order.count({ where: technicianRunningJobsWhere(user.technicianProfile.id) });
+      if (runningJobs > 0) {
+        throw new ConflictException(`You have ${runningJobs} running job(s). Finish them first, then switch account.`);
+      }
     }
 
     await this.prisma.$transaction(async (tx) => {
       // A provider switching to customer for the first time gets their customer side now.
       await this.ensureProfile(tx, userId, role);
+      // A technician who becomes a provider leaves their provider's team: no technician side any more.
+      if (role === UserRole.PROVIDER && user.technicianProfile?.providerAgencyId) {
+        await tx.technicianProfile.update({ where: { id: user.technicianProfile.id }, data: { providerAgencyId: null } });
+      }
       await tx.user.update({ where: { id: userId }, data: { role } });
     });
     return this.getMe(userId);
@@ -426,8 +461,13 @@ export class AuthService {
     // The sides this number can switch to: a provider can always be a customer too; a customer can be a provider once
     // their KYC is approved (or they were a provider before KYC and are in their grace period). Others: one role.
     const availableRoles: UserRole[] = [user.role];
-    if (user.role === UserRole.PROVIDER) availableRoles.push(UserRole.CUSTOMER);
-    if (user.role === UserRole.CUSTOMER && (await this.canActAsProvider(userId))) availableRoles.push(UserRole.PROVIDER);
+    const isSwitchable = user.role === UserRole.PROVIDER || user.role === UserRole.CUSTOMER || user.role === UserRole.TECHNICIAN;
+    if (isSwitchable) {
+      const technicianSide = await this.prisma.technicianProfile.findUnique({ where: { userId }, select: { id: true, providerAgencyId: true } });
+      if (user.role !== UserRole.CUSTOMER) availableRoles.push(UserRole.CUSTOMER);
+      if (user.role !== UserRole.PROVIDER && (await this.canActAsProvider(userId))) availableRoles.push(UserRole.PROVIDER);
+      if (user.role !== UserRole.TECHNICIAN && this.hasTechnicianSide({ role: user.role, technicianProfile: technicianSide })) availableRoles.push(UserRole.TECHNICIAN);
+    }
 
     return {
       ...user,
@@ -480,6 +520,12 @@ export class AuthService {
     if (user.role === UserRole.COUNSELOR) return user.counselorProfile;
     if (user.role === UserRole.TECHNICIAN) return user.technicianProfile;
     return null;
+  }
+
+  /** Still a technician: on the technician side now, or in a provider's team to go back to. */
+  private hasTechnicianSide(user: { role: UserRole; technicianProfile: { providerAgencyId: string | null } | null }) {
+    if (!user.technicianProfile) return false;
+    return user.role === UserRole.TECHNICIAN || user.technicianProfile.providerAgencyId !== null;
   }
 
   private async canActAsProvider(userId: string): Promise<boolean> {

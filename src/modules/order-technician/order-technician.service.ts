@@ -34,7 +34,7 @@ export class OrderTechnicianService {
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
-        user: { select: { name: true, username: true, profilePhoto: true, status: true } },
+        user: { select: { id: true, name: true, username: true, profilePhoto: true, status: true, role: true } },
         _count: { select: { orders: { where: { orderStatus: { in: WORKABLE_STATUSES } } } } },
       },
     });
@@ -46,8 +46,9 @@ export class OrderTechnicianService {
         name: user.name,
         username: user.username,
         profilePhoto: user.profilePhoto,
-        // A blocked or banned technician cannot take work, so the screen greys them out.
-        isActive: user.status === UserStatus.ACTIVE,
+        // A blocked or banned technician cannot take work, so the screen greys them out; nor can one who is on their
+        // customer side right now (Switch Account), or who is this order's own customer.
+        isActive: user.status === UserStatus.ACTIVE && user.role === UserRole.TECHNICIAN && user.id !== order.customer.userId,
         activeJobs: _count.orders,
       })),
     };
@@ -62,11 +63,14 @@ export class OrderTechnicianService {
     if (technicianId !== null) {
       const technician = await this.prisma.technicianProfile.findUnique({
         where: { id: technicianId },
-        select: { id: true, providerAgencyId: true, user: { select: { status: true } } },
+        select: { id: true, providerAgencyId: true, user: { select: { id: true, status: true, role: true } } },
       });
       if (!technician) throw new NotFoundException('Technician not found');
       if (technician.providerAgencyId !== order.providerId) throw new BadRequestException('This technician does not work for the provider of this order');
       if (technician.user.status !== UserStatus.ACTIVE) throw new BadRequestException('This technician is blocked and cannot take work');
+      // Their own order (placed from their customer side) is never theirs to work on.
+      if (technician.user.id === order.customer.userId) throw new BadRequestException('This technician is the customer of this order and cannot work on it');
+      if (technician.user.role !== UserRole.TECHNICIAN) throw new BadRequestException('This technician is on another account side right now (Switch Account) and cannot take work');
     }
 
     await this.prisma.order.update({ where: { id: orderId }, data: { technicianId } });
@@ -103,7 +107,7 @@ export class OrderTechnicianService {
   private async loadAuthorizedOrder(actor: Actor, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, providerId: true, technicianId: true, orderStatus: true, provider: { select: { userId: true } } },
+      select: { id: true, providerId: true, technicianId: true, orderStatus: true, provider: { select: { userId: true } }, customer: { select: { userId: true } } },
     });
     if (!order) throw new NotFoundException('Order not found');
 

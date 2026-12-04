@@ -57,7 +57,7 @@ export class ProviderKycController {
   constructor(private readonly kyc: ProviderKycService) {}
 
   @Get('me')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN)
   @ApiOperation({
     summary:
       'PROVIDER: my verification, whether I may get orders, and my grace period',
@@ -67,7 +67,7 @@ export class ProviderKycController {
   }
 
   @Post('apply')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN)
   @ApiOperation({
     summary:
       'CUSTOMER: start becoming a provider on the same number (opens the KYC); nothing changes until an admin approves',
@@ -77,7 +77,7 @@ export class ProviderKycController {
   }
 
   @Post('me/documents')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN)
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
     summary:
@@ -119,7 +119,7 @@ export class ProviderKycController {
   }
 
   @Put('me')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN)
   @ApiOperation({
     summary: 'PROVIDER: send (or send again) my verification for admin review',
   })
@@ -131,7 +131,7 @@ export class ProviderKycController {
   }
 
   @Get('files/:key')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.ADMIN, UserRole.MANAGER)
+  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN, UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
     summary: 'A private KYC picture: only its owner or an admin / manager',
   })

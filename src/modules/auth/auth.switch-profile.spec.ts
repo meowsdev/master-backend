@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 // The session service pulls in @nestjs/jwt (ESM, which Jest cannot load); switching never touches sessions.
@@ -10,18 +10,25 @@ type Profile = {
 } | null;
 
 /** One account on `role`, with this provider side (or none). getMe is checked on its own below. */
-function build(role: string, providerProfile: Profile) {
+function build(
+  role: string,
+  providerProfile: Profile,
+  technicianProfile: { id: string; providerAgencyId: string | null } | null = null,
+  runningJobs = 0,
+) {
   const tx = {
     user: { update: jest.fn() },
     customerProfile: { upsert: jest.fn() },
     providerProfile: { upsert: jest.fn() },
+    technicianProfile: { upsert: jest.fn(), update: jest.fn() },
   };
   const prisma = {
     user: {
       findUnique: jest
         .fn()
-        .mockResolvedValue({ id: 'u1', role, providerProfile }),
+        .mockResolvedValue({ id: 'u1', role, providerProfile, technicianProfile }),
     },
+    order: { count: jest.fn().mockResolvedValue(runningJobs) },
     providerProfile: {
       findUnique: jest.fn().mockResolvedValue(providerProfile),
     },
@@ -84,10 +91,7 @@ describe('Switch Account (one number, customer and provider sides)', () => {
     });
   });
 
-  it('never moves technicians or staff to another role', async () => {
-    await expect(
-      build('TECHNICIAN', null).service.switchProfile('u1', 'CUSTOMER'),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  it('never moves staff to another role', async () => {
     await expect(
       build('ADMIN', approved).service.switchProfile('u1', 'PROVIDER'),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -100,5 +104,38 @@ describe('Switch Account (one number, customer and provider sides)', () => {
     const { service, tx } = build('CUSTOMER', null);
     await service.switchProfile('u1', 'CUSTOMER');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('Switch Account for a technician', () => {
+  const team = { id: 't1', providerAgencyId: 'pp1' };
+
+  it('takes a technician to their customer side, and back while they are still in the team', async () => {
+    const toCustomer = build('TECHNICIAN', null, team);
+    await toCustomer.service.switchProfile('u1', 'CUSTOMER');
+    expect(toCustomer.tx.customerProfile.upsert).toHaveBeenCalled();
+    expect(toCustomer.tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'CUSTOMER' } });
+
+    const back = build('CUSTOMER', null, team);
+    await back.service.switchProfile('u1', 'TECHNICIAN');
+    expect(back.tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'TECHNICIAN' } });
+  });
+
+  it('waits until their running jobs are done', async () => {
+    await expect(build('TECHNICIAN', null, team, 2).service.switchProfile('u1', 'CUSTOMER')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('becomes a provider only with an approved KYC, and then leaves the team for good', async () => {
+    await expect(build('TECHNICIAN', pending, team).service.switchProfile('u1', 'PROVIDER')).rejects.toBeInstanceOf(ForbiddenException);
+    const { service, tx } = build('TECHNICIAN', approved, team);
+    await service.switchProfile('u1', 'PROVIDER');
+    expect(tx.technicianProfile.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { providerAgencyId: null } });
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'PROVIDER' } });
+    // Out of the team: no technician side to go back to.
+    await expect(build('PROVIDER', approved, { id: 't1', providerAgencyId: null }).service.switchProfile('u1', 'TECHNICIAN')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('never makes a customer a technician', async () => {
+    await expect(build('CUSTOMER', null, null).service.switchProfile('u1', 'TECHNICIAN')).rejects.toBeInstanceOf(BadRequestException);
   });
 });

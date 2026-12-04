@@ -1,15 +1,15 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { OrderTechnicianService } from './order-technician.service';
 
-const order = { id: 'o1', providerId: 'pp1', technicianId: null, orderStatus: 'ACCEPTED', provider: { userId: 'provider-user' } };
-const ownTechnician = { id: 't1', providerAgencyId: 'pp1', user: { status: 'ACTIVE' } };
+const order = { id: 'o1', providerId: 'pp1', technicianId: null, orderStatus: 'ACCEPTED', provider: { userId: 'provider-user' }, customer: { userId: 'customer-user' } };
+const ownTechnician = { id: 't1', providerAgencyId: 'pp1', user: { id: 'tech-user', status: 'ACTIVE', role: 'TECHNICIAN' } };
 
 function build(options: { order?: Partial<typeof order> | null; technician?: unknown } = {}) {
   const prisma = {
     order: { findUnique: jest.fn().mockResolvedValue(options.order === null ? null : { ...order, ...options.order }), update: jest.fn() },
     technicianProfile: {
       findUnique: jest.fn().mockResolvedValue(options.technician === undefined ? ownTechnician : options.technician),
-      findMany: jest.fn().mockResolvedValue([{ id: 't1', user: { name: 'Karim', username: null, profilePhoto: null, status: 'ACTIVE' }, _count: { orders: 2 } }]),
+      findMany: jest.fn().mockResolvedValue([{ id: 't1', user: { id: 'tech-user', name: 'Karim', username: null, profilePhoto: null, status: 'ACTIVE', role: 'TECHNICIAN' }, _count: { orders: 2 } }]),
     },
   };
   const events = { publishToUser: jest.fn() };
@@ -85,8 +85,15 @@ describe('OrderTechnicianService.setTechnician', () => {
     expect(prisma.order.update).not.toHaveBeenCalled();
   });
 
+  it("refuses the technician who is this order's own customer, and one on another account side", async () => {
+    const own = build({ technician: { ...ownTechnician, user: { ...ownTechnician.user, id: 'customer-user' } } });
+    await expect(own.service.setTechnician(owner, 'o1', 't1')).rejects.toBeInstanceOf(BadRequestException);
+    const away = build({ technician: { ...ownTechnician, user: { ...ownTechnician.user, role: 'CUSTOMER' } } });
+    await expect(away.service.setTechnician(owner, 'o1', 't1')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('refuses a blocked technician', async () => {
-    const { service } = build({ technician: { ...ownTechnician, user: { status: 'SUSPENDED' } } });
+    const { service } = build({ technician: { ...ownTechnician, user: { ...ownTechnician.user, status: 'SUSPENDED' } } });
     await expect(service.setTechnician(owner, 'o1', 't1')).rejects.toBeInstanceOf(BadRequestException);
   });
 
