@@ -53,9 +53,9 @@ describe('buildAssigneeLabels', () => {
 describe('buildAssignmentCard', () => {
   const provider = {
     companyName: 'Master',
-    user: { name: 'Provider', username: 'prov', profilePhoto: 'p.jpg', addresses: [{ addressText: 'Gala Bazar, Tangail' }] },
+    user: { id: 'u-prov', name: 'Provider', username: 'prov', profilePhoto: 'p.jpg', addresses: [{ addressText: 'Gala Bazar, Tangail' }] },
   };
-  const technician = { user: { name: 'Manik Khan', username: 'manik05', profilePhoto: 't.jpg' } };
+  const technician = { user: { id: 'u-tech', name: 'Manik Khan', username: 'manik05', profilePhoto: 't.jpg' } };
 
   it('is hidden while the order is still pending', () => {
     expect(buildAssignmentCard({ orderStatus: OrderStatus.PENDING, technician, provider })).toBeNull();
@@ -68,7 +68,17 @@ describe('buildAssignmentCard', () => {
       photoUrl: 't.jpg',
       workshopAddress: 'Gala Bazar, Tangail',
       shopName: 'Master',
+      provider: { userId: 'u-prov', name: 'Provider' },
+      technician: { userId: 'u-tech', name: 'Manik Khan' },
     });
+  });
+
+  it('stays on an order cancelled after a provider took it', () => {
+    expect(buildAssignmentCard({ orderStatus: OrderStatus.CANCELLED, acceptedAt: new Date(), provider })).toMatchObject({ provider: { userId: 'u-prov' } });
+  });
+
+  it('is not shown on an order cancelled before anyone took it', () => {
+    expect(buildAssignmentCard({ orderStatus: OrderStatus.CANCELLED, acceptedAt: null, provider })).toBeNull();
   });
 
   it('falls back to the provider when no technician is assigned', () => {

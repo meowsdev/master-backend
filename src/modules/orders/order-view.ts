@@ -27,6 +27,7 @@ export function isReviewPending(order: { orderStatus?: OrderStatus; providerRevi
 }
 
 interface NamedUser {
+  id?: string;
   name?: string | null;
   username?: string | null;
   profilePhoto?: string | null;
@@ -90,11 +91,20 @@ export interface AssignmentCard {
   photoUrl: string | null;
   workshopAddress: string | null;
   shopName: string | null;
+  /** The provider and the technician each, so the card can name both and open their profiles. Optional (additive). */
+  provider?: { userId: string | null; name: string | null } | null;
+  technician?: { userId: string | null; name: string | null } | null;
 }
 
-/** Only customers-safe fields: no phone numbers, wallet or KYC. Null until the order is accepted. */
-export function buildAssignmentCard(order: AssigneeSource & { orderStatus?: OrderStatus }): AssignmentCard | null {
-  const isAccepted = order.orderStatus && order.orderStatus !== OrderStatus.PENDING && order.orderStatus !== OrderStatus.CANCELLED;
+const personOf = (user?: NamedUser | null) => (user ? { userId: user.id ?? null, name: user.name ?? user.username ?? null } : null);
+
+/**
+ * Only customers-safe fields: no phone numbers, wallet or KYC. Shown from the moment a provider has the order
+ * (accepted, or assigned by an admin) and kept afterwards, also when it is later cancelled: it is part of the chat's
+ * history. Null while the order is only offered (the provider on a pending row is a stand-in).
+ */
+export function buildAssignmentCard(order: AssigneeSource & { orderStatus?: OrderStatus; acceptedAt?: Date | null }): AssignmentCard | null {
+  const isAccepted = order.orderStatus && order.orderStatus !== OrderStatus.PENDING && (order.orderStatus !== OrderStatus.CANCELLED || Boolean(order.acceptedAt));
   if (!isAccepted) return null;
 
   const technicianUser = order.technician?.user;
@@ -108,6 +118,8 @@ export function buildAssignmentCard(order: AssigneeSource & { orderStatus?: Orde
     photoUrl: worker.profilePhoto ?? providerUser?.profilePhoto ?? null,
     workshopAddress: providerUser?.addresses?.[0]?.addressText ?? null,
     shopName: order.provider?.companyName?.trim() || null,
+    provider: personOf(providerUser),
+    technician: personOf(technicianUser),
   };
 }
 
