@@ -25,6 +25,8 @@ export interface OrderMoveContext {
   isInRevision?: boolean;
   /** The move is a revision reopening a completed order (service-revision). */
   isRevisionReopen?: boolean;
+  /** A custom order whose price the customer has not accepted yet: nothing to bill, so it cannot be completed. */
+  isPricePending?: boolean;
 }
 
 /** Old orders said ACCEPTED for Active and DISPUTED for a held one. */
@@ -47,6 +49,7 @@ export function orderMoveProblem(from: OrderStatus, to: OrderStatus, context: Or
   if (current === OrderStatus.PENDING && next === OrderStatus.COMPLETED) return 'A pending order has to be accepted before it is completed';
   if (current === OrderStatus.IN_PROGRESS) {
     if (next === OrderStatus.COMPLETED && context.isOnHold) return 'The order is on hold: resume it before completing it';
+    if (next === OrderStatus.COMPLETED && context.isPricePending) return 'The customer has not accepted a price for this order yet, so it cannot be completed';
     if (next === OrderStatus.CANCELLED && context.isInRevision) return 'A revision cannot be cancelled; finish it with Revision Done';
   }
   return null;
@@ -61,11 +64,13 @@ export function assertOrderMove(from: OrderStatus, to: OrderStatus, context: Ord
 export function orderMoveContext(order: {
   orderStatus: OrderStatus;
   isOnHold?: boolean | null;
+  isPricePending?: boolean | null;
   revisions?: Array<{ revisionStatus: string }> | null;
 }): OrderMoveContext {
   const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
   return {
     isOnHold: Boolean(order.isOnHold) && isRunning,
     isInRevision: Boolean(order.revisions?.some((revision) => revision.revisionStatus === 'REQUESTED' || revision.revisionStatus === 'ACCEPTED')),
+    isPricePending: Boolean(order.isPricePending),
   };
 }

@@ -253,12 +253,15 @@ model ProviderProfile {
   /// before the global rate kept the percent they had.
   commissionRate       Decimal?      @db.Decimal(5, 2)
   isBlockedForNegative Boolean       @default(false)
+  /// Admin's toggle (off by default): this provider's (and their technicians') hold / cancel requests and job costs
+  /// waiting for an admin are approved on their own after an hour without an answer.
+  autoApproveRequests  Boolean       @default(false)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
-  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
   kyc                 ProviderKyc?
-  technicianProfiles  TechnicianProfile[]   @relation("ProviderAgencyTechnicians")
+  technicianProfiles  TechnicianProfile[]       @relation("ProviderAgencyTechnicians")
   activeChatSlots     ActiveChatSlot[]
   orders              Order[]
   orderOffers         OrderOffer[]
@@ -679,60 +682,64 @@ model CustomerRetention {
 }
 
 model Order {
-  id              String        @id @default(uuid())
+  id                      String        @id @default(uuid())
   /// Customer-facing reference, e.g. A94K2B. Random, unique, never reused.
-  referenceCode   String        @unique @db.VarChar(6)
-  completedAt     DateTime?
+  referenceCode           String        @unique @db.VarChar(6)
+  completedAt             DateTime?
   /// When a provider first took the order; the customer sees how long that took.
-  acceptedAt      DateTime?
-  providerId      String
-  customerId      String
-  technicianId    String?
-  serviceId       String
+  acceptedAt              DateTime?
+  providerId              String
+  customerId              String
+  technicianId            String?
+  serviceId               String
   /// The main service (chat) this order is a tab of. serviceId is its first sub-service.
-  categoryId      String?
+  categoryId              String?
   /// A customer's custom order: no price until the provider visits and the customer accepts a quote.
-  isPricePending  Boolean       @default(false)
-  originalPrice   Decimal       @db.Decimal(10, 2)
-  adminCommission Decimal       @default(0.0) @db.Decimal(10, 2)
+  isPricePending          Boolean       @default(false)
+  originalPrice           Decimal       @db.Decimal(10, 2)
+  adminCommission         Decimal       @default(0.0) @db.Decimal(10, 2)
   /// The provider's commission percent when they got the order. Extras and quotes on this order use it,
   /// so an admin changing the provider's rate later does not change a running order.
-  commissionRate  Decimal       @default(10.0) @db.Decimal(5, 2)
-  additionalPrice Decimal       @default(0.0) @db.Decimal(10, 2)
-  totalPrice      Decimal       @db.Decimal(10, 2)
-  priceEditCount  Int           @default(0)
+  commissionRate          Decimal       @default(10.0) @db.Decimal(5, 2)
+  additionalPrice         Decimal       @default(0.0) @db.Decimal(10, 2)
+  totalPrice              Decimal       @db.Decimal(10, 2)
+  priceEditCount          Int           @default(0)
   /// Who created the order: the customer in the app, a provider for their own customer, or staff for a
   /// customer. Orders made before this was recorded are all CUSTOMER.
-  createdByRole   OrderCreator  @default(CUSTOMER)
+  createdByRole           OrderCreator  @default(CUSTOMER)
   /// The account that created it (the customer, the provider or the staff member). Null on old orders.
-  createdById     String?
-  advancePaid     Decimal       @default(0.0) @db.Decimal(10, 2)
-  dueAmount       Decimal       @default(0.0) @db.Decimal(10, 2)
-  paymentStatus   PaymentStatus @default(UNPAID)
-  orderStatus     OrderStatus   @default(PENDING)
+  createdById             String?
+  advancePaid             Decimal       @default(0.0) @db.Decimal(10, 2)
+  dueAmount               Decimal       @default(0.0) @db.Decimal(10, 2)
+  paymentStatus           PaymentStatus @default(UNPAID)
+  orderStatus             OrderStatus   @default(PENDING)
   /// Paused by its technician, its provider or an admin (parts late, customer away...). A flag, not a status:
   /// orderStatus stays as it was, so payments and completion are untouched and resuming carries on from there.
-  isOnHold        Boolean       @default(false)
+  isOnHold                Boolean       @default(false)
   /// Why it was paused; required when holding, cleared on resume.
-  holdReason      String?       @db.VarChar(300)
-  heldAt          DateTime?
+  holdReason              String?       @db.VarChar(300)
+  heldAt                  DateTime?
+  /// Cancelled after the customer paid the provider cash: the platform's commission is taken on this amount (once,
+  /// at cancelSettledAt) and the rest stays with the provider. Parts costs can then be claimed against it.
+  cancelPaidAmount        Decimal?      @db.Decimal(10, 2)
+  cancelSettledAt         DateTime?
   /// When the order went to legal escalation (the order is held and the provider suspended). Replaces the old
   /// DISPUTED status: the escalated cases list and provider levels read this.
-  legalEscalatedAt DateTime?
+  legalEscalatedAt        DateTime?
   /// On time (order-timing/timing-rules.ts). False for orders made before it existed: they never show late.
-  isTimed          Boolean      @default(true)
+  isTimed                 Boolean       @default(true)
   /// When the provider / technician pressed "arrived, work started". The work deadline counts from here.
-  arrivedAt        DateTime?
+  arrivedAt               DateTime?
   /// The work time fixed at arrival, in minutes (the order lines' times, or the default).
-  workMinutes      Int?
+  workMinutes             Int?
   /// Minutes the arrival / work deadline moved: accepted extensions and time on hold.
-  arrivalShiftMin  Int          @default(0)
-  workShiftMin     Int          @default(0)
+  arrivalShiftMin         Int           @default(0)
+  workShiftMin            Int           @default(0)
   /// The customer said the provider did not come; an admin decides (true = they really did not come).
-  arrivalDisputedAt         DateTime?
-  arrivalDisputeConfirmed   Boolean?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  arrivalDisputedAt       DateTime?
+  arrivalDisputeConfirmed Boolean?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
   provider        ProviderProfile       @relation(fields: [providerId], references: [id], onDelete: Restrict)
   customer        CustomerProfile       @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -837,21 +844,24 @@ model ServiceRevision {
 
 /// Every status change and hold / resume made from an order's status box, with who did it and why.
 model OrderStatusLog {
-  id            String      @id @default(uuid())
-  orderId       String
+  id                 String      @id @default(uuid())
+  orderId            String
   /// The account that made the change, and its role and name at that moment.
-  changedById   String
-  changedByRole UserRole
-  changedByName String?     @db.VarChar(120)
-  fromStatus    OrderStatus
-  toStatus      OrderStatus
+  changedById        String
+  changedByRole      UserRole
+  changedByName      String?     @db.VarChar(120)
+  fromStatus         OrderStatus
+  toStatus           OrderStatus
   /// The hold flag before and after (a hold or resume keeps the status as it was).
-  wasOnHold     Boolean     @default(false)
-  isOnHold      Boolean     @default(false)
-  reason        String      @db.VarChar(500)
+  wasOnHold          Boolean     @default(false)
+  isOnHold           Boolean     @default(false)
+  reason             String      @db.VarChar(500)
   /// Set when the change was a provider's / technician's request that an admin approved.
-  approvedByName String?    @db.VarChar(120)
-  createdAt     DateTime    @default(now())
+  approvedByName     String?     @db.VarChar(120)
+  /// Hold / cancel: whether the customer had paid (cash) and how much. Null when not asked.
+  customerPaid       Boolean?
+  customerPaidAmount Decimal?    @db.Decimal(10, 2)
+  createdAt          DateTime    @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -900,22 +910,27 @@ enum OrderStatusRequestState {
 
 /// A provider's or technician's ask to hold or cancel their order. Nothing changes until an admin approves it.
 model OrderStatusRequest {
-  id              String                  @id @default(uuid())
-  orderId         String
-  requestedById   String
-  requestedByRole UserRole
-  requestedByName String?                 @db.VarChar(120)
+  id                 String                  @id @default(uuid())
+  orderId            String
+  requestedById      String
+  requestedByRole    UserRole
+  requestedByName    String?                 @db.VarChar(120)
   /// What is asked: CANCELLED, or hold (onHold true, toStatus null).
-  toStatus        OrderStatus?
-  onHold          Boolean                 @default(false)
-  reason          String                  @db.VarChar(500)
-  state           OrderStatusRequestState @default(PENDING)
-  decidedById     String?
-  decidedByName   String?                 @db.VarChar(120)
+  toStatus           OrderStatus?
+  onHold             Boolean                 @default(false)
+  reason             String                  @db.VarChar(500)
+  /// Whether the customer had paid (cash, to the provider) and how much. Null on requests made before this was asked.
+  customerPaid       Boolean?
+  customerPaidAmount Decimal?                @db.Decimal(10, 2)
+  /// Cancel: the parts / costs written with the request; they become an expense claim when an admin approves it.
+  expenseItems       Json?
+  state              OrderStatusRequestState @default(PENDING)
+  decidedById        String?
+  decidedByName      String?                 @db.VarChar(120)
   /// The admin's note, required when rejecting.
-  decisionNote    String?                 @db.VarChar(500)
-  decidedAt       DateTime?
-  createdAt       DateTime                @default(now())
+  decisionNote       String?                 @db.VarChar(500)
+  decidedAt          DateTime?
+  createdAt          DateTime                @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -1408,35 +1423,35 @@ model CompanyReview {
 
 /// Platform-wide settings an admin controls. One row only, id "default"; missing means the defaults below.
 model PlatformSetting {
-  id                         String   @id @default("default")
+  id                          String   @id @default("default")
   /// Whether the platform takes a charge on orders a provider creates for their own customer.
-  providerOrderChargeEnabled Boolean  @default(true)
+  providerOrderChargeEnabled  Boolean  @default(true)
   /// That charge, in percent (10 = 10%). Ignored while the charge is off.
-  providerOrderChargeRate    Decimal  @default(10.0) @db.Decimal(5, 2)
+  providerOrderChargeRate     Decimal  @default(10.0) @db.Decimal(5, 2)
   /// The platform's share of orders from the platform for every provider without their own rate, in percent.
-  platformOrderCommissionRate Decimal @default(50.0) @db.Decimal(5, 2)
-  updatedAt                  DateTime @updatedAt
-  updatedById                String?
+  platformOrderCommissionRate Decimal  @default(50.0) @db.Decimal(5, 2)
+  updatedAt                   DateTime @updatedAt
+  updatedById                 String?
 }
 
 /// How new orders are shared out among providers. One row only, id "default". Off: the old order (rating, then
 /// completed orders). On: each provider's dispatch score, made of the factors below, each counted as much as its
 /// weight (0 = left out, 10 = counts the most). Meanings in order-dispatch/ranking-rules.ts.
 model DispatchSetting {
-  id             String   @id @default("default")
-  isEnabled      Boolean  @default(false)
-  responseRate   Int      @default(8)
-  responseSpeed  Int      @default(5)
-  successScore   Int      @default(8)
-  rating         Int      @default(6)
-  behaviour      Int      @default(7)
-  level          Int      @default(4)
-  experience     Int      @default(3)
-  workload       Int      @default(5)
-  newcomer       Int      @default(3)
-  punctuality    Int      @default(7)
-  updatedAt      DateTime @updatedAt
-  updatedById    String?
+  id            String   @id @default("default")
+  isEnabled     Boolean  @default(false)
+  responseRate  Int      @default(8)
+  responseSpeed Int      @default(5)
+  successScore  Int      @default(8)
+  rating        Int      @default(6)
+  behaviour     Int      @default(7)
+  level         Int      @default(4)
+  experience    Int      @default(3)
+  workload      Int      @default(5)
+  newcomer      Int      @default(3)
+  punctuality   Int      @default(7)
+  updatedAt     DateTime @updatedAt
+  updatedById   String?
 }
 
 /// A provider's numbers for the dispatch score, worked out every 15 minutes so placing an order stays fast.

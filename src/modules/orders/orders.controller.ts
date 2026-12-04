@@ -20,6 +20,7 @@ import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { RejectStatusRequestDto } from './dto/reject-status-request.dto';
+import { ApproveStatusRequestDto } from './dto/approve-status-request.dto';
 import {
   UpdateOrderDto,
   UpdateOrderStatusDto,
@@ -142,9 +143,13 @@ export class OrdersController {
 
   @Patch('status-requests/:requestId/approve')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "ADMIN: carry out a provider's / technician's hold or cancel request" })
-  approveStatusRequest(@Param('requestId', new ParseUUIDPipe()) requestId: string, @Req() req: AuthenticatedRequest) {
-    return this.ordersService.approveStatusRequest(requestId, req.user);
+  @ApiOperation({ summary: "ADMIN: carry out a provider's / technician's hold or cancel request, optionally with the payment / costs corrected" })
+  approveStatusRequest(
+    @Param('requestId', new ParseUUIDPipe()) requestId: string,
+    @Body() data: ApproveStatusRequestDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.ordersService.approveStatusRequest(requestId, req.user, data ?? {});
   }
 
   @Patch('status-requests/:requestId/reject')

@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OrderStatus } from '@prisma/client';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ExpenseItemDto } from '../../order-expense-claim/dto/expense-claim.dto';
 
 /**
  * One change from an order's status box: either a new status, or hold / resume (onHold). Always with the reason.
@@ -21,4 +23,27 @@ export class ChangeOrderStatusDto {
   @MinLength(3)
   @MaxLength(500)
   reason!: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Hold / cancel: did the customer pay anything (cash, to the provider)? Optional, so older apps keep working.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  customerPaid?: boolean;
+
+  @ApiPropertyOptional({ example: 500, description: 'How much the customer paid, in taka. Required when customerPaid is true.' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000)
+  customerPaidAmount?: number;
+
+  @ApiPropertyOptional({ type: [ExpenseItemDto], description: 'Cancel only: parts / costs spent on the job. They go to an admin for approval.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ExpenseItemDto)
+  expenses?: ExpenseItemDto[];
 }

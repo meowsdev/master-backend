@@ -49,6 +49,7 @@ function build(orderOverrides: Record<string, unknown> = {}, { pending = 0, last
       aggregate: jest.fn().mockResolvedValue({ _sum: { approvedTotal: approvedSoFar } }),
       findUnique: jest.fn().mockResolvedValue({ id: 'c1', orderId: 'o1' }),
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve(data)),
+      delete: jest.fn().mockResolvedValue({}),
     },
     $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
   };
@@ -71,59 +72,43 @@ describe('commission after costs', () => {
   });
 });
 
-describe('sending costs', () => {
-  it('lets the provider or the technician send them after the job is complete', async () => {
+describe('costs after the order is closed', () => {
+  // Costs are written in the Work Complete / Revision Done / Cancel form (order-expense-claim.at-close.spec.ts).
+  it('cannot be sent by the provider or the technician themselves: they ask an admin', async () => {
     for (const actor of [PROVIDER, TECHNICIAN]) {
-      const { service } = build();
-      const claim = await service.submit('o1', parts, actor);
-      expect(claim).toMatchObject({ claimedTotal: 2000, items: [{ label: 'Capacitor', amount: 1200 }, { label: 'Gas', amount: 800 }] });
+      const { service, prisma } = build();
+      await expect(service.submit('o1', parts, actor)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.orderExpenseClaim.create).not.toHaveBeenCalled();
     }
   });
 
-  it('turns away the customer and anyone else', async () => {
+  it('an admin adds them, approved in the same step, with the commission worked out again', async () => {
+    const { service, prisma, tx } = build();
+    await service.submit('o1', parts, ADMIN);
+    expect(prisma.orderExpenseClaim.create.mock.calls[0][0].data).toMatchObject({ submittedById: ADMIN.id, status: 'PENDING', claimedTotal: 2000 });
+    expect(tx.orderExpenseClaim.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'APPROVED', approvedTotal: 2000, commissionAfter: 300 });
+    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { adminCommission: 300 } });
+  });
+
+  it('an admin cannot add them before the order is closed, or while a claim waits', async () => {
+    await expect(build({ completedAt: null }).service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(build({}, { pending: 1 }).service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('on a cancelled order an admin adds them against the cash paid', async () => {
+    const cancelled = { orderStatus: 'CANCELLED', completedAt: null, cancelPaidAmount: 1000, paymentAndTip: null };
+    const { service, prisma } = build(cancelled);
+    // ৳2000 of costs on ৳1000 paid: refused, and the claim it made is removed again.
+    await expect(service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.orderExpenseClaim.delete).toHaveBeenCalled();
+  });
+
+  it('tells the provider and the technician they cannot send costs now', async () => {
     const { service } = build();
-    await expect(service.submit('o1', parts, { id: 'customer', role: 'CUSTOMER' })).rejects.toBeInstanceOf(ForbiddenException);
-  });
-
-  it('waits until the work is complete', async () => {
-    const { service } = build({ completedAt: null });
-    await expect(service.submit('o1', parts, PROVIDER)).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('is closed while a revision is open', async () => {
-    const { service, prisma } = build({ revisions: [{ id: 'r1' }] });
-    await expect(service.submit('o1', parts, PROVIDER)).rejects.toBeInstanceOf(BadRequestException);
-    expect(prisma.orderExpenseClaim.create).not.toHaveBeenCalled();
-  });
-
-  const approvedAt = new Date('2026-11-22T10:00:00Z');
-
-  it('allows one claim under review, and none after an approval while nothing new was billed', async () => {
-    await expect(build({}, { pending: 1 }).service.submit('o1', parts, PROVIDER)).rejects.toBeInstanceOf(ConflictException);
-    const { service, prisma } = build({}, { lastApproved: { reviewedAt: approvedAt, createdAt: approvedAt } });
-    await expect(service.submit('o1', parts, PROVIDER)).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.extraChargeRequest.count).toHaveBeenCalledWith({ where: expect.objectContaining({ orderId: 'o1', status: 'APPROVED', createdAt: { gt: approvedAt } }) });
-  });
-
-  it('opens again once a revision billed extra work, for the parts of that work', async () => {
-    const { service } = build({ totalPrice: 7000 }, { lastApproved: { reviewedAt: approvedAt, createdAt: approvedAt }, approvedSoFar: 2000, extrasSince: 1 });
-    await expect(service.submit('o1', parts, PROVIDER)).resolves.toMatchObject({ claimedTotal: 2000 });
-  });
-
-  it('keeps all costs together within the bill', async () => {
-    const { service } = build({}, { lastApproved: { reviewedAt: approvedAt, createdAt: approvedAt }, approvedSoFar: 4000, extrasSince: 1 });
-    await expect(service.submit('o1', parts, PROVIDER)).rejects.toThrow('more than the order total');
-  });
-
-  it('tells the app whether costs can be sent', async () => {
-    await expect(build().service.status('o1', PROVIDER)).resolves.toEqual({ canSubmit: true, reason: null, approvedCosts: 0 });
-    await expect(build({}, { lastApproved: { reviewedAt: approvedAt, createdAt: approvedAt }, approvedSoFar: 2000 }).service.status('o1', ADMIN)).resolves.toEqual({
-      canSubmit: false,
-      reason: 'The costs of this order are already approved',
-      approvedCosts: 2000,
-    });
+    await expect(service.status('o1', PROVIDER)).resolves.toMatchObject({ canSubmit: false });
   });
 });
+
 
 describe('admin approval', () => {
   const reviewed = { items: [{ label: 'Capacitor', amount: 1000 }, { label: 'Gas', amount: 1000 }], note: 'checked' };

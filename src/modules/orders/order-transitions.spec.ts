@@ -51,9 +51,16 @@ describe('which way an order may move', () => {
   });
 
   it('reads hold and revision from the order', () => {
-    expect(orderMoveContext({ orderStatus: IN_PROGRESS, isOnHold: true, revisions: [{ revisionStatus: 'REQUESTED' }] })).toEqual({ isOnHold: true, isInRevision: true });
+    expect(orderMoveContext({ orderStatus: IN_PROGRESS, isOnHold: true, revisions: [{ revisionStatus: 'REQUESTED' }] })).toEqual({ isOnHold: true, isInRevision: true, isPricePending: false });
     // A hold left on a finished order does not count.
-    expect(orderMoveContext({ orderStatus: COMPLETED, isOnHold: true, revisions: [{ revisionStatus: 'COMPLETED' }] })).toEqual({ isOnHold: false, isInRevision: false });
+    expect(orderMoveContext({ orderStatus: COMPLETED, isOnHold: true, revisions: [{ revisionStatus: 'COMPLETED' }] })).toEqual({ isOnHold: false, isInRevision: false, isPricePending: false });
+  });
+
+  it('never completes an order whose price the customer has not accepted', () => {
+    const context = orderMoveContext({ orderStatus: IN_PROGRESS, isPricePending: true });
+    expect(orderMoveProblem(IN_PROGRESS, COMPLETED, context)).toMatch(/price/);
+    // Cancelling it is still possible.
+    expect(orderMoveProblem(IN_PROGRESS, CANCELLED, context)).toBeNull();
   });
 });
 

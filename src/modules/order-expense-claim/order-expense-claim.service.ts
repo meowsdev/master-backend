@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ExpenseClaimStatus, ExtraChargeStatus, Prisma, RevisionStatus, UserRole } from '@prisma/client';
+import { ExpenseClaimStatus, ExtraChargeStatus, OrderStatus, Prisma, RevisionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isOrderStaff } from '../auth/role-policy';
 import { commissionFor } from '../orders/orders.helpers';
 import { ApproveExpenseClaimDto, ExpenseItemDto, RejectExpenseClaimDto, SubmitExpenseClaimDto } from './dto/expense-claim.dto';
+import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from '../orders/auto-approver';
 
 type Actor = { id: string; role: UserRole | string };
 
@@ -45,8 +46,50 @@ export function commissionAfterExpenses(order: { totalPrice: number; commissionR
   return commissionFor(Math.max(0, order.totalPrice - approvedExpenses), order.commissionRate);
 }
 
+/**
+ * A claim that is approved in the same step it is made: the costs written with a cancel are settled when the admin
+ * approves the cancel (one approval for the payment and the costs). Same record and history as a reviewed claim.
+ */
+export function approvedClaimData(input: {
+  orderId: string;
+  items: ExpenseItemDto[];
+  submittedBy: Actor;
+  isFromTechnician: boolean;
+  approvedBy: Actor;
+  commissionBefore: number;
+  commissionAfter: number;
+}): Prisma.OrderExpenseClaimUncheckedCreateInput {
+  const items = cleanItems(input.items).filter((item) => item.amount > 0);
+  const total = sumOf(items);
+  const submitterRole: ClaimStep['byRole'] = input.isFromTechnician ? 'TECHNICIAN' : input.submittedBy.role === UserRole.ADMIN ? 'ADMIN' : 'PROVIDER';
+  return {
+    orderId: input.orderId,
+    submittedById: input.submittedBy.id,
+    items,
+    claimedTotal: total,
+    isFromTechnician: input.isFromTechnician,
+    status: ExpenseClaimStatus.APPROVED,
+    approvedItems: items,
+    approvedTotal: total,
+    reviewedById: input.approvedBy.id || null,
+    reviewedAt: new Date(),
+    commissionBefore: input.commissionBefore,
+    commissionAfter: input.commissionAfter,
+    history: [step('SUBMITTED', input.submittedBy, submitterRole, items), step('ADMIN_APPROVED', input.approvedBy, 'ADMIN', items)] as unknown as Prisma.InputJsonValue,
+  };
+}
+
+/**
+ * What the costs are taken out of: the order's bill, or for an order cancelled after the customer paid cash, the
+ * amount paid (the commission was taken on that).
+ */
+export const billOf = (order: { orderStatus?: OrderStatus; totalPrice: Prisma.Decimal | number; cancelPaidAmount?: Prisma.Decimal | number | null }) =>
+  order.orderStatus === OrderStatus.CANCELLED ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice);
+
 const ORDER_SELECT = {
   id: true,
+  orderStatus: true,
+  cancelPaidAmount: true,
   totalPrice: true,
   adminCommission: true,
   commissionRate: true,
@@ -114,39 +157,146 @@ export class OrderExpenseClaimService {
     const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
     if (!isWorkingOnOrder && !isOrderStaff(actor.role)) throw new ForbiddenException('You are not part of this order');
     const [block, approvedCosts] = await Promise.all([this.submitBlock(order), this.approvedCostsSoFar(orderId)]);
+    // The provider / technician write costs only in the closing forms now; afterwards an admin adds them.
+    if (!isOrderStaff(actor.role)) return { canSubmit: false, reason: 'Costs are added in the Work Complete form. To add a cost you forgot, ask an admin.', approvedCosts };
     return { canSubmit: block === null, reason: block?.reason ?? null, approvedCosts };
   }
 
-  /** The technician's costs go to the provider first; the provider's go straight to an admin. */
-  async submit(orderId: string, dto: SubmitExpenseClaimDto, actor: Actor) {
-    const order = await this.loadOrder(orderId);
-    const isProvider = order.provider.userId === actor.id;
-    const isTechnician = !isProvider && order.technician?.userId === actor.id;
-    if (!isProvider && !isTechnician) throw new ForbiddenException('Only the provider or technician of this order can send its costs');
-    const block = await this.submitBlock(order);
-    if (block) throw block.isConflict ? new ConflictException(block.reason) : new BadRequestException(block.reason);
-
-    const items = cleanItems(dto.items);
+  /**
+   * Costs written in the Work Complete, Revision Done or Cancel form. Checked BEFORE the order is closed, so a
+   * wrong amount stops the action instead of closing the order without its costs. `bill` is the amount the costs
+   * come out of (the bill, or the cash paid on a cancelled order). Nothing is saved here.
+   */
+  async checkAtClose(orderId: string, rawItems: ExpenseItemDto[], bill?: number) {
+    const items = cleanItems(rawItems);
+    if (items.length === 0) return;
     if (items.some((item) => item.amount <= 0)) throw new BadRequestException('Every cost needs an amount');
-    const claimedTotal = sumOf(items);
-    await this.assertWithinTotal(order, claimedTotal);
+    const order = await this.loadOrder(orderId);
+    const block = await this.closeBlock(order);
+    if (block) throw new ConflictException(block);
+    if ((await this.approvedCostsSoFar(orderId)) + sumOf(items) > (bill ?? Number(order.totalPrice))) {
+      throw new BadRequestException('Costs cannot be more than the amount the customer pays');
+    }
+  }
 
+  /** A claim still open, or costs already approved with nothing billed since, stops new costs. */
+  private async closeBlock(order: Awaited<ReturnType<OrderExpenseClaimService['loadOrder']>>): Promise<string | null> {
+    const [pending, lastApproved] = await Promise.all([
+      this.prisma.orderExpenseClaim.count({ where: { orderId: order.id, status: { in: OPEN_STATUSES } } }),
+      this.prisma.orderExpenseClaim.findFirst({ where: { orderId: order.id, status: ExpenseClaimStatus.APPROVED }, orderBy: { reviewedAt: 'desc' }, select: { reviewedAt: true, createdAt: true } }),
+    ]);
+    if (pending > 0) return 'The costs of this order are already being reviewed';
+    if (lastApproved) {
+      const billedSince = await this.prisma.extraChargeRequest.count({
+        where: { orderId: order.id, status: ExtraChargeStatus.APPROVED, createdAt: { gt: lastApproved.reviewedAt ?? lastApproved.createdAt } },
+      });
+      if (billedSince === 0) return 'The costs of this order are already approved';
+    }
+    return null;
+  }
+
+  /**
+   * After Work Complete, Revision Done or a cancel: the costs written in that form become a claim, on the same road
+   * as before (a technician's to the provider first; the provider's or an admin's to the admin queue). The admin's
+   * approval then takes the commission on (bill - costs), exactly like a claim sent later used to.
+   */
+  async addAtClose(orderId: string, rawItems: ExpenseItemDto[], actor: Actor) {
+    const items = cleanItems(rawItems).filter((item) => item.amount > 0);
+    if (items.length === 0) return null;
+    const order = await this.loadOrder(orderId);
+    const isTechnician = order.technician?.userId === actor.id && order.provider.userId !== actor.id;
     return this.prisma.orderExpenseClaim.create({
       data: {
         orderId,
         submittedById: actor.id,
         items,
-        claimedTotal,
+        claimedTotal: sumOf(items),
         isFromTechnician: isTechnician,
         status: isTechnician ? ExpenseClaimStatus.PROVIDER_REVIEW : ExpenseClaimStatus.PENDING,
-        history: [step('SUBMITTED', actor, isTechnician ? 'TECHNICIAN' : 'PROVIDER', items)] as unknown as Prisma.InputJsonValue,
+        history: [step('SUBMITTED', actor, isTechnician ? 'TECHNICIAN' : actor.role === UserRole.ADMIN ? 'ADMIN' : 'PROVIDER', items)] as unknown as Prisma.InputJsonValue,
       },
     });
   }
 
+  /**
+   * Costs added after the order was closed. The provider / technician write costs only in the Work Complete, Revision
+   * Done or Cancel form; a cost they forgot is added by an admin (they ask one), approved in the same step.
+   */
+  async addByAdmin(orderId: string, dto: ApproveExpenseClaimDto, actor: Actor) {
+    if (actor.role !== UserRole.ADMIN) throw new ForbiddenException('Only an admin can add costs to a closed order');
+    const order = await this.loadOrder(orderId);
+    const isSettledCancel = order.orderStatus === OrderStatus.CANCELLED && Number(order.cancelPaidAmount ?? 0) > 0;
+    if (!order.completedAt && !isSettledCancel) throw new BadRequestException('Costs can be added once the order is completed, or cancelled with money paid');
+    if (order.revisions.length > 0) throw new BadRequestException('Costs cannot be added while a revision is open');
+    if ((await this.prisma.orderExpenseClaim.count({ where: { orderId, status: { in: OPEN_STATUSES } } })) > 0) {
+      throw new ConflictException('A claim on this order is still being reviewed: answer it first');
+    }
+    const items = cleanItems(dto.items).filter((item) => item.amount > 0);
+    if (items.length === 0 || items.some((item) => item.label.length < 2)) throw new BadRequestException('Write each cost with its amount');
+    const claim = await this.prisma.orderExpenseClaim.create({
+      data: {
+        orderId,
+        submittedById: actor.id,
+        items,
+        claimedTotal: sumOf(items),
+        isFromTechnician: false,
+        status: ExpenseClaimStatus.PENDING,
+        history: [step('SUBMITTED', actor, 'ADMIN', items, dto.note)] as unknown as Prisma.InputJsonValue,
+      },
+    });
+    // approve() checks the bill and works the commission out again, exactly as for a reviewed claim. If it refuses
+    // (costs over the bill), the claim is removed so nothing half-done stays behind.
+    try {
+      return await this.approve(claim.id, { items, note: dto.note }, actor);
+    } catch (error) {
+      await this.prisma.orderExpenseClaim.delete({ where: { id: claim.id } });
+      throw error;
+    }
+  }
+
+  /**
+   * Auto-approval: costs that have waited an hour in the admin's queue (PENDING), on an order whose provider has
+   * auto-approval turned on, are approved as written. The hour counts from when they reached the admin (a
+   * technician's costs reach the admin when the provider accepts them). A claim that cannot be approved (over the
+   * bill) is left for an admin.
+   */
+  async autoApproveDue(now = new Date()) {
+    const claims = await this.prisma.orderExpenseClaim.findMany({
+      where: { status: ExpenseClaimStatus.PENDING, order: { provider: { autoApproveRequests: true } } },
+      select: { id: true, items: true, history: true, createdAt: true },
+      take: 100,
+    });
+    const cutoff = now.getTime() - AUTO_APPROVE_AFTER_MS;
+    let approved = 0;
+    for (const claim of claims) {
+      const steps = Array.isArray(claim.history) ? (claim.history as unknown as ClaimStep[]) : [];
+      const reachedAdmin = steps.length > 0 ? new Date(steps[steps.length - 1].at).getTime() : claim.createdAt.getTime();
+      if (reachedAdmin > cutoff) continue;
+      try {
+        await this.approve(claim.id, { items: claim.items as unknown as ExpenseItemDto[] }, AUTO_APPROVER);
+        approved += 1;
+      } catch {
+        // Left PENDING for an admin.
+      }
+    }
+    return approved;
+  }
+
+  /**
+   * The old "send costs" endpoint. Costs are now written in the Work Complete / Revision Done / Cancel form; after
+   * that only an admin adds a forgotten cost (approved at once). The provider / technician are told to ask one.
+   */
+  async submit(orderId: string, dto: SubmitExpenseClaimDto, actor: Actor) {
+    if (actor.role === UserRole.ADMIN) return this.addByAdmin(orderId, { items: dto.items }, actor);
+    const order = await this.loadOrder(orderId);
+    const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
+    if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider or technician of this order can send its costs');
+    throw new ForbiddenException('Costs are added in the Work Complete form. To add a cost you forgot, ask an admin.');
+  }
+
   /** Costs (with those approved before) can never be more than the order's bill. */
-  private async assertWithinTotal(order: { id: string; totalPrice: Prisma.Decimal | number }, costs: number) {
-    if ((await this.approvedCostsSoFar(order.id)) + costs > Number(order.totalPrice)) {
+  private async assertWithinTotal(order: { id: string; orderStatus?: OrderStatus; totalPrice: Prisma.Decimal | number; cancelPaidAmount?: Prisma.Decimal | number | null }, costs: number) {
+    if ((await this.approvedCostsSoFar(order.id)) + costs > billOf(order)) {
       throw new BadRequestException('Costs cannot be more than the order total');
     }
   }
@@ -235,7 +385,7 @@ export class OrderExpenseClaimService {
 
     const approvedItems = cleanItems(dto.items);
     const approvedTotal = sumOf(approvedItems);
-    const totalPrice = Number(order.totalPrice);
+    const totalPrice = billOf(order);
     // A second claim (parts of a revision's extra work) adds to the costs approved before it.
     const earlierCosts = await this.approvedCostsSoFar(order.id);
     if (earlierCosts + approvedTotal > totalPrice) throw new BadRequestException('Approved costs cannot be more than the order total');
@@ -259,7 +409,8 @@ export class OrderExpenseClaimService {
           approvedItems,
           approvedTotal,
           reviewNote: dto.note?.trim() || null,
-          reviewedById: actor.id,
+          // Null when approved on its own (AUTO_APPROVER): no user did it.
+          reviewedById: actor.id || null,
           reviewedAt: new Date(),
           commissionBefore,
           commissionAfter,

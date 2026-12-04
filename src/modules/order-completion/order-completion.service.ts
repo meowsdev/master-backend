@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfirmationStatus, ExtraChargeStatus, OrderStatus, PaymentMode, PaymentStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { commissionFor, handleCommissionBalance } from '../orders/orders.helpers';
@@ -7,6 +7,8 @@ import { completionStamp } from '../orders/order-view';
 import { CompleteOrderDto, FinishRevisionDto, PayOnlineDto } from './dto/order-completion.dto';
 import { PaymentGateway } from './payment-gateway';
 import { OPEN_REVISION_STATUSES, hasOpenRevision } from '../service-revision/revision-window';
+import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-claim.service';
+import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
 
 type Actor = { id: string; role: UserRole };
 type Tx = Prisma.TransactionClient;
@@ -38,7 +40,20 @@ export class OrderCompletionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: PaymentGateway,
+    @Optional() private readonly expenses?: OrderExpenseClaimService,
   ) {}
+
+  /**
+   * The parts / costs written in the Work Complete or Revision Done form (there is no later "send costs" any more):
+   * checked before the order closes, so a wrong amount stops the action; then saved as a claim for the admin.
+   */
+  private async withCosts<T>(orderId: string, rawCosts: ExpenseItemDto[] | undefined, actor: Actor, close: () => Promise<T>): Promise<T> {
+    const costs = (rawCosts ?? []).filter((item) => item.amount > 0);
+    if (costs.length > 0) await this.expenses?.checkAtClose(orderId, costs);
+    const result = await close();
+    if (costs.length > 0) await this.expenses?.addAtClose(orderId, costs, actor);
+    return result;
+  }
 
   private async loadOrder(orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: ORDER_SELECT });
@@ -48,6 +63,25 @@ export class OrderCompletionService {
 
   /** Provider (or the assigned technician) says the work is done and how the customer will pay. */
   async complete(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+    const result = await this.withCosts(orderId, dto.expenses, actor, () => this.completeWork(orderId, dto, actor));
+    // The Work Complete note, in the status history like a cancel's reason (online: the customer still pays).
+    const note = dto.note?.trim();
+    if (note) {
+      await this.prisma.orderStatusLog.create({
+        data: {
+          orderId,
+          changedById: actor.id,
+          changedByRole: actor.role,
+          fromStatus: OrderStatus.IN_PROGRESS,
+          toStatus: OrderStatus.COMPLETED,
+          reason: (dto.paymentMode === 'ONLINE' ? `${note} (কাস্টমারের অনলাইন পেমেন্টের অপেক্ষায়)` : note).slice(0, 500),
+        },
+      });
+    }
+    return result;
+  }
+
+  private async completeWork(orderId: string, dto: CompleteOrderDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
 
     const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
@@ -92,6 +126,15 @@ export class OrderCompletionService {
    * The warranty still counts from the first completion.
    */
   async finishRevision(orderId: string, dto: FinishRevisionDto, actor: Actor) {
+    if (dto.expenses?.some((item) => item.amount > 0)) {
+      // The warranty re-work itself is not billed: only parts of extra charges added in the revision are costs.
+      const { dueAmount } = await this.loadOrder(orderId);
+      if (!(Number(dueAmount) > 0)) throw new BadRequestException('Costs can be added at Revision Done only for extra charges billed in this revision');
+    }
+    return this.withCosts(orderId, dto.expenses, actor, () => this.finishRevisionWork(orderId, dto, actor));
+  }
+
+  private async finishRevisionWork(orderId: string, dto: FinishRevisionDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
 
     const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;

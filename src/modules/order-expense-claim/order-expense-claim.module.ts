@@ -7,5 +7,6 @@ import { OrderExpenseClaimService } from './order-expense-claim.service';
   imports: [PrismaModule],
   controllers: [OrderExpenseClaimController],
   providers: [OrderExpenseClaimService],
+  exports: [OrderExpenseClaimService],
 })
 export class OrderExpenseClaimModule {}

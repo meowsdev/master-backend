@@ -78,39 +78,24 @@ function build(
 const items = [{ label: 'Capacitor', amount: 1500 }];
 
 describe('who a new claim goes to', () => {
+  // Claims are made from the Work Complete / Revision Done / Cancel form now (addAtClose); the old endpoint refuses
+  // the provider and the technician.
   it("sends the technician's costs to the provider first", async () => {
     const { service } = build();
-    await expect(
-      service.submit('o1', { items }, TECHNICIAN),
-    ).resolves.toMatchObject({
-      status: 'PROVIDER_REVIEW',
-      isFromTechnician: true,
-    });
+    await expect(service.addAtClose('o1', items, TECHNICIAN)).resolves.toMatchObject({ status: 'PROVIDER_REVIEW', isFromTechnician: true });
   });
 
   it("sends the provider's own costs straight to the admin", async () => {
     const { service } = build();
-    await expect(
-      service.submit('o1', { items }, PROVIDER),
-    ).resolves.toMatchObject({ status: 'PENDING', isFromTechnician: false });
+    await expect(service.addAtClose('o1', items, PROVIDER)).resolves.toMatchObject({ status: 'PENDING', isFromTechnician: false });
   });
 
-  it('allows no new claim while one is with the provider or the technician', async () => {
-    const { service, prisma } = build();
-    prisma.orderExpenseClaim.count.mockResolvedValue(1);
-    await expect(
-      service.submit('o1', { items }, TECHNICIAN),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.orderExpenseClaim.count).toHaveBeenCalledWith({
-      where: {
-        orderId: 'o1',
-        status: {
-          in: ['PENDING', 'PROVIDER_REVIEW', 'RETURNED_TO_TECHNICIAN'],
-        },
-      },
-    });
+  it('refuses costs sent later by the provider or the technician', async () => {
+    const { service } = build();
+    await expect(service.submit('o1', { items }, TECHNICIAN)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
 
 describe('the provider reviewing', () => {
   it('changes the amounts, accepts and passes them to the admin, keeping the step in the history', async () => {

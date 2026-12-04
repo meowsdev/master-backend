@@ -30,9 +30,16 @@ export class ProviderEarningsService {
 
     const [completed, active, wallet] = await Promise.all([
       this.prisma.order.findMany({
-        where: { providerId: provider.id, orderStatus: OrderStatus.COMPLETED },
+        // Completed jobs, and cancelled ones the customer paid cash for (commission was taken on what was paid).
+        where: {
+          providerId: provider.id,
+          OR: [{ orderStatus: OrderStatus.COMPLETED }, { orderStatus: OrderStatus.CANCELLED, cancelSettledAt: { not: null } }],
+        },
         select: {
           id: true,
+          orderStatus: true,
+          cancelPaidAmount: true,
+          cancelSettledAt: true,
           referenceCode: true,
           totalPrice: true,
           adminCommission: true,
@@ -53,16 +60,19 @@ export class ProviderEarningsService {
 
     const rows = completed
       .map((order) => {
-        const billed = Number(order.totalPrice);
+        const isCancelled = order.orderStatus === OrderStatus.CANCELLED;
+        const billed = isCancelled ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice);
         const commission = Number(order.adminCommission);
-        const tip = Number(order.paymentAndTip?.tipAmount ?? 0);
-        const paymentMode = order.paymentAndTip?.paymentMode ?? PaymentMode.CASH;
+        const tip = isCancelled ? 0 : Number(order.paymentAndTip?.tipAmount ?? 0);
+        // A cancelled order's money is the cash the provider took.
+        const paymentMode = isCancelled ? PaymentMode.CASH : (order.paymentAndTip?.paymentMode ?? PaymentMode.CASH);
         return {
           orderId: order.id,
           referenceCode: order.referenceCode,
           serviceName: order.service.name,
           // An order completed before completedAt was recorded falls back to its last change.
-          completedAt: order.completedAt ?? order.updatedAt,
+          completedAt: (isCancelled ? order.cancelSettledAt : order.completedAt) ?? order.updatedAt,
+          isCancelled,
           billed,
           commission,
           commissionRate: Number(order.commissionRate),
@@ -89,7 +99,8 @@ export class ProviderEarningsService {
       };
     });
 
-    const billedTotal = sum(rows, (row) => row.billed);
+    const completedRows = rows.filter((row) => !row.isCancelled);
+    const billedTotal = sum(completedRows, (row) => row.billed);
     const balance = Number(provider.walletBalance);
     const cashRows = rows.filter((row) => row.isCash);
     const onlineRows = rows.filter((row) => !row.isCash);
@@ -99,8 +110,8 @@ export class ProviderEarningsService {
         netIncome: sum(rows, (row) => row.net),
         thisMonth: monthly[MONTHS_SHOWN - 1].net,
         lastMonth: monthly[MONTHS_SHOWN - 2].net,
-        completedOrders: rows.length,
-        averageOrderValue: rows.length > 0 ? Math.round(billedTotal / rows.length) : 0,
+        completedOrders: completedRows.length,
+        averageOrderValue: completedRows.length > 0 ? Math.round(billedTotal / completedRows.length) : 0,
         tips: sum(rows, (row) => row.tip),
         commissionPaid: sum(rows, (row) => row.commission),
         cashIncome: sum(cashRows, (row) => row.net),

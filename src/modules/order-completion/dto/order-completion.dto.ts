@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ExpenseItemDto } from '../../order-expense-claim/dto/expense-claim.dto';
 
 export const COMPLETION_PAYMENT_MODES = ['CASH', 'ONLINE'] as const;
 export const ONLINE_PAYMENT_METHODS = ['BKASH', 'NAGAD', 'CARD'] as const;
@@ -18,6 +20,23 @@ export class CompleteOrderDto {
   @Min(0)
   @Max(MAX_TIP_AMOUNT)
   tipAmount?: number;
+
+  /** What was done, in the provider's / technician's words; shown in the order's status history. Optional for older apps. */
+  @ApiPropertyOptional({ example: 'কম্প্রেসার ক্যাপাসিটর বদলানো হয়েছে, এসি ঠান্ডা হচ্ছে।' })
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  note?: string;
+
+  /** Parts / costs spent on the job ("বাড়তি খরচ"). Optional; they go to an admin for approval. */
+  @ApiPropertyOptional({ type: [ExpenseItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ExpenseItemDto)
+  expenses?: ExpenseItemDto[];
 }
 
 export class FinishRevisionDto {
@@ -38,6 +57,15 @@ export class FinishRevisionDto {
   @IsOptional()
   @IsIn(COMPLETION_PAYMENT_MODES)
   paymentMode?: (typeof COMPLETION_PAYMENT_MODES)[number];
+
+  /** Parts / costs of the extra charges billed in this revision. Optional; they go to an admin for approval. */
+  @ApiPropertyOptional({ type: [ExpenseItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ExpenseItemDto)
+  expenses?: ExpenseItemDto[];
 }
 
 export class PayOnlineDto {

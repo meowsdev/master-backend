@@ -175,6 +175,19 @@ export class AdminMembersService {
   }
 
   /**
+   * Turns a provider's auto-approval on or off (off by default): their hold / cancel requests and job costs that wait
+   * an hour for an admin are then approved on their own (OrderAutoApproveScheduler). Off: an admin always answers.
+   */
+  async setAutoApprove(memberId: string, enabled: boolean) {
+    const updated = await this.prisma.providerProfile.updateMany({
+      where: { userId: memberId },
+      data: { autoApproveRequests: enabled },
+    });
+    if (updated.count === 0) throw new NotFoundException('Provider not found');
+    return this.getDetails(memberId);
+  }
+
+  /**
    * Sets a provider's own commission percent. New orders, and orders they accept from now on, use it; an order
    * they already have keeps the percent it was given (Order.commissionRate).
    */
@@ -315,6 +328,7 @@ export class AdminMembersService {
         walletBalance: true,
         commissionRate: true,
         ownOrderChargeRate: true,
+        autoApproveRequests: true,
         totalCompletedOrders: true,
         kyc: { select: { status: true } },
         serviceAreas: { select: { districtId: true, upazilaId: true } },

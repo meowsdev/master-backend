@@ -24,8 +24,19 @@ export class AdminEarningsService {
   async report(now = new Date()) {
     const [completed, active, negative, positive, withdrawals, claims] = await Promise.all([
       this.prisma.order.findMany({
-        where: { orderStatus: OrderStatus.COMPLETED },
-        select: { providerId: true, totalPrice: true, adminCommission: true, completedAt: true, updatedAt: true, paymentAndTip: { select: { paymentMode: true, tipAmount: true } } },
+        // Completed jobs, and cancelled ones the customer paid cash for (commission was taken on what was paid).
+        where: { OR: [{ orderStatus: OrderStatus.COMPLETED }, { orderStatus: OrderStatus.CANCELLED, cancelSettledAt: { not: null } }] },
+        select: {
+          providerId: true,
+          orderStatus: true,
+          cancelPaidAmount: true,
+          cancelSettledAt: true,
+          totalPrice: true,
+          adminCommission: true,
+          completedAt: true,
+          updatedAt: true,
+          paymentAndTip: { select: { paymentMode: true, tipAmount: true } },
+        },
       }),
       this.prisma.order.aggregate({
         where: { orderStatus: { in: ACTIVE_STATUSES }, isPricePending: false },
@@ -38,15 +49,20 @@ export class AdminEarningsService {
       this.prisma.orderExpenseClaim.findMany({ where: { status: ExpenseClaimStatus.APPROVED }, select: { approvedTotal: true, commissionBefore: true, commissionAfter: true } }),
     ]);
 
-    const rows = completed.map((order) => ({
-      providerId: order.providerId,
-      billed: Number(order.totalPrice),
-      commission: Number(order.adminCommission),
-      tip: Number(order.paymentAndTip?.tipAmount ?? 0),
-      isCash: (order.paymentAndTip?.paymentMode ?? PaymentMode.CASH) === PaymentMode.CASH,
-      // An order completed before completedAt was recorded falls back to its last change.
-      month: monthKey(order.completedAt ?? order.updatedAt),
-    }));
+    const rows = completed.map((order) => {
+      const isCancelled = order.orderStatus === OrderStatus.CANCELLED;
+      return {
+        providerId: order.providerId,
+        isCancelled,
+        billed: isCancelled ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice),
+        commission: Number(order.adminCommission),
+        tip: isCancelled ? 0 : Number(order.paymentAndTip?.tipAmount ?? 0),
+        // A cancelled order's money is the cash the provider took.
+        isCash: isCancelled || (order.paymentAndTip?.paymentMode ?? PaymentMode.CASH) === PaymentMode.CASH,
+        // An order completed before completedAt was recorded falls back to its last change.
+        month: monthKey((isCancelled ? order.cancelSettledAt : order.completedAt) ?? order.updatedAt),
+      };
+    });
     type Row = (typeof rows)[number];
     const sum = (items: Row[], pick: (row: Row) => number) => items.reduce((total, row) => total + pick(row), 0);
 
@@ -65,7 +81,7 @@ export class AdminEarningsService {
         commissionTotal,
         thisMonth: monthly[MONTHS_SHOWN - 1].commission,
         lastMonth: monthly[MONTHS_SHOWN - 2].commission,
-        completedOrders: rows.length,
+        completedOrders: rows.filter((row) => !row.isCancelled).length,
         // Gross order value: everything customers were billed on completed orders.
         billedTotal,
         averageCommissionPercent: billedTotal > 0 ? Math.round((commissionTotal / billedTotal) * 10000) / 100 : 0,

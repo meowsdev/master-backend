@@ -20,7 +20,7 @@ import { AdminMembersService } from './admin-members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { ModerateMemberDto } from './dto/moderate-member.dto';
 import {
-  SetCommissionDto,
+  SetCommissionDto, SetAutoApproveDto,
   SetOwnOrderChargeDto,
 } from './dto/set-commission.dto';
 
@@ -56,6 +56,18 @@ export class AdminMembersController {
     @Body() dto: SetCommissionDto,
   ) {
     return this.members.setCommission(memberId, dto.commissionRate);
+  }
+
+  @Patch(':memberId/auto-approve')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Turn a provider's auto-approval on or off: requests and costs unanswered for an hour are approved (admin only)",
+  })
+  setAutoApprove(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: SetAutoApproveDto,
+  ) {
+    return this.members.setAutoApprove(memberId, dto.enabled);
   }
 
   @Patch(':memberId/own-order-charge')
