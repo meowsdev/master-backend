@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, WithdrawalStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RequestWithdrawalDto } from './dto/withdrawal.dto';
-import { changeWalletBalance, clearanceDays, minWithdrawalAmount, pendingClearance, withdrawableFrom } from './wallet-ledger';
+import { changeWalletBalance, clearanceDays, clearanceSchedule, heldWithdrawalMessage, minWithdrawalAmount, pendingClearance, withdrawableFrom } from './wallet-ledger';
 
 const PROVIDER_SELECT = {
   id: true,
@@ -26,14 +26,20 @@ export class ProviderWithdrawalService {
     return provider;
   }
 
-  /** The numbers on the provider's withdraw card. */
+  /**
+   * The numbers on the provider's withdraw card. The balance includes online money still in its revision period
+   * (held): it is theirs, shown in the balance, and only withdrawing it waits (`upcomingClearances` says when).
+   */
   async balance(providerId: string, walletBalance: number, now = new Date()) {
-    const [clearing, pending, paid] = await Promise.all([
+    const [clearing, pending, paid, schedule] = await Promise.all([
       pendingClearance(this.prisma, providerId, now),
       this.prisma.withdrawalRequest.aggregate({ where: { providerId, status: WithdrawalStatus.PENDING }, _sum: { amount: true } }),
       this.prisma.withdrawalRequest.aggregate({ where: { providerId, status: WithdrawalStatus.PAID }, _sum: { amount: true } }),
+      clearanceSchedule(this.prisma, providerId, walletBalance, now),
     ]);
     return {
+      // Everything that is theirs now: withdrawable plus still held (never negative: a due shows as a due).
+      totalBalance: Math.max(0, walletBalance),
       availableForWithdrawal: withdrawableFrom(walletBalance, clearing),
       // Only what is still in the wallet: a due can already have used part of a credit.
       pendingClearance: Math.max(0, Math.min(clearing, walletBalance)),
@@ -41,6 +47,8 @@ export class ProviderWithdrawalService {
       withdrawn: Number(paid._sum.amount ?? 0),
       minWithdrawal: minWithdrawalAmount(),
       clearanceDays: clearanceDays(),
+      /** When the held money becomes withdrawable, earliest first (ISO dates). */
+      upcomingClearances: schedule.map((step) => ({ amount: step.amount, availableAt: step.availableAt.toISOString() })),
     };
   }
 
@@ -65,7 +73,13 @@ export class ProviderWithdrawalService {
         where: { id: provider.id, walletBalance: { gte: dto.amount + clearing } },
         data: { walletBalance: { decrement: dto.amount } },
       });
-      if (held.count === 0) throw new BadRequestException('Not enough balance available to withdraw');
+      if (held.count === 0) {
+        // Say how much can go now, and when the rest (still in its revision period) can.
+        const current = await tx.providerProfile.findUnique({ where: { id: provider.id }, select: { walletBalance: true } });
+        const walletBalance = Number(current?.walletBalance ?? 0);
+        const schedule = await clearanceSchedule(tx, provider.id, walletBalance);
+        throw new BadRequestException(heldWithdrawalMessage({ asked: dto.amount, walletBalance, available: withdrawableFrom(walletBalance, clearing), schedule }));
+      }
 
       return tx.withdrawalRequest.create({
         data: {

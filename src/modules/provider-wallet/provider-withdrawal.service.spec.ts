@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ProviderWithdrawalService } from './provider-withdrawal.service';
-import { withdrawableFrom } from './wallet-ledger';
+import { clearanceSchedule, heldWithdrawalMessage, withdrawableFrom } from './wallet-ledger';
 
 const bkash = { amount: 1000, method: 'BKASH' as const, accountNumber: ' 01712345678 ', accountName: ' Rahim ' };
 
-function build({ balance = 3000, clearing = 0, openRequests = 0, held = 1, request = { id: 'w1', providerId: 'p1', amount: 1000, status: 'PENDING' } as Record<string, unknown> | null, claimed = 1 } = {}) {
+function build({ balance = 3000, clearing = 0, credits = [] as Array<{ amount: number; availableAt: Date }>, openRequests = 0, held = 1, request = { id: 'w1', providerId: 'p1', amount: 1000, status: 'PENDING' } as Record<string, unknown> | null, claimed = 1 } = {}) {
   const tx = {
     withdrawalRequest: {
       count: jest.fn().mockResolvedValue(openRequests),
@@ -13,10 +13,11 @@ function build({ balance = 3000, clearing = 0, openRequests = 0, held = 1, reque
       updateMany: jest.fn().mockResolvedValue({ count: claimed }),
       findUniqueOrThrow: jest.fn().mockResolvedValue(request),
     },
-    walletCredit: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: clearing } }) },
+    walletCredit: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: clearing } }), findMany: jest.fn().mockResolvedValue(credits) },
     providerProfile: {
       updateMany: jest.fn().mockResolvedValue({ count: held }),
       update: jest.fn().mockResolvedValue({ walletBalance: balance + 1000 }),
+      findUnique: jest.fn().mockResolvedValue({ id: 'p1', walletBalance: balance }),
     },
   };
   const prisma = {
@@ -103,5 +104,49 @@ describe('ProviderWithdrawalService', () => {
     // A due used part of the credit: 800 left in the wallet, 1200 still clearing.
     (service as unknown as { prisma: { walletCredit: { aggregate: jest.Mock } } }).prisma.walletCredit.aggregate.mockResolvedValue({ _sum: { amount: 1200 } });
     await expect(service.balance('p1', 800)).resolves.toMatchObject({ availableForWithdrawal: 0, pendingClearance: 800, minWithdrawal: 500 });
+  });
+});
+
+describe('held online money (revision period)', () => {
+  const NOW = new Date('2026-12-08T12:00:00Z');
+  const inDays = (days: number) => new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000);
+
+  it('says when each part of the held money can be withdrawn', async () => {
+    const walletCredit = { findMany: jest.fn().mockResolvedValue([{ amount: 1000, availableAt: inDays(3) }, { amount: 500, availableAt: inDays(5) }]) };
+    await expect(clearanceSchedule({ walletCredit } as never, 'p1', 2000, NOW)).resolves.toEqual([
+      { amount: 1000, availableAt: inDays(3) },
+      { amount: 500, availableAt: inDays(5) },
+    ]);
+  });
+
+  it('never promises money a due already used', async () => {
+    // 1500 credited but only 800 left in the wallet: the first credit frees nothing, the second the 800.
+    const walletCredit = { findMany: jest.fn().mockResolvedValue([{ amount: 1000, availableAt: inDays(3) }, { amount: 500, availableAt: inDays(5) }]) };
+    await expect(clearanceSchedule({ walletCredit } as never, 'p1', 800, NOW)).resolves.toEqual([
+      { amount: 300, availableAt: inDays(3) },
+      { amount: 500, availableAt: inDays(5) },
+    ]);
+  });
+
+  it('explains a refusal: how much now, and the rest after how many days', () => {
+    expect(heldWithdrawalMessage({ asked: 2000, walletBalance: 2000, available: 500, schedule: [{ amount: 1500, availableAt: inDays(3) }], now: NOW })).toBe(
+      'এখন সর্বোচ্চ ৳500 তুলতে পারবেন। বাকি ৳1,500 আরও ৩ দিন পর তুলতে পারবেন, কারণ ওই টাকার কাজের রিভিশন পিরিয়ড এখনো শেষ হয়নি।',
+    );
+    expect(heldWithdrawalMessage({ asked: 9000, walletBalance: 2000, available: 500, schedule: [], now: NOW })).toBe('আপনার ব্যালেন্স ৳2,000, এর বেশি তোলা যাবে না।');
+  });
+
+  it('refuses a withdrawal of held money with that explanation', async () => {
+    const { service } = build({ balance: 2000, clearing: 1500, held: 0, credits: [{ amount: 1500, availableAt: new Date(Date.now() + 2.5 * 24 * 60 * 60 * 1000) }] });
+    await expect(service.request('u1', { ...bkash, amount: 2000 })).rejects.toThrow('এখন সর্বোচ্চ ৳500 তুলতে পারবেন। বাকি ৳1,500 আরও ৩ দিন পর');
+  });
+
+  it('shows the whole balance, held money included', async () => {
+    const { service } = build({ clearing: 1500, credits: [{ amount: 1500, availableAt: inDays(3) }] });
+    await expect(service.balance('p1', 2000, NOW)).resolves.toMatchObject({
+      totalBalance: 2000,
+      availableForWithdrawal: 500,
+      pendingClearance: 1500,
+      upcomingClearances: [{ amount: 1500, availableAt: inDays(3).toISOString() }],
+    });
   });
 });
