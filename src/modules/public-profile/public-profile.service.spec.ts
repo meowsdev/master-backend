@@ -67,7 +67,8 @@ describe('PublicProfileService', () => {
       completedOrders: 3,
     });
     expect(prisma.providerReview.count).toHaveBeenCalledWith({
-      where: { providerId: 'p-prof', isPublic: true },
+      // Hidden by an admin, or not published yet (blind review): not shown.
+      where: { providerId: 'p-prof', isPublic: true, publishedAt: { not: null } },
     });
   });
 

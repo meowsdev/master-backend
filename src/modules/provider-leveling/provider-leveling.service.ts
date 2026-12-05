@@ -89,7 +89,7 @@ export class ProviderLevelingService {
           orderStatus: true,
           legalEscalatedAt: true,
           revisions: { where: { wasQualityIssue: true }, select: { id: true } },
-          providerReview: { select: { customerRating: true } },
+          providerReview: { select: { customerRating: true, publishedAt: true } },
         },
       }),
       // Answered or missed offers; withdrawn ones (someone else took the order first) and live ones do not count.
@@ -98,7 +98,7 @@ export class ProviderLevelingService {
         where: { providerId: provider.id, createdAt: { gte: since }, status: { in: [OfferStatus.ACCEPTED, OfferStatus.DECLINED, OfferStatus.EXPIRED] } },
         _count: true,
       }),
-      this.prisma.providerReview.aggregate({ where: { providerId: provider.id, isPublic: true }, _avg: { customerRating: true }, _count: true }),
+      this.prisma.providerReview.aggregate({ where: { providerId: provider.id, isPublic: true, publishedAt: { not: null } }, _avg: { customerRating: true }, _count: true }),
       this.prisma.order.findMany({
         where: { providerId: provider.id, orderStatus: OrderStatus.COMPLETED },
         select: { customerId: true, totalPrice: true, adminCommission: true, paymentAndTip: { select: { tipAmount: true } } },
@@ -111,7 +111,8 @@ export class ProviderLevelingService {
         // An escalated order counts against the provider even if it was later completed.
         !order.legalEscalatedAt &&
         order.revisions.length === 0 &&
-        (order.providerReview === null || order.providerReview.customerRating >= SUCCESS_MIN_STARS),
+        // An unpublished (blind) review does not count yet, like no review.
+        (order.providerReview === null || order.providerReview.publishedAt === null || order.providerReview.customerRating >= SUCCESS_MIN_STARS),
     ).length;
 
     const offerCount = offers.reduce((sum, row) => sum + row._count, 0);

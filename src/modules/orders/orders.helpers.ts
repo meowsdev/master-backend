@@ -76,7 +76,7 @@ export const ORDER_RELATIONS_INCLUDE = {
   revisions: true,
   providerReview: true,
   // The provider's rating of the customer: the customer, the provider side and admins all see it on the order.
-  customerRating: { select: { rating: true, comment: true, createdAt: true } },
+  customerRating: { select: { rating: true, comment: true, createdAt: true, publishedAt: true } },
   // A provider's / technician's hold, cancel or cash Work Complete waiting for an admin (at most one at a time).
   statusRequests: {
     where: { state: 'PENDING' },

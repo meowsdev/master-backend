@@ -11,6 +11,7 @@ import {
   ReceivedReview,
   reviewsFromCustomers,
 } from '../provider-review/received-reviews';
+import { PUBLISHED } from '../provider-review/review-publishing';
 
 /** An order this user takes part in: as its customer, its provider or its technician. */
 const takesPartIn = (userId: string): Prisma.OrderWhereInput => ({
@@ -122,10 +123,10 @@ export class PublicProfileService {
         );
     }
 
-    // A review an admin hid stays hidden from everyone but staff.
+    // A review an admin hid stays hidden from everyone but staff; an unpublished one (blind review) from everyone.
     const visible: Prisma.ProviderReviewWhereInput = viewerIsStaff
-      ? {}
-      : { isPublic: true };
+      ? { ...PUBLISHED }
+      : { isPublic: true, ...PUBLISHED };
     const [stats, services, areas] = await Promise.all([
       this.stats(target, visible),
       this.services(target.id, target.role),
@@ -196,8 +197,8 @@ export class PublicProfileService {
       if (!target.customerProfile) return empty;
       const customerId = target.customerProfile.id;
       const [count, reviews, completedOrders] = await Promise.all([
-        this.prisma.customerRating.count({ where: { customerId } }),
-        ratingsFromProviders(this.prisma, { customerId }),
+        this.prisma.customerRating.count({ where: { customerId, ...PUBLISHED } }),
+        ratingsFromProviders(this.prisma, { customerId, ...PUBLISHED }),
         this.completed({ customerId }),
       ]);
       return {

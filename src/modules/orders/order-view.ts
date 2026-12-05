@@ -1,9 +1,11 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, UserRole } from '@prisma/client';
 import { map } from 'rxjs';
 import { isOrderChatOpen } from '../chat/order-chat-policy';
 import { revisionDeadline } from '../service-revision/revision-window';
 import { orderTiming, TimingSource } from '../order-timing/timing-rules';
+import { isOrderStaff } from '../auth/role-policy';
+import { reviewWindowEndsAt } from '../provider-review/review-publishing';
 
 /** Stamp the moment an order is completed; it starts the revision window. Empty for other statuses. */
 export function completionStamp(status?: OrderStatus | string) {
@@ -125,7 +127,36 @@ export function buildAssignmentCard(order: AssigneeSource & { orderStatus?: Orde
 
 type OrderLike = AssigneeSource & { orderStatus?: OrderStatus; providerReview?: unknown; completedAt?: Date | null; acceptedAt?: Date | null } & Partial<Parameters<typeof isOrderChatOpen>[0]>;
 
-const addOrderView = <T extends object>(order: T) => {
+type Viewer = { id?: string; role?: string } | undefined;
+type ReviewSource = {
+  orderStatus?: OrderStatus;
+  completedAt?: Date | null;
+  providerReview?: { publishedAt?: Date | null } | null;
+  customerRating?: { publishedAt?: Date | null } | null;
+};
+
+/**
+ * Blind reviews (review-publishing.ts): each side sees its own review, and the other side's only once published.
+ * Staff see both (the app labels the unpublished ones). Anyone else (no role) sees only published ones.
+ * `counterpartReviewed` tells a side the other one has reviewed (not what), so they know theirs unlocks it.
+ */
+function reviewView(order: ReviewSource, viewer: Viewer) {
+  if (!('providerReview' in order) && !('customerRating' in order)) return {};
+  const windowEndsAt = reviewWindowEndsAt(order)?.toISOString() ?? null;
+  if (viewer?.role && isOrderStaff(viewer.role as UserRole)) return { reviewWindowEndsAt: windowEndsAt };
+  const review = order.providerReview ?? null;
+  const rating = order.customerRating ?? null;
+  const isCustomer = viewer?.role === UserRole.CUSTOMER;
+  const isWorker = viewer?.role === UserRole.PROVIDER || viewer?.role === UserRole.TECHNICIAN;
+  return {
+    reviewWindowEndsAt: windowEndsAt,
+    providerReview: isCustomer || review?.publishedAt ? review : null,
+    customerRating: isWorker || rating?.publishedAt ? rating : null,
+    counterpartReviewed: isCustomer ? Boolean(rating) : isWorker ? Boolean(review) : false,
+  };
+}
+
+const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
   const source = order as OrderLike;
   return {
     ...order,
@@ -143,6 +174,7 @@ const addOrderView = <T extends object>(order: T) => {
     /** Arrival / work deadlines and lateness (order-timing); null for untimed or untaken orders. */
     timing: safeTiming(order),
     ...customServiceView(order as CustomServiceSource),
+    ...reviewView(order as ReviewSource, viewer),
   };
 };
 
@@ -186,11 +218,13 @@ const customerCanPayOnline = (order: { customer?: { user?: { isVerified?: boolea
 /** Adds `assignee` names and `isChatOpen` to every order the orders endpoints return (one order or a list). */
 @Injectable()
 export class OrderViewInterceptor implements NestInterceptor {
-  intercept(_context: ExecutionContext, next: CallHandler) {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    // Who asks decides which reviews they may see (blind reviews).
+    const viewer = typeof context?.switchToHttp === 'function' ? context.switchToHttp().getRequest<{ user?: Viewer }>()?.user : undefined;
     return next.handle().pipe(
       map((body: unknown) => {
-        if (Array.isArray(body)) return body.map((item) => (item && typeof item === 'object' ? addOrderView(item) : item));
-        return body && typeof body === 'object' && 'referenceCode' in body ? addOrderView(body) : body;
+        if (Array.isArray(body)) return body.map((item) => (item && typeof item === 'object' ? addOrderView(item, viewer) : item));
+        return body && typeof body === 'object' && 'referenceCode' in body ? addOrderView(body, viewer) : body;
       }),
     );
   }

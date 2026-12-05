@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PUBLISHED } from '../provider-review/review-publishing';
 import {
   DEFAULT_HOW_TO_ORDER,
   discountAmount,
@@ -21,8 +22,9 @@ const VARIANT_SELECT = {
   priceUnit: true,
   durationMin: true,
 } satisfies Prisma.ServiceVariantSelect;
-/** Only reviews the platform shows publicly. */
+/** Only reviews the platform shows publicly (published: both sides reviewed or 72 hours passed). */
 const PUBLIC_REVIEW: Prisma.ProviderReviewWhereInput = {
+  ...PUBLISHED,
   isPublic: true,
   moderationStatus: 'APPROVED',
   status: 'ACTIVE',

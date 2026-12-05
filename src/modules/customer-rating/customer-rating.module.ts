@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { CustomerRatingController } from './customer-rating.controller';
 import { CustomerRatingService } from './customer-rating.service';
+import { ProviderReviewModule } from '../provider-review/provider-review.module';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, ProviderReviewModule],
   controllers: [CustomerRatingController],
   providers: [CustomerRatingService],
 })

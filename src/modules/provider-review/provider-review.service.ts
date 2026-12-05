@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -11,10 +12,14 @@ import {
   UpdateProviderReviewDto,
 } from './dto/provider-review.dto';
 import { ratingsFromProviders, reviewsFromCustomers } from './received-reviews';
+import { PUBLISHED, ReviewPublishingService, assertReviewOpen, recomputeProviderRating } from './review-publishing';
 
 @Injectable()
 export class ProviderReviewService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly publishing: ReviewPublishingService,
+  ) {}
 
   async create(data: CreateProviderReviewDto, userId?: string) {
     const order = await this.prisma.order.findUnique({
@@ -27,7 +32,6 @@ export class ProviderReviewService {
       const orderCustomer = await this.prisma.customerProfile.findUnique({ where: { id: order.customerId }, select: { userId: true } });
       if (orderCustomer?.userId !== userId) throw new ForbiddenException('Only the customer of this order can review it');
     }
-    if (order.orderStatus !== 'COMPLETED') throw new BadRequestException('An order can be reviewed after it is completed');
 
     const providerId = data.providerId || order.providerId;
     let customerId = data.customerId || order.customerId;
@@ -52,79 +56,36 @@ export class ProviderReviewService {
     await this.assertProvider(providerId);
     await this.assertCustomer(customerId);
 
+    // Blind until both sides reviewed or the 72 hours are over (review-publishing.ts): saved unpublished, counted
+    // nowhere public yet, and a low review closes the chat only when it is published. One review per order.
+    assertReviewOpen(order);
+    const existing = await this.prisma.providerReview.findUnique({ where: { orderId: data.orderId }, select: { id: true } });
+    if (existing) throw new ConflictException('This order was already reviewed');
+
     const isPositive = data.customerRating >= 4;
-    // Every review is public as soon as it is given, whatever the stars; an admin can hide one (setVisibility).
-    const isPublic = true;
-    const moderationStatus = 'APPROVED';
-    const continueWithProvider = isPositive
-      ? (data.continueWithProvider ?? true)
-      : false;
-
-    return this.prisma.$transaction(async (tx) => {
-      const review = await tx.providerReview.upsert({
-        where: { orderId: data.orderId },
-        update: {
-          customerRating: data.customerRating,
-          providerRating: data.providerRating,
-          reviewComment: data.reviewComment,
-          providerId,
-          customerId,
-          isPublic,
-          moderationStatus,
-          continueWithProvider,
-        },
-        create: {
-          orderId: data.orderId,
-          providerId,
-          customerId,
-          customerRating: data.customerRating,
-          providerRating: data.providerRating,
-          reviewComment: data.reviewComment,
-          isPublic,
-          moderationStatus,
-          continueWithProvider,
-        },
+    // Public once published; an admin can hide one (setVisibility).
+    const review = await this.prisma.providerReview
+      .create({
+      data: {
+        orderId: data.orderId,
+        providerId,
+        customerId,
+        customerRating: data.customerRating,
+        providerRating: data.providerRating,
+        reviewComment: data.reviewComment,
+        isPublic: true,
+        moderationStatus: 'APPROVED',
+        continueWithProvider: isPositive ? (data.continueWithProvider ?? true) : false,
+      },
         include: this.includeRelations(),
+      })
+      .catch((error: unknown) => {
+        // Two taps at once: the second finds the first one's review.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('This order was already reviewed');
+        throw error;
       });
-
-      if (!isPositive) {
-        await tx.activeChatSlot.updateMany({
-          where: {
-            providerId,
-            customerId,
-            status: { in: ['ACTIVE', 'PAUSED'] },
-          },
-          data: {
-            status: 'CLOSED',
-          },
-        });
-
-        await tx.customerRetention.updateMany({
-          where: {
-            providerId,
-            customerId,
-          },
-          data: {
-            isChatActive: false,
-            removedReason: 'Auto-removed due to negative review (Rating <= 3)',
-          },
-        });
-      }
-      // The provider's average follows every public review, low ones included.
-      await this.recomputeRating(tx, providerId);
-      return review;
-    });
-  }
-
-  /** The provider's stored rating: the average of their public, approved reviews (unchanged when none). */
-  private async recomputeRating(tx: Prisma.TransactionClient, providerId: string) {
-    const agg = await tx.providerReview.aggregate({
-      where: { providerId, isPublic: true, moderationStatus: 'APPROVED', status: 'ACTIVE' },
-      _avg: { customerRating: true },
-    });
-    if (agg._avg.customerRating !== null) {
-      await tx.providerProfile.update({ where: { id: providerId }, data: { rating: Number(agg._avg.customerRating.toFixed(2)) } });
-    }
+    await this.publishing.publishIfBoth(data.orderId);
+    return review;
   }
 
   /**
@@ -139,7 +100,7 @@ export class ProviderReviewService {
         data: { isPublic, ...(isPublic ? { moderationStatus: 'APPROVED' as const } : {}) },
         select: { id: true, isPublic: true, providerId: true },
       });
-      await this.recomputeRating(tx, review.providerId);
+      await recomputeProviderRating(tx, review.providerId);
       return { id: review.id, isPublic: review.isPublic };
     });
   }
@@ -156,8 +117,8 @@ export class ProviderReviewService {
       const profile = await this.prisma.customerProfile.findUnique({ where: { userId: user.id }, select: { id: true, rating: true } });
       if (!profile) return empty;
       const [count, reviews, orders] = await Promise.all([
-        this.prisma.customerRating.count({ where: { customerId: profile.id } }),
-        ratingsFromProviders(this.prisma, { customerId: profile.id }),
+        this.prisma.customerRating.count({ where: { customerId: profile.id, ...PUBLISHED } }),
+        ratingsFromProviders(this.prisma, { customerId: profile.id, ...PUBLISHED }),
         this.completedTotals({ customerId: profile.id }),
       ]);
       // A customer's amount is what they spent: the full bill of every completed order.
@@ -168,8 +129,8 @@ export class ProviderReviewService {
       const profile = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true, rating: true } });
       if (!profile) return empty;
       const [count, reviews, orders] = await Promise.all([
-        this.prisma.providerReview.count({ where: { providerId: profile.id } }),
-        reviewsFromCustomers(this.prisma, { providerId: profile.id }),
+        this.prisma.providerReview.count({ where: { providerId: profile.id, ...PUBLISHED } }),
+        reviewsFromCustomers(this.prisma, { providerId: profile.id, ...PUBLISHED }),
         this.completedTotals({ providerId: profile.id }),
       ]);
       // A provider's amount is their income: the bills minus the platform's commission.
@@ -178,7 +139,7 @@ export class ProviderReviewService {
 
     if (user.role === UserRole.TECHNICIAN) {
       // A technician has no stored average, so it is worked out from the reviews of the orders they did.
-      const where = { order: { technician: { userId: user.id } } };
+      const where = { order: { technician: { userId: user.id } }, ...PUBLISHED };
       const [summary, reviews, orders] = await Promise.all([
         this.prisma.providerReview.aggregate({ where, _avg: { customerRating: true }, _count: true }),
         reviewsFromCustomers(this.prisma, where),

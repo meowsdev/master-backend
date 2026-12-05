@@ -209,7 +209,8 @@ export class ProviderRankingService {
           },
         }),
         this.prisma.providerReview.count({
-          where: { providerId: provider.id, isPublic: true },
+          // Published reviews only (a blind review counts once both sides reviewed or 72 hours passed).
+          where: { providerId: provider.id, isPublic: true, publishedAt: { not: null } },
         }),
       ]);
     // Taken orders with deadlines, same window: how often they arrived and finished on time.

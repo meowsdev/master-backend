@@ -1,12 +1,16 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, Prisma } from '@prisma/client';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RateCustomerDto } from './dto/rate-customer.dto';
+import { ReviewPublishingService, assertReviewOpen } from '../provider-review/review-publishing';
 
 @Injectable()
 export class CustomerRatingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly publishing: ReviewPublishingService,
+  ) {}
 
   /** Only the provider (or technician) who handled the order may read or write its customer rating. */
   private async loadOrderForHandler(orderId: string, actorId: string) {
@@ -15,6 +19,8 @@ export class CustomerRatingService {
       select: {
         id: true,
         orderStatus: true,
+        completedAt: true,
+        reviewsPublishedAt: true,
         customerId: true,
         provider: { select: { userId: true } },
         technician: { select: { userId: true } },
@@ -43,24 +49,18 @@ export class CustomerRatingService {
 
   async rate(orderId: string, dto: RateCustomerDto, actorId: string) {
     const order = await this.loadOrderForHandler(orderId, actorId);
-    if (order.orderStatus !== OrderStatus.COMPLETED) {
-      throw new BadRequestException('A customer can be rated once the order is completed');
-    }
+    // Blind until both sides reviewed or the 72 hours are over (review-publishing.ts).
+    assertReviewOpen(order);
     // The customer and staff both see this text on the order, so the same no-phone-number rule applies.
     assertNoPhoneNumber(dto.comment);
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const created = await tx.customerRating.create({
-          data: { orderId, customerId: order.customerId, ratedById: actorId, rating: dto.rating, comment: dto.comment?.trim() || null },
-        });
-        const { _avg } = await tx.customerRating.aggregate({ where: { customerId: order.customerId }, _avg: { rating: true } });
-        await tx.customerProfile.update({
-          where: { id: order.customerId },
-          data: { rating: Number((_avg.rating ?? dto.rating).toFixed(2)) },
-        });
-        return created;
+      // Saved unpublished: the customer sees it, and it counts in their average, only once published.
+      const created = await this.prisma.customerRating.create({
+        data: { orderId, customerId: order.customerId, ratedById: actorId, rating: dto.rating, comment: dto.comment?.trim() || null },
       });
+      await this.publishing.publishIfBoth(orderId);
+      return created;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         // The provider and the technician share one rating per order: the other one may have sent it first.

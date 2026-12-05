@@ -688,6 +688,8 @@ model Order {
   /// Customer-facing reference, e.g. A94K2B. Random, unique, never reused.
   referenceCode           String        @unique @db.VarChar(6)
   completedAt             DateTime?
+  /// The two reviews of this order were published (both given, or 72h after completion); no more reviews after it.
+  reviewsPublishedAt      DateTime?
   /// When a provider first took the order; the customer sees how long that took.
   acceptedAt              DateTime?
   providerId              String
@@ -960,6 +962,9 @@ model ProviderReview {
   status               UserStatus       @default(ACTIVE)
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
+  /// Null while hidden from the provider side and from every public place: published when both sides reviewed,
+  /// or 72h after completion.
+  publishedAt          DateTime?
 
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
@@ -1113,13 +1118,15 @@ model ExtraChargeRequest {
 
 /// The provider's rating of the customer once an order is done. One per order, never edited.
 model CustomerRating {
-  id         String   @id @default(uuid())
-  orderId    String   @unique
-  customerId String
-  ratedById  String
-  rating     Int
-  comment    String?  @db.VarChar(300)
-  createdAt  DateTime @default(now())
+  id          String    @id @default(uuid())
+  orderId     String    @unique
+  customerId  String
+  ratedById   String
+  rating      Int
+  comment     String?   @db.VarChar(300)
+  createdAt   DateTime  @default(now())
+  /// Null while hidden from the customer: published when both sides reviewed, or 72h after completion.
+  publishedAt DateTime?
 
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)

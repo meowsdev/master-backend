@@ -1,18 +1,13 @@
 import { ProviderReviewService } from './provider-review.service';
 
-/** One order of provider pp-1 by customer cp-1, and a transaction that records every write. */
-function build() {
+/** One order of provider pp-1 by customer cp-1, completed an hour ago, and a transaction that records every write. */
+function build(orderExtra: Record<string, unknown> = {}) {
   const tx = {
     providerReview: {
-      upsert: jest.fn().mockResolvedValue({ id: 'r1' }),
-      update: jest
-        .fn()
-        .mockResolvedValue({ id: 'r1', isPublic: false, providerId: 'pp-1' }),
+      update: jest.fn().mockResolvedValue({ id: 'r1', isPublic: false, providerId: 'pp-1' }),
       aggregate: jest.fn().mockResolvedValue({ _avg: { customerRating: 3.5 } }),
     },
     providerProfile: { update: jest.fn() },
-    activeChatSlot: { updateMany: jest.fn() },
-    customerRetention: { updateMany: jest.fn() },
   };
   const prisma = {
     order: {
@@ -21,41 +16,48 @@ function build() {
         providerId: 'pp-1',
         customerId: 'cp-1',
         orderStatus: 'COMPLETED',
+        completedAt: new Date(Date.now() - 60 * 60 * 1000),
+        reviewsPublishedAt: null,
+        ...orderExtra,
       }),
     },
-    providerProfile: {
-      findUnique: jest.fn().mockResolvedValue({ id: 'pp-1' }),
+    providerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'pp-1' }) },
+    customerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'cp-1' }) },
+    providerReview: {
+      findUnique: jest.fn().mockResolvedValue({ id: 'r1' }),
+      create: jest.fn().mockResolvedValue({ id: 'r1' }),
     },
-    customerProfile: {
-      findUnique: jest.fn().mockResolvedValue({ id: 'cp-1' }),
-    },
-    providerReview: { findUnique: jest.fn().mockResolvedValue({ id: 'r1' }) },
-    $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
-      callback(tx),
-    ),
+    $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
   };
-  return { service: new ProviderReviewService(prisma as never), tx };
+  const publishing = { publishIfBoth: jest.fn() };
+  return { service: new ProviderReviewService(prisma as never, publishing as never), tx, prisma, publishing };
 }
 
-describe('a new review is public, whatever the stars', () => {
-  it('publishes a 2-star review at once and counts it in the provider rating', async () => {
-    const { service, tx } = build();
-    await service.create({
-      orderId: 'o1',
-      providerId: 'pp-1',
-      customerId: 'cp-1',
-      customerRating: 2,
-    });
-    const [[upsert]] = tx.providerReview.upsert.mock.calls as [
-      [{ create: Record<string, unknown> }],
-    ];
-    expect(upsert.create).toEqual(
-      expect.objectContaining({ isPublic: true, moderationStatus: 'APPROVED' }),
+describe('a new review is blind until published', () => {
+  const review = { orderId: 'o1', providerId: 'pp-1', customerId: 'cp-1', customerRating: 2 };
+
+  it('saves it unpublished, counts it nowhere yet, then publishes if the provider side already rated', async () => {
+    const { service, prisma, tx, publishing } = build();
+    prisma.providerReview.findUnique.mockResolvedValue(null);
+    await service.create(review);
+    expect(prisma.providerReview.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ customerRating: 2, isPublic: true, moderationStatus: 'APPROVED', continueWithProvider: false }) }),
     );
-    expect(tx.providerProfile.update).toHaveBeenCalledWith({
-      where: { id: 'pp-1' },
-      data: { rating: 3.5 },
-    });
+    // No rating update and no chat closing until it is published.
+    expect(tx.providerProfile.update).not.toHaveBeenCalled();
+    expect(publishing.publishIfBoth).toHaveBeenCalledWith('o1');
+  });
+
+  it('takes one review per order', async () => {
+    const { service, prisma } = build();
+    await expect(service.create(review)).rejects.toThrow('already reviewed');
+    expect(prisma.providerReview.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses after the 72 hours', async () => {
+    const { service, prisma } = build({ completedAt: new Date(Date.now() - 73 * 60 * 60 * 1000) });
+    prisma.providerReview.findUnique.mockResolvedValue(null);
+    await expect(service.create(review)).rejects.toThrow('review time for this order is over');
   });
 });
 

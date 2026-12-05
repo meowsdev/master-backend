@@ -21,6 +21,7 @@ export interface ReceivedReview {
 /** Reviews customers left on completed orders (about the provider and the technician who did the work), newest first. */
 export async function reviewsFromCustomers(prisma: PrismaService, where: Prisma.ProviderReviewWhereInput): Promise<ReceivedReview[]> {
   const rows = await prisma.providerReview.findMany({
+    // Callers outside staff screens add PUBLISHED: a review stays hidden until both sides reviewed or 72 hours passed.
     where,
     orderBy: { createdAt: 'desc' },
     take: REVIEWS_SHOWN,
