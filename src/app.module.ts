@@ -48,6 +48,7 @@ import { LocationsModule } from './modules/locations/locations.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
 import { OrderTimingModule } from './modules/order-timing/order-timing.module';
+import { BroadcastModule } from './modules/broadcast/broadcast.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { OrderTimingModule } from './modules/order-timing/order-timing.module';
     CatalogModule,
     OrderQuoteModule,
     OrderTimingModule,
+    BroadcastModule,
     ChatModule,
     SupportChatModule,
     ProviderServiceAreasModule,

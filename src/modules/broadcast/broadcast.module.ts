@@ -1,0 +1,19 @@
+import { Module } from '@nestjs/common';
+import { PrismaModule } from '../../prisma/prisma.module';
+import { ChatModule } from '../chat/chat.module';
+import { ChatGateway } from '../chat/chat.gateway';
+import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
+import { BroadcastController } from './broadcast.controller';
+import { BroadcastScheduler } from './broadcast.scheduler';
+import { BroadcastService } from './broadcast.service';
+
+@Module({
+  imports: [PrismaModule, ChatModule],
+  controllers: [BroadcastController],
+  providers: [
+    BroadcastService,
+    BroadcastScheduler,
+    { provide: USER_EVENT_PUBLISHER, useExisting: ChatGateway },
+  ],
+})
+export class BroadcastModule {}

@@ -1,0 +1,459 @@
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { Prisma, UserRole } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
+import type { UserEventPublisher } from '../order-dispatch/user-events';
+import { BroadcastAudienceDto, CreateBroadcastDto } from './dto/broadcast.dto';
+
+const MEMBER_ROLES: UserRole[] = [
+  UserRole.CUSTOMER,
+  UserRole.PROVIDER,
+  UserRole.TECHNICIAN,
+];
+/** Messages written per database transaction while sending. */
+const SEND_BATCH = 50;
+/** A broadcast stuck in SENDING longer than this (the server restarted mid-send) is picked up again. */
+const STUCK_SENDING_MS = 15 * 60 * 1000;
+/** There is no SMS gateway yet: SMS is recorded as waiting for one. */
+export const SMS_NO_GATEWAY = 'NO_GATEWAY';
+
+export interface BroadcastRecipient {
+  id: string;
+  name: string | null;
+  role: UserRole;
+  mobileNumber: string;
+  profilePhoto: string | null;
+  isVerified: boolean;
+  completedOrders: number;
+}
+
+const shortPreview = (text: string) =>
+  text.length > 120 ? `${text.slice(0, 117)}...` : text;
+
+/**
+ * Admin broadcasts: one offer or notice to many customers, providers and/or technicians. In the app it is written into
+ * each person's Support chat (the same thread as due reminders), so it stays there with an unread badge and a live
+ * `supportNotification`. SMS has no gateway yet, so an SMS broadcast is kept with smsStatus NO_GATEWAY.
+ * Verified = KYC approved for a provider, a verified phone for a customer or technician. Banned people never get one.
+ */
+@Injectable()
+export class BroadcastService {
+  private readonly logger = new Logger(BroadcastService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(USER_EVENT_PUBLISHER)
+    private readonly events?: UserEventPublisher,
+  ) {}
+
+  /** People an admin can pick from: most completed orders first. */
+  async candidates(
+    audience: Pick<BroadcastAudienceDto, 'audienceRole' | 'verification'>,
+    search?: string,
+  ) {
+    const people = await this.findPeople(
+      {
+        audienceRole: audience.audienceRole,
+        verification: audience.verification,
+      },
+      search,
+    );
+    return this.withCompletedOrders(people);
+  }
+
+  /** How many will get it, how many of each kind, and the first few names. */
+  async preview(audience: BroadcastAudienceDto) {
+    const recipients = await this.resolveRecipients(audience);
+    return {
+      count: recipients.length,
+      byRole: {
+        CUSTOMER: recipients.filter(
+          (person) => person.role === UserRole.CUSTOMER,
+        ).length,
+        PROVIDER: recipients.filter(
+          (person) => person.role === UserRole.PROVIDER,
+        ).length,
+        TECHNICIAN: recipients.filter(
+          (person) => person.role === UserRole.TECHNICIAN,
+        ).length,
+      },
+      sample: recipients.slice(0, 12),
+    };
+  }
+
+  list() {
+    return this.prisma.broadcast.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { createdBy: { select: { id: true, name: true } } },
+    });
+  }
+
+  async create(adminId: string, dto: CreateBroadcastDto) {
+    const message = dto.message.trim();
+    if (!message) throw new BadRequestException('মেসেজ লিখুন।');
+    const viaApp = dto.viaApp ?? true;
+    const viaSms = dto.viaSms ?? false;
+    if (!viaApp && !viaSms)
+      throw new BadRequestException('কিভাবে যাবে বেছে নিন: অ্যাপ বা SMS।');
+    const pickMode = dto.pickMode ?? 'ALL';
+    if (pickMode === 'TOP' && !dto.topN)
+      throw new BadRequestException('কতজনকে পাঠাবেন লিখুন।');
+    if (pickMode === 'SELECTED' && !dto.includeIds?.length)
+      throw new BadRequestException('অন্তত একজনকে বেছে নিন।');
+
+    const now = new Date();
+    const scheduledAt = dto.scheduledAt ? new Date(dto.scheduledAt) : now;
+    if (Number.isNaN(scheduledAt.getTime()))
+      throw new BadRequestException('সময়টা ঠিক নেই।');
+    // A minute of slack: "now" from a slow phone is not "in the past".
+    if (scheduledAt.getTime() < now.getTime() - 60_000)
+      throw new BadRequestException('পেছনের সময়ে শিডিউল করা যায় না।');
+
+    const recipients = await this.resolveRecipients(dto);
+    if (recipients.length === 0)
+      throw new BadRequestException('এই বাছাইয়ে কেউ পড়েনি।');
+
+    const broadcast = await this.prisma.broadcast.create({
+      data: {
+        createdById: adminId,
+        message,
+        audienceRole: dto.audienceRole,
+        verification: dto.verification ?? 'ALL',
+        pickMode,
+        topN: pickMode === 'TOP' ? dto.topN : null,
+        includeIds: pickMode === 'SELECTED' ? dto.includeIds : [],
+        excludeIds: dto.excludeIds ?? [],
+        viaApp,
+        viaSms,
+        scheduledAt,
+        recipientCount: recipients.length,
+      },
+    });
+
+    // Due now: send it in the background, the admin does not wait for hundreds of messages.
+    if (scheduledAt.getTime() <= now.getTime() + 30_000)
+      void this.claimAndSend(broadcast.id);
+    return broadcast;
+  }
+
+  async cancel(id: string) {
+    const { count } = await this.prisma.broadcast.updateMany({
+      where: { id, status: 'SCHEDULED' },
+      data: { status: 'CANCELLED' },
+    });
+    if (count === 0) {
+      const exists = await this.prisma.broadcast.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!exists) throw new NotFoundException('Broadcast not found');
+      throw new BadRequestException(
+        'এটা আর বাতিল করা যায় না: পাঠানো শুরু হয়ে গেছে।',
+      );
+    }
+    return this.prisma.broadcast.findUnique({ where: { id } });
+  }
+
+  /** The scheduler: every broadcast whose time has come (and any left half-sent by a restart). */
+  async sendDue(): Promise<number> {
+    const now = new Date();
+    const due = await this.prisma.broadcast.findMany({
+      where: {
+        OR: [
+          { status: 'SCHEDULED', scheduledAt: { lte: now } },
+          {
+            status: 'SENDING',
+            updatedAt: { lt: new Date(now.getTime() - STUCK_SENDING_MS) },
+          },
+        ],
+      },
+      orderBy: { scheduledAt: 'asc' },
+      select: { id: true },
+    });
+    let sent = 0;
+    for (const { id } of due) if (await this.claimAndSend(id)) sent += 1;
+    return sent;
+  }
+
+  /**
+   * Takes the broadcast (only one server instance and one run can), then writes it to everyone it is for now.
+   * People who already got it (a restart mid-send) are skipped, so nobody gets it twice.
+   */
+  private async claimAndSend(id: string): Promise<boolean> {
+    try {
+      const stuckBefore = new Date(Date.now() - STUCK_SENDING_MS);
+      const { count } = await this.prisma.broadcast.updateMany({
+        where: {
+          id,
+          OR: [
+            { status: 'SCHEDULED' },
+            { status: 'SENDING', updatedAt: { lt: stuckBefore } },
+          ],
+        },
+        data: { status: 'SENDING' },
+      });
+      if (count === 0) return false;
+      const broadcast = await this.prisma.broadcast.findUniqueOrThrow({
+        where: { id },
+      });
+      const recipients = await this.resolveRecipients({
+        audienceRole:
+          broadcast.audienceRole as BroadcastAudienceDto['audienceRole'],
+        verification:
+          broadcast.verification as BroadcastAudienceDto['verification'],
+        pickMode: broadcast.pickMode as BroadcastAudienceDto['pickMode'],
+        topN: broadcast.topN ?? undefined,
+        includeIds: broadcast.includeIds,
+        excludeIds: broadcast.excludeIds,
+      });
+
+      let appSent = broadcast.appSent;
+      if (broadcast.viaApp) {
+        // Already written to (a restart mid-send): the same text from the same sender since it was created.
+        const already = new Set(
+          (
+            await this.prisma.supportMessage.findMany({
+              where: {
+                senderId: broadcast.createdById,
+                text: broadcast.message,
+                createdAt: { gte: broadcast.createdAt },
+              },
+              select: { thread: { select: { memberId: true } } },
+            })
+          ).map((row) => row.thread.memberId),
+        );
+        const pending = recipients.filter((person) => !already.has(person.id));
+        for (let start = 0; start < pending.length; start += SEND_BATCH) {
+          const batch = pending.slice(start, start + SEND_BATCH);
+          const written = await this.prisma.$transaction(async (tx) => {
+            const rows: {
+              memberId: string;
+              threadId: string;
+              messageId: string;
+              createdAt: Date;
+            }[] = [];
+            for (const person of batch) {
+              const thread = await tx.supportThread.upsert({
+                where: { memberId: person.id },
+                update: { updatedAt: new Date() },
+                create: { memberId: person.id },
+                select: { id: true },
+              });
+              const created = await tx.supportMessage.create({
+                data: {
+                  threadId: thread.id,
+                  senderId: broadcast.createdById,
+                  text: broadcast.message,
+                },
+                select: { id: true, createdAt: true },
+              });
+              rows.push({
+                memberId: person.id,
+                threadId: thread.id,
+                messageId: created.id,
+                createdAt: created.createdAt,
+              });
+            }
+            return rows;
+          });
+          appSent += written.length;
+          await this.prisma.broadcast.update({
+            where: { id },
+            data: { appSent },
+          });
+          for (const row of written)
+            this.alert(row.memberId, {
+              threadId: row.threadId,
+              messageId: row.messageId,
+              fromSupport: true,
+              preview: shortPreview(broadcast.message),
+              createdAt: row.createdAt,
+            });
+        }
+      }
+
+      await this.prisma.broadcast.update({
+        where: { id },
+        data: {
+          status: 'SENT',
+          sentAt: new Date(),
+          recipientCount: recipients.length,
+          appSent,
+          smsStatus: broadcast.viaSms ? SMS_NO_GATEWAY : 'NONE',
+          error: null,
+        },
+      });
+      return true;
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Broadcast ${id} failed: ${text}`);
+      await this.prisma.broadcast
+        .update({
+          where: { id },
+          data: { status: 'FAILED', error: text.slice(0, 500) },
+        })
+        .catch(() => undefined);
+      return false;
+    }
+  }
+
+  private alert(userId: string, payload: unknown) {
+    try {
+      this.events?.publishToUser(userId, 'supportNotification', payload);
+    } catch (error) {
+      this.logger.warn(
+        `Broadcast alert not sent: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /** Everyone this audience means, in the order they would be picked (most completed orders first for TOP). */
+  async resolveRecipients(
+    audience: BroadcastAudienceDto,
+  ): Promise<BroadcastRecipient[]> {
+    const pickMode = audience.pickMode ?? 'ALL';
+    const people = await this.findPeople(audience);
+    const exclude = new Set(audience.excludeIds ?? []);
+    let chosen = people.filter((person) => !exclude.has(person.id));
+    if (pickMode === 'SELECTED') {
+      const include = new Set(audience.includeIds ?? []);
+      chosen = chosen.filter((person) => include.has(person.id));
+    }
+    const counted = await this.withCompletedOrders(chosen);
+    return pickMode === 'TOP'
+      ? counted.slice(0, Math.max(0, audience.topN ?? 0))
+      : counted;
+  }
+
+  private findPeople(
+    audience: Pick<BroadcastAudienceDto, 'audienceRole' | 'verification'>,
+    search?: string,
+  ) {
+    const roles =
+      audience.audienceRole === 'ALL'
+        ? MEMBER_ROLES
+        : [audience.audienceRole as UserRole];
+    const verified: Prisma.UserWhereInput = {
+      OR: [
+        {
+          role: UserRole.PROVIDER,
+          providerProfile: { kyc: { status: 'APPROVED' } },
+        },
+        {
+          role: { in: [UserRole.CUSTOMER, UserRole.TECHNICIAN] },
+          isVerified: true,
+        },
+      ],
+    };
+    const and: Prisma.UserWhereInput[] = [
+      { role: { in: roles } },
+      { status: { not: 'BANNED' } },
+    ];
+    if (audience.verification === 'VERIFIED') and.push(verified);
+    if (audience.verification === 'UNVERIFIED') and.push({ NOT: verified });
+    const query = search?.trim();
+    if (query)
+      and.push({
+        OR: [
+          { name: { contains: query, mode: 'insensitive' } },
+          { mobileNumber: { contains: query } },
+          {
+            providerProfile: {
+              companyName: { contains: query, mode: 'insensitive' },
+            },
+          },
+        ],
+      });
+    return this.prisma.user.findMany({
+      where: { AND: and },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        mobileNumber: true,
+        profilePhoto: true,
+        isVerified: true,
+        customerProfile: { select: { id: true } },
+        providerProfile: {
+          select: {
+            id: true,
+            companyName: true,
+            kyc: { select: { status: true } },
+          },
+        },
+        technicianProfile: { select: { id: true } },
+      },
+    });
+  }
+
+  /** Adds each person's completed orders (as customer, provider or technician) and sorts by it, most first. */
+  private async withCompletedOrders(
+    people: Awaited<ReturnType<BroadcastService['findPeople']>>,
+  ): Promise<BroadcastRecipient[]> {
+    if (people.length === 0) return [];
+    const done = { orderStatus: 'COMPLETED' } as const;
+    const [byCustomer, byProvider, byTechnician] = await Promise.all([
+      this.prisma.order.groupBy({
+        by: ['customerId'],
+        where: done,
+        _count: { _all: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ['providerId'],
+        where: done,
+        _count: { _all: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ['technicianId'],
+        where: { ...done, technicianId: { not: null } },
+        _count: { _all: true },
+      }),
+    ]);
+    const customers = new Map(
+      byCustomer.map((row) => [row.customerId, row._count._all]),
+    );
+    const providers = new Map(
+      byProvider.map((row) => [row.providerId, row._count._all]),
+    );
+    const technicians = new Map(
+      byTechnician.map((row) => [row.technicianId, row._count._all]),
+    );
+    const countFor = (person: (typeof people)[number]) => {
+      if (person.role === UserRole.PROVIDER)
+        return person.providerProfile
+          ? (providers.get(person.providerProfile.id) ?? 0)
+          : 0;
+      if (person.role === UserRole.TECHNICIAN)
+        return person.technicianProfile
+          ? (technicians.get(person.technicianProfile.id) ?? 0)
+          : 0;
+      return person.customerProfile
+        ? (customers.get(person.customerProfile.id) ?? 0)
+        : 0;
+    };
+    return people
+      .map((person) => ({
+        id: person.id,
+        name: person.providerProfile?.companyName || person.name,
+        role: person.role,
+        mobileNumber: person.mobileNumber,
+        profilePhoto: person.profilePhoto,
+        isVerified:
+          person.role === UserRole.PROVIDER
+            ? person.providerProfile?.kyc?.status === 'APPROVED'
+            : person.isVerified,
+        completedOrders: countFor(person),
+      }))
+      .sort((a, b) => b.completedOrders - a.completedOrders);
+  }
+}

@@ -174,6 +174,7 @@ model User {
   serviceAssignments     ServiceAssignee[]
   chatParticipants       ChatParticipant[]
   chatReadMarks          ChatReadMark[]
+  broadcastsCreated      Broadcast[]          @relation("BroadcastCreator")
   sentMessages           Message[]            @relation("SentMessages")
   extraChargeRequests    ExtraChargeRequest[] @relation("ExtraChargeRequester")
   orderQuotes            OrderQuote[]         @relation("OrderQuoteRequester")
@@ -1604,4 +1605,39 @@ model UnservedOrderRequest {
 
   @@index([status, createdAt])
   @@index([districtId, upazilaId])
+}
+
+/// An admin's message (offer or notice) to many customers, providers and/or technicians at once, now or at a set time.
+/// In-app it lands in each person's Support chat; SMS waits until a gateway exists (smsStatus says so).
+model Broadcast {
+  id             String    @id @default(uuid())
+  createdById    String
+  message        String    @db.Text
+  /// CUSTOMER, PROVIDER, TECHNICIAN or ALL.
+  audienceRole   String    @db.VarChar(20)
+  /// ALL, VERIFIED or UNVERIFIED (providers: KYC approved; others: verified phone).
+  verification   String    @default("ALL") @db.VarChar(20)
+  /// ALL, TOP (the topN with most completed orders) or SELECTED (only includeIds).
+  pickMode       String    @default("ALL") @db.VarChar(20)
+  topN           Int?
+  includeIds     String[]  @default([])
+  excludeIds     String[]  @default([])
+  viaApp         Boolean   @default(true)
+  viaSms         Boolean   @default(false)
+  scheduledAt    DateTime
+  /// SCHEDULED, SENDING, SENT, CANCELLED or FAILED.
+  status         String    @default("SCHEDULED") @db.VarChar(20)
+  recipientCount Int       @default(0)
+  appSent        Int       @default(0)
+  /// NONE, or NO_GATEWAY until an SMS gateway is wired in.
+  smsStatus      String    @default("NONE") @db.VarChar(20)
+  error          String?   @db.Text
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  createdBy User @relation("BroadcastCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
 }
