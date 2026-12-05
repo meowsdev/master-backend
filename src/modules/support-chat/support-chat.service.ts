@@ -4,6 +4,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
+import { isVoiceMessageUrl } from '../uploads/voice-message';
+import { isChatImageUrl } from '../uploads/chat-image';
+import { isChatDocumentUrl } from '../uploads/chat-document';
+import type { SupportMessageType } from './dto/support-chat.dto';
 
 /** Platform staff who answer on the support side of every thread. */
 const STAFF_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT];
@@ -32,6 +36,21 @@ const directoryKycStatus = (kyc: { status: KycStatus; submittedAt: Date | null }
 };
 
 const shortPreview = (text: string) => (text.length > 120 ? `${text.slice(0, 117)}...` : text);
+
+/** What an alert or a list shows for a message: its words, or what kind of file it is. */
+export const supportMessagePreview = (message: { text: string; type?: string | null }) => {
+  if (message.type === 'AUDIO') return '🎤 ভয়েস মেসেজ';
+  if (message.type === 'IMAGE') return message.text ? `📷 ${message.text}` : '📷 ছবি';
+  if (message.type === 'FILE') return `📄 ${message.text || 'ডকুমেন্ট'}`;
+  return message.text;
+};
+
+/** Each file kind only from our own upload folder, so a message never points anywhere else. */
+const FILE_CHECK: Record<Exclude<SupportMessageType, 'TEXT'>, (url: string) => boolean> = {
+  AUDIO: isVoiceMessageUrl,
+  IMAGE: isChatImageUrl,
+  FILE: isChatDocumentUrl,
+};
 
 export const isSupportStaff = (role: string) => STAFF_ROLES.includes(role as UserRole);
 const isSupportMember = (role: string) => MEMBER_ROLES.includes(role as UserRole);
@@ -109,7 +128,7 @@ export class SupportChatService {
           select: {
             id: true,
             lastStaffReadAt: true,
-            messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, createdAt: true } },
+            messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, type: true, createdAt: true } },
           },
         },
       },
@@ -169,7 +188,7 @@ export class SupportChatService {
       select: {
         id: true,
         lastMemberReadAt: true,
-        messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, createdAt: true } },
+        messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, type: true, createdAt: true } },
       },
     });
     if (!thread) return { threadId: null, unreadCount: 0, lastMessage: null };
@@ -197,26 +216,35 @@ export class SupportChatService {
       where: { threadId },
       orderBy: { createdAt: 'asc' },
       take: 500,
-      select: { id: true, text: true, createdAt: true, senderId: true },
+      select: { id: true, text: true, type: true, fileUrl: true, createdAt: true, senderId: true },
     });
     // Members only learn "this is from Support", never which staff member wrote it.
     return messages.map(({ senderId, ...message }) => ({ ...message, fromSupport: senderId !== thread.memberId }));
   }
 
-  async sendMessage(viewer: Viewer, threadId: string, text: string) {
+  /**
+   * A text message (a plain string, or { text }), or a voice message / photo / PDF already uploaded through /uploads
+   * ({ type, fileUrl }, with a caption or the PDF's name as text).
+   */
+  async sendMessage(viewer: Viewer, threadId: string, input: string | { text?: string; type?: SupportMessageType; fileUrl?: string }) {
     const thread = await this.loadAuthorizedThread(viewer, threadId);
+    const { text = '', type = 'TEXT', fileUrl } = typeof input === 'string' ? { text: input } : input;
     const trimmed = text.trim();
-    if (!trimmed) throw new BadRequestException('Message is empty');
+    if (type === 'TEXT') {
+      if (!trimmed) throw new BadRequestException('Message is empty');
+    } else if (!fileUrl || !FILE_CHECK[type](fileUrl)) {
+      throw new BadRequestException('Upload the file first, then send it');
+    }
     // Providers and customers keep the conversation in the app, like everywhere else.
-    if (!isSupportStaff(viewer.role)) assertNoPhoneNumber(trimmed);
+    if (trimmed && !isSupportStaff(viewer.role)) assertNoPhoneNumber(trimmed);
 
     const message = await this.prisma.supportMessage.create({
-      data: { threadId, senderId: viewer.id, text: trimmed },
-      select: { id: true, text: true, createdAt: true },
+      data: { threadId, senderId: viewer.id, text: type === 'AUDIO' ? '' : trimmed, type, fileUrl: type === 'TEXT' ? null : fileUrl },
+      select: { id: true, text: true, type: true, fileUrl: true, createdAt: true },
     });
     await this.prisma.supportThread.update({ where: { id: threadId }, data: { updatedAt: new Date() } });
     const fromSupport = viewer.id !== thread.memberId;
-    void this.notify(thread, { threadId, messageId: message.id, fromSupport, preview: shortPreview(message.text), createdAt: message.createdAt });
+    void this.notify(thread, { threadId, messageId: message.id, fromSupport, preview: shortPreview(supportMessagePreview(message)), createdAt: message.createdAt });
     return { ...message, fromSupport };
   }
 

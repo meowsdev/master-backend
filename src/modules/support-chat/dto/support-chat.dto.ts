@@ -1,15 +1,32 @@
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class OpenSupportThreadDto {
   @IsUUID()
   memberId!: string;
 }
 
+export const SUPPORT_MESSAGE_TYPES = ['TEXT', 'AUDIO', 'IMAGE', 'FILE'] as const;
+export type SupportMessageType = (typeof SUPPORT_MESSAGE_TYPES)[number];
+
+/**
+ * A text message (the old shape, still the default), or a voice message, photo or PDF uploaded first through
+ * /uploads (voice-message, chat-image, chat-document) and sent here by its path. `text` is the caption of a photo and
+ * the name of a PDF; a voice message has none.
+ */
 export class SendSupportMessageDto {
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(1000)
-  text!: string;
+  text?: string;
+
+  @IsOptional()
+  @IsIn(SUPPORT_MESSAGE_TYPES)
+  type?: SupportMessageType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  fileUrl?: string;
 }
 
 export class SupportDirectoryQueryDto {

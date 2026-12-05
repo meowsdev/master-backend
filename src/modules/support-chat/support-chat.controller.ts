@@ -58,7 +58,7 @@ export class SupportChatController {
 
   @Post('threads/:threadId/messages')
   send(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string, @Body() dto: SendSupportMessageDto) {
-    return this.support.sendMessage(req.user, threadId, dto.text);
+    return this.support.sendMessage(req.user, threadId, dto);
   }
 
   @Post('threads/:threadId/read')

@@ -11,6 +11,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { publicUrl } from './service-pictures.controller';
 import { CHAT_IMAGE_DIR, CHAT_IMAGE_MAX_BYTES, chatImageExtension } from './chat-image';
 import { VOICE_MESSAGE_DIR, VOICE_MESSAGE_EXTENSIONS, VOICE_MESSAGE_MAX_BYTES } from './voice-message';
+import { CHAT_DOCUMENT_DIR, CHAT_DOCUMENT_MAX_BYTES, isPdf } from './chat-document';
 
 export const ORDER_IMAGE_DIR = join(process.cwd(), 'uploads', 'order-images');
 export const PROFILE_PHOTO_DIR = join(process.cwd(), 'uploads', 'profile-photos');
@@ -129,5 +130,32 @@ export class UploadsController {
     mkdirSync(CHAT_IMAGE_DIR, { recursive: true });
     await writeFile(join(CHAT_IMAGE_DIR, name), file.buffer);
     return { url: `/uploads/chat-images/${name}` };
+  }
+
+  /**
+   * Any signed-in user: one PDF for the Support chat (up to 10 MB). Returns its path, to send as a FILE message's
+   * fileUrl (see chat-document.ts). Checked by its bytes and saved under a random name. The chat checks who may write
+   * where, as for any message.
+   */
+  @Post('chat-document')
+  @ApiOperation({ summary: 'Upload a PDF for the Support chat; returns the path to send as a FILE message' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: CHAT_DOCUMENT_MAX_BYTES },
+      storage: memoryStorage(),
+      fileFilter: (_req, file, done) => {
+        const isAllowed = file.mimetype === 'application/pdf' || extname(file.originalname).toLowerCase() === '.pdf';
+        done(isAllowed ? null : new BadRequestException('Only PDF documents can be sent'), isAllowed);
+      },
+    }),
+  )
+  async uploadChatDocument(@UploadedFile() file: { buffer: Buffer } | undefined) {
+    if (!file?.buffer) throw new BadRequestException('Choose a PDF to send');
+    if (!isPdf(file.buffer)) throw new BadRequestException('Only PDF documents can be sent');
+    const name = `${randomUUID()}.pdf`;
+    mkdirSync(CHAT_DOCUMENT_DIR, { recursive: true });
+    await writeFile(join(CHAT_DOCUMENT_DIR, name), file.buffer);
+    return { url: `/uploads/chat-documents/${name}` };
   }
 }

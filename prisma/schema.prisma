@@ -1221,7 +1221,12 @@ model SupportMessage {
   id        String   @id @default(uuid())
   threadId  String
   senderId  String
+  /// The words; for IMAGE its caption, for FILE the file's name, empty for AUDIO.
   text      String   @db.Text
+  /// TEXT, AUDIO (voice message), IMAGE or FILE (a PDF). Older messages are TEXT.
+  type      String   @default("TEXT") @db.VarChar(10)
+  /// AUDIO / IMAGE / FILE: the uploaded file's path (uploads/voice-messages, chat-images or chat-documents).
+  fileUrl   String?  @db.VarChar(300)
   createdAt DateTime @default(now())
 
   thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)

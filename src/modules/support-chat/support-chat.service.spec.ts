@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { SupportChatService } from './support-chat.service';
+import { SupportChatService, supportMessagePreview } from './support-chat.service';
 
 const thread = { id: 't1', memberId: 'member-1' };
 
@@ -77,6 +77,32 @@ describe('SupportChatService', () => {
     await expect(service.sendMessage({ id: 'member-1', role: 'PROVIDER' }, 't1', 'call 01711111111')).rejects.toThrow();
     await expect(service.sendMessage({ id: 'admin-1', role: 'ADMIN' }, 't1', 'call 01711111111')).resolves.toMatchObject({ fromSupport: true });
     expect(prisma.supportMessage.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends voice, photo and PDF messages only from our own upload folders', async () => {
+    const { service, prisma } = build();
+    const member = { id: 'member-1', role: 'PROVIDER' };
+    const uuid = '123e4567-e89b-12d3-a456-426614174000';
+    await service.sendMessage(member, 't1', { type: 'AUDIO', fileUrl: `/uploads/voice-messages/${uuid}.webm?d=5` });
+    await service.sendMessage(member, 't1', { type: 'IMAGE', fileUrl: `/uploads/chat-images/${uuid}.jpg`, text: 'bill' });
+    await service.sendMessage(member, 't1', { type: 'FILE', fileUrl: `/uploads/chat-documents/${uuid}.pdf`, text: 'invoice.pdf' });
+    expect((prisma.supportMessage.create.mock.calls as Array<[{ data: unknown }]>).map((call) => call[0].data)).toEqual([
+      expect.objectContaining({ type: 'AUDIO', text: '', fileUrl: `/uploads/voice-messages/${uuid}.webm?d=5` }),
+      expect.objectContaining({ type: 'IMAGE', text: 'bill' }),
+      expect.objectContaining({ type: 'FILE', text: 'invoice.pdf' }),
+    ]);
+    await expect(service.sendMessage(member, 't1', { type: 'FILE', fileUrl: 'https://evil.example/x.pdf' })).rejects.toThrow();
+    await expect(service.sendMessage(member, 't1', { type: 'IMAGE', fileUrl: `/uploads/chat-documents/${uuid}.pdf` })).rejects.toThrow();
+    await expect(service.sendMessage(member, 't1', { type: 'AUDIO' })).rejects.toThrow();
+    await expect(service.sendMessage(member, 't1', { text: '  ' })).rejects.toThrow();
+    expect(prisma.supportMessage.create).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows what kind of file a message is in previews', () => {
+    expect(supportMessagePreview({ text: '', type: 'AUDIO' })).toBe('🎤 ভয়েস মেসেজ');
+    expect(supportMessagePreview({ text: '', type: 'IMAGE' })).toBe('📷 ছবি');
+    expect(supportMessagePreview({ text: 'a.pdf', type: 'FILE' })).toBe('📄 a.pdf');
+    expect(supportMessagePreview({ text: 'hello', type: 'TEXT' })).toBe('hello');
   });
 
   it('keeps support chat away from counselors', async () => {
