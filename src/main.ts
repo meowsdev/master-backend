@@ -9,8 +9,6 @@ import { getFrontendOrigins } from './modules/auth/auth.config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { RedisIoAdapter } from './redis/redis-io.adapter';
 
-import { getOtpConfig } from './modules/auth/otp.config';
-
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -29,10 +27,12 @@ async function bootstrap() {
     credentials: true,
   });
 
-  // Test-phase switch: with no SMS provider yet, testers read the OTP on the login panel.
-  // Shout at every boot so it cannot be forgotten once a real SMS gateway exists.
-  if (getOtpConfig().exposeCode) {
-    logger.warn('OTP_EXPOSE_CODE=true: login codes are returned to the browser. TEST MODE ONLY - turn off before real launch.');
+  // The OTP now reaches people only by SMS: the old test switch that sent the code to the browser was removed
+  // (owner decision, 2026-12-05). Say so if a server still has it set, so nobody expects auto-fill.
+  if (process.env.OTP_EXPOSE_CODE === 'true') {
+    logger.warn(
+      'OTP_EXPOSE_CODE is set but no longer does anything: login codes are sent only by SMS.',
+    );
   }
 
   app.enableShutdownHooks();

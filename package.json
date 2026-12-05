@@ -26,7 +26,8 @@
     "prisma:studio": "prisma studio",
     "prisma:reset": "prisma migrate reset",
     "migrate":"pnpm prisma migrate deploy",
-    "generate":"pnpm prisma generate"
+    "generate":"pnpm prisma generate",
+    "seed": "node prisma/seed-login-users.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.3",

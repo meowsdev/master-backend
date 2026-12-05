@@ -1661,3 +1661,34 @@ model WelcomeBanner {
 
   @@index([createdAt])
 }
+
+/// One row per SMS sent (or refused) to one number: the SMS gateway's audit trail and cost record. See docs/sms-gateway.md.
+/// The OTP itself is never stored: an OTP row's text has the code replaced by ******.
+model SmsLog {
+  id               String   @id @default(uuid())
+  /// Why it was sent: OTP, PROMO, SUPPORT, ORDER_UPDATE, DUE_REMINDER ... (SmsPurpose in src/modules/sms).
+  purpose          String   @db.VarChar(30)
+  /// The number in the gateway's form (8801XXXXXXXXX), or as given when it was not a valid Bangladeshi mobile.
+  toNumber         String   @db.VarChar(20)
+  /// The message as sent, secrets (the OTP) replaced by ******.
+  text             String   @db.Text
+  /// SENT (the gateway accepted it), FAILED or SKIPPED (not sent on purpose: SMS off, purpose not allowed...).
+  status           String   @db.VarChar(10)
+  /// Which gateway account sent it (A or B), null when nothing was sent.
+  account          String?  @db.VarChar(1)
+  /// true when the active account failed and the other one sent it (SMS_FALLBACK_ENABLED).
+  isFallback       Boolean  @default(false)
+  /// How many SMS parts it cost, and whether it went as Unicode (Bangla).
+  segments         Int      @default(1)
+  isUnicode        Boolean  @default(false)
+  /// The gateway's status code (0 = success) and its id for this SMS.
+  gatewayStatus    Int?
+  gatewayMessageId String?  @db.VarChar(50)
+  /// Short reason for FAILED / SKIPPED, e.g. "1000 Insufficient Balance", "TIMEOUT", "PURPOSE_NOT_ALLOWED".
+  reason           String?  @db.VarChar(200)
+  createdAt        DateTime @default(now())
+
+  @@index([toNumber, createdAt])
+  @@index([purpose, createdAt])
+  @@index([status, createdAt])
+}

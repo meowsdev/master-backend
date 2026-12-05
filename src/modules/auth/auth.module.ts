@@ -3,6 +3,7 @@ import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { LocationsModule } from '../locations/locations.module';
+import { SmsModule } from '../sms/sms.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { getAccessExpiresIn, getAccessSecret } from './auth.config';
@@ -15,6 +16,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   imports: [
     PrismaModule,
     LocationsModule,
+    SmsModule,
     PassportModule,
     // Async so the secret is read after ConfigModule has loaded `.env`.
     JwtModule.registerAsync({

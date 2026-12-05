@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -20,6 +21,9 @@ import { LocationsService } from '../locations/locations.service';
 import { SELF_SERVICE_SIGNUP_ROLES } from './role-policy';
 import { phoneLookupVariants } from '../../common/phone';
 import { kycAllowsOrders } from '../provider-kyc/kyc-rules';
+import { SmsService } from '../sms/sms.service';
+import { getSmsConfig } from '../sms/sms.config';
+import { otpSms } from '../sms/sms-templates';
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
@@ -57,13 +61,25 @@ export class AuthService {
     private readonly sessions: SessionsService,
     private readonly otp: OtpService,
     private readonly locations: LocationsService,
+    // Optional only so unit tests that build AuthService by hand keep working; the module always provides it.
+    @Optional() private readonly sms?: SmsService,
   ) {}
 
   async requestOtp(data: RequestOtpDto, ip?: string) {
     const sent = await this.otp.send(data.phoneNumber, ip);
 
+    // The SMS goes out in the background: the reply (and its shape) does not wait for or depend on the gateway.
+    // SmsService never throws; with SMS off (SMS_ENABLED) it only logs a SKIPPED row. Failures keep the normal resend
+    // wait (owner's choice); the fallback account covers a dead balance or key. See docs/sms-gateway.md.
+    void this.sms?.send({
+      purpose: 'OTP',
+      to: data.phoneNumber,
+      text: otpSms(getSmsConfig().brandName, sent.code, sent.expiresInSeconds),
+      secrets: [sent.code],
+    });
+
     // Same response whether or not an account exists for this number.
-    const { exposeCode, logCodeToConsole } = getOtpConfig();
+    const { logCodeToConsole } = getOtpConfig();
     if (logCodeToConsole) {
       this.logger.warn(
         `[DEV ONLY] OTP for ${data.phoneNumber}: ${sent.code} (valid ${sent.expiresInSeconds}s)`,
@@ -76,7 +92,6 @@ export class AuthService {
       expiresInSeconds: sent.expiresInSeconds,
       retryAfterSeconds: sent.retryAfterSeconds,
       nextAllowedAt: sent.nextAllowedAt,
-      ...(exposeCode ? { code: sent.code } : {}),
     };
   }
 
@@ -126,7 +141,17 @@ export class AuthService {
   }
 
   async technicianLogin(data: TechnicianLoginDto, ctx: SessionContext = {}) {
-    const validPassword = process.env.TECHNICIAN_DEFAULT_PASSWORD || '123456';
+    // Owner decision (2026-12-05): nobody signs in without an OTP sent to their phone. This shared-password login is
+    // off unless TECHNICIAN_PASSWORD_LOGIN_ENABLED=true, and even then only with TECHNICIAN_DEFAULT_PASSWORD set.
+    const validPassword = process.env.TECHNICIAN_DEFAULT_PASSWORD;
+    if (
+      process.env.TECHNICIAN_PASSWORD_LOGIN_ENABLED !== 'true' ||
+      !validPassword
+    ) {
+      throw new ForbiddenException(
+        'Password login is turned off. Please sign in with the OTP sent to your phone.',
+      );
+    }
 
     if (data.password !== validPassword) {
       throw new UnauthorizedException('Invalid phone number or password');
