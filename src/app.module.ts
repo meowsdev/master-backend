@@ -49,6 +49,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
 import { OrderTimingModule } from './modules/order-timing/order-timing.module';
 import { BroadcastModule } from './modules/broadcast/broadcast.module';
+import { WelcomeBannerModule } from './modules/welcome-banner/welcome-banner.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { BroadcastModule } from './modules/broadcast/broadcast.module';
     OrderQuoteModule,
     OrderTimingModule,
     BroadcastModule,
+    WelcomeBannerModule,
     ChatModule,
     SupportChatModule,
     ProviderServiceAreasModule,

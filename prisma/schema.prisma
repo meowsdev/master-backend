@@ -1641,3 +1641,18 @@ model Broadcast {
   @@index([status, scheduledAt])
   @@index([createdAt])
 }
+
+/// A slide of the logged-out welcome banner (image, video or audio with an optional cover picture), uploaded by an
+/// admin. Guests see the newest WELCOME_BANNER_PUBLIC_LIMIT; an admin keeps at most WELCOME_BANNER_MAX.
+model WelcomeBanner {
+  id          String   @id @default(uuid())
+  /// IMAGE, VIDEO or AUDIO.
+  kind        String   @db.VarChar(10)
+  url         String   @db.VarChar(255)
+  /// AUDIO: the picture shown while it plays (optional).
+  coverUrl    String?  @db.VarChar(255)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
