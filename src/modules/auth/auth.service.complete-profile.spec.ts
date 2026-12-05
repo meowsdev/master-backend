@@ -11,8 +11,8 @@ describe('AuthService.completeProfile (location is optional)', () => {
   const [upazila] = locations.getUpazilas(district.id);
   const otherDistrict = locations.getDistricts()[1];
 
-  const buildService = (existing: { name: string | null }) => {
-    const update = jest.fn();
+  const buildService = (existing: { name: string | null; role?: string }) => {
+    const update = jest.fn<unknown, [{ data: { role: string } }]>();
     const user = { id: 'u1', role: 'CUSTOMER', email: null, username: null, districtId: null, upazilaId: null, profilePhoto: null, ...existing };
     const prisma = {
       user: {
@@ -85,10 +85,30 @@ describe('AuthService.completeProfile (location is optional)', () => {
     });
 
     it.each(['CUSTOMER', 'PROVIDER', 'COUNSELOR'])('%s is still allowed', async (role) => {
-      const { service } = buildService({ name: null });
+      const { service, update } = buildService({ name: null });
       await expect(
         service.completeProfile('u1', { ...newAccount, role: role as never }),
       ).resolves.toBeDefined();
+      expect(update.mock.calls[0][0].data.role).toBe(role);
+    });
+  });
+
+  describe('a role given by an admin or the seed never changes from the profile form', () => {
+    it.each(['ADMIN', 'PROVIDER', 'TECHNICIAN', 'MANAGER', 'SUPPORT', 'HR', 'COUNSELOR'])(
+      'a nameless %s saving the first-visit form (which sends CUSTOMER) keeps their role',
+      async (given) => {
+        const { service, update } = buildService({ name: null, role: given });
+        await expect(
+          service.completeProfile('u1', { ...newAccount, role: 'CUSTOMER' }),
+        ).resolves.toBeDefined();
+        expect(update.mock.calls[0][0].data.role).toBe(given);
+      },
+    );
+
+    it('a named account keeps its role when the form sends none', async () => {
+      const { service, update } = buildService({ name: 'Alif', role: 'ADMIN' });
+      await service.completeProfile('u1', { fullName: 'Alif K' });
+      expect(update.mock.calls[0][0].data.role).toBe('ADMIN');
     });
   });
 });

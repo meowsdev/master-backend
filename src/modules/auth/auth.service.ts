@@ -306,7 +306,11 @@ export class AuthService {
       }
     }
 
-    const role = user.name ? user.role : data.role || user.role;
+    // A role is picked only once, by a brand-new sign-up: an account with no name yet that is still the plain CUSTOMER
+    // the OTP login made. A role an admin or the seed gave (ADMIN, PROVIDER, TECHNICIAN, staff) is never replaced by
+    // the profile form, which always sends CUSTOMER for a first visit (owner's rule, 2026-12-06).
+    const canPickRole = !user.name && user.role === UserRole.CUSTOMER;
+    const role = canPickRole ? data.role || user.role : user.role;
 
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
