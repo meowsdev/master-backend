@@ -202,6 +202,40 @@ export class OrdersService {
    * header added nothing but a hole: anyone could send PROVIDER and have a provider profile made for them.
    */
   async findAllForUser(user: { id: string; role: UserRole }) {
+    const orders = await this.listForUser(user);
+    return this.withLastActivity(orders);
+  }
+
+  /**
+   * Each order with `lastActivityAt`: when anyone last did something in it, so every role's list can put the latest
+   * on top, like WhatsApp. The latest of: placed, accepted, arrived, held, completed, cancel settled, legal escalation,
+   * a chat message (any side, cards included), a status change, a hold / cancel / complete request or its answer, an
+   * extra charge or its answer, an advance payment. Not `updatedAt`: background jobs touch orders too, and the list
+   * must not jump by itself. Best effort: if the query fails, the list comes without it (sorted by placed time).
+   */
+  private async withLastActivity<T extends { id: string; createdAt: Date }>(orders: T[]): Promise<Array<T & { lastActivityAt: Date }>> {
+    if (orders.length === 0) return [];
+    const latest = new Map<string, Date>();
+    try {
+      const rows = await this.prisma.$queryRaw<Array<{ id: string; lastActivityAt: Date | null }>>`
+        SELECT o."id", GREATEST(
+          o."createdAt", o."acceptedAt", o."arrivedAt", o."heldAt", o."completedAt", o."cancelSettledAt", o."legalEscalatedAt",
+          (SELECT MAX(m."createdAt") FROM "Message" m WHERE m."orderId" = o."id" AND m."isDeleted" = false),
+          (SELECT MAX(l."createdAt") FROM "OrderStatusLog" l WHERE l."orderId" = o."id"),
+          (SELECT MAX(GREATEST(r."createdAt", r."decidedAt")) FROM "OrderStatusRequest" r WHERE r."orderId" = o."id"),
+          (SELECT MAX(GREATEST(e."createdAt", e."respondedAt")) FROM "ExtraChargeRequest" e WHERE e."orderId" = o."id"),
+          (SELECT MAX(a."createdAt") FROM "OrderAdvancePayment" a WHERE a."orderId" = o."id")
+        ) AS "lastActivityAt"
+        FROM "Order" o
+        WHERE o."id" = ANY(${orders.map((order) => order.id)}::text[])`;
+      for (const row of rows) if (row.lastActivityAt) latest.set(row.id, row.lastActivityAt);
+    } catch (error) {
+      this.logger.warn(`Order activity times not loaded: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return orders.map((order) => ({ ...order, lastActivityAt: latest.get(order.id) ?? order.createdAt }));
+  }
+
+  private async listForUser(user: { id: string; role: UserRole }) {
     const effectiveRole = user.role;
 
     if (effectiveRole === UserRole.PROVIDER) {
