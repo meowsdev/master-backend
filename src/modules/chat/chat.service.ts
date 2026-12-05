@@ -12,6 +12,7 @@ import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatBookingService } from './chat-booking.service';
 import { ChatSessionService } from './chat-session.service';
+import { isVoiceMessageUrl } from '../uploads/voice-message';
 
 @Injectable()
 export class ChatService {
@@ -151,6 +152,11 @@ export class ChatService {
         throw new BadRequestException(
           `File URL is required for ${messageType} messages`,
         );
+      }
+
+      // A voice message plays only from our own upload (POST /uploads/voice-message).
+      if (messageType === MessageType.AUDIO && !isVoiceMessageUrl(fileUrl)) {
+        throw new BadRequestException('Voice message could not be sent. Record it again.');
       }
 
       const message = await tx.message.create({

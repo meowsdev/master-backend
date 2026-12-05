@@ -8,6 +8,7 @@ import { extname, join } from 'path';
 import { mkdirSync } from 'fs';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { publicUrl } from './service-pictures.controller';
+import { VOICE_MESSAGE_DIR, VOICE_MESSAGE_EXTENSIONS, VOICE_MESSAGE_MAX_BYTES } from './voice-message';
 
 export const ORDER_IMAGE_DIR = join(process.cwd(), 'uploads', 'order-images');
 export const PROFILE_PHOTO_DIR = join(process.cwd(), 'uploads', 'profile-photos');
@@ -67,5 +68,36 @@ export class UploadsController {
   uploadProfilePhoto(@UploadedFile() file: { filename: string } | undefined, @Req() req: Request) {
     if (!file) throw new BadRequestException('Choose an image to upload');
     return { url: publicUrl(req, `/uploads/profile-photos/${file.filename}`) };
+  }
+
+  /**
+   * Any signed-in user: one recorded voice message (up to 10 MB). Returns its path, to send as an AUDIO message's
+   * fileUrl (see voice-message.ts). The chat checks who may write where, as for any message.
+   */
+  @Post('voice-message')
+  @ApiOperation({ summary: 'Upload a recorded voice message; returns the path to send as an AUDIO message' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('audio', {
+      limits: { fileSize: VOICE_MESSAGE_MAX_BYTES },
+      storage: diskStorage({
+        destination: (_req, _file, done) => {
+          mkdirSync(VOICE_MESSAGE_DIR, { recursive: true });
+          done(null, VOICE_MESSAGE_DIR);
+        },
+        // A random name means a client can neither guess nor overwrite another upload.
+        filename: (_req, file, done) => done(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+      }),
+      fileFilter: (_req, file, done) => {
+        const isAllowed =
+          VOICE_MESSAGE_EXTENSIONS.includes(extname(file.originalname).toLowerCase()) &&
+          /^(audio|video)\//.test(file.mimetype);
+        done(isAllowed ? null : new BadRequestException('Only a recorded voice message can be uploaded'), isAllowed);
+      },
+    }),
+  )
+  uploadVoiceMessage(@UploadedFile() file: { filename: string } | undefined) {
+    if (!file) throw new BadRequestException('Record a voice message first');
+    return { url: `/uploads/voice-messages/${file.filename}` };
   }
 }
