@@ -67,4 +67,18 @@ describe('cleanShowcase: what an admin saves for the Support drawer', () => {
     expect(result.app.appStoreUrl).toBe('https://apps.apple.com/x');
     expect(result.stories.items[0].videoUrl).toBeNull();
   });
+
+  it('keeps only http(s) social links, one per known network', () => {
+    const result = cleanShowcase({
+      social: {
+        facebook: ' https://facebook.com/superapp ',
+        youtube: 'javascript:alert(1)',
+        myspace: 'https://myspace.com/x',
+      },
+    });
+    expect(result.social.facebook).toBe('https://facebook.com/superapp');
+    expect(result.social.youtube).toBeNull();
+    expect(result.social.instagram).toBeNull();
+    expect(Object.keys(result.social)).not.toContain('myspace');
+  });
 });

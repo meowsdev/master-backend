@@ -56,7 +56,27 @@ export interface CompanyShowcase {
   };
   /** The hotline at the end: one line and the number to call. */
   hotline: { text: string; phone: string | null };
+  /** Social media pages, shown as small icons beside the logo; an empty one is not shown. */
+  social: Record<SocialNetwork, string | null>;
 }
+
+/** The social networks an admin may link, in the order their icons show. */
+export const SOCIAL_NETWORKS = [
+  'facebook',
+  'youtube',
+  'instagram',
+  'tiktok',
+  'linkedin',
+  'x',
+  'whatsapp',
+  'telegram',
+  'website',
+] as const;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
+
+const EMPTY_SOCIAL = Object.fromEntries(
+  SOCIAL_NETWORKS.map((network) => [network, null]),
+) as Record<SocialNetwork, string | null>;
 
 export const EMPTY_SHOWCASE: CompanyShowcase = {
   stats: [],
@@ -65,6 +85,7 @@ export const EMPTY_SHOWCASE: CompanyShowcase = {
   stories: { title: '', items: [] },
   app: { title: '', text: '', playStoreUrl: null, appStoreUrl: null },
   hotline: { text: '', phone: null },
+  social: EMPTY_SOCIAL,
 };
 
 export const SHOWCASE_LIMITS = {
@@ -114,6 +135,7 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
   const stories = asObject(source.stories);
   const app = asObject(source.app);
   const hotline = asObject(source.hotline);
+  const social = asObject(source.social);
 
   return {
     stats: asArray(source.stats)
@@ -173,5 +195,8 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
       appStoreUrl: safeUrl(app.appStoreUrl),
     },
     hotline: { text: text(hotline.text, 120), phone: safePhone(hotline.phone) },
+    social: Object.fromEntries(
+      SOCIAL_NETWORKS.map((network) => [network, safeUrl(social[network])]),
+    ) as Record<SocialNetwork, string | null>,
   };
 }
