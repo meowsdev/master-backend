@@ -173,6 +173,7 @@ model User {
   refreshTokens          RefreshToken[]
   serviceAssignments     ServiceAssignee[]
   chatParticipants       ChatParticipant[]
+  chatReadMarks          ChatReadMark[]
   sentMessages           Message[]            @relation("SentMessages")
   extraChargeRequests    ExtraChargeRequest[] @relation("ExtraChargeRequester")
   orderQuotes            OrderQuote[]         @relation("OrderQuoteRequester")
@@ -576,6 +577,7 @@ model ChatSession {
   service            Service             @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   category           ServiceCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   participants       ChatParticipant[]
+  readMarks          ChatReadMark[]
   messages           Message[]
   chatAuditLogs      ChatAuditLog[]
   counselorAuditLogs CounselorAuditLog[]
@@ -629,6 +631,25 @@ model Message {
   @@index([sessionId])
   @@index([senderId])
   @@index([orderId])
+}
+
+/// How far one person has read one chat tab: their unread messages are the others' messages after lastReadAt.
+/// Per person, so in a group chat (customer, provider, technician, staff) each one has their own unread.
+model ChatReadMark {
+  id         String   @id @default(uuid())
+  userId     String
+  sessionId  String
+  /// The order tab; '' for the conversation as a whole (General Chat).
+  orderKey   String   @default("")
+  lastReadAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sessionId, orderKey])
+  @@index([sessionId])
 }
 
 model ChatAuditLog {

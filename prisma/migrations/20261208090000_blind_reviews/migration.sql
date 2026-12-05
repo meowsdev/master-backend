@@ -9,5 +9,6 @@ UPDATE "ProviderReview" SET "publishedAt" = "createdAt" WHERE "publishedAt" IS N
 UPDATE "CustomerRating" SET "publishedAt" = "createdAt" WHERE "publishedAt" IS NULL;
 
 -- Orders whose review window is already over (completed more than 72 hours ago) are closed for reviews now.
-UPDATE "Order" SET "reviewsPublishedAt" = NOW()
-WHERE "orderStatus" = 'COMPLETED' AND "completedAt" IS NOT NULL AND "completedAt" <= NOW() - INTERVAL '72 hours';
+-- Times are UTC like everything Prisma writes; the database's own time zone may be local (Asia/Dhaka).
+UPDATE "Order" SET "reviewsPublishedAt" = (NOW() AT TIME ZONE 'UTC')
+WHERE "orderStatus" = 'COMPLETED' AND "completedAt" IS NOT NULL AND "completedAt" <= (NOW() AT TIME ZONE 'UTC') - INTERVAL '72 hours';

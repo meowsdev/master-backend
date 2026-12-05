@@ -3,6 +3,7 @@ jest.mock('@nestjs/jwt', () => ({ JwtService: class JwtService {} }));
 
 import { ChatGateway } from './chat.gateway';
 import { ChatService } from './chat.service';
+import { ChatReadService } from './chat-read.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -123,5 +124,35 @@ describe('ChatGateway access control', () => {
     expect(socketActions.leave).toHaveBeenCalledWith(
       `conversation:${conversationId}`,
     );
+  });
+
+  it('alerts only the members of the chat, never everyone, and not the sender', async () => {
+    const reads = {
+      members: jest.fn().mockResolvedValue([userId, 'provider-1', 'admin-1']),
+      notificationFor: jest.fn().mockResolvedValue({ messageId: 'message-1' }),
+      markRead: jest.fn().mockResolvedValue(undefined),
+    };
+    const to = jest.fn().mockReturnValue({ emit: socketActions.emit });
+    const everyone = jest.fn();
+    const withReads = new ChatGateway(
+      chat as unknown as ChatService,
+      prisma as unknown as PrismaService,
+      jwt as unknown as JwtService,
+      { get: () => 'test-secret' } as unknown as ConfigService,
+      redis as unknown as RedisService,
+      reads as unknown as ChatReadService,
+    );
+    withReads.server = { to, emit: everyone } as unknown as Namespace;
+    const message = { id: 'message-1', sessionId: conversationId, orderId: 'order-1', senderId: userId, createdAt: new Date() };
+
+    withReads.publishMessage(message as unknown as Parameters<ChatGateway['publishMessage']>[0]);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(everyone).not.toHaveBeenCalled();
+    const alerted = to.mock.calls.map((call: unknown[]) => call[0] as string);
+    expect(alerted).toEqual(expect.arrayContaining(['user:provider-1', 'user:admin-1']));
+    const alerts = socketActions.emit.mock.calls.filter((call: unknown[]) => call[0] === 'chatNotification');
+    expect(alerts).toHaveLength(2);
+    expect(reads.markRead).toHaveBeenCalledWith(userId, conversationId, 'order-1', message.createdAt);
   });
 });

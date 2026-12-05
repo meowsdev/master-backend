@@ -7,6 +7,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -31,6 +32,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatGateway } from './chat.gateway';
 import { ChatService } from './chat.service';
+import { ChatReadService } from './chat-read.service';
 import { CreateChatSessionDto } from './dto/create-chatSession.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import { isOrderStaff } from '../auth/role-policy';
@@ -63,7 +65,15 @@ export class ChatHistoryQueryDto {
   orderId?: string;
 }
 
-type AuthenticatedRequest = Request & { user: { id: string } };
+/** Which order tab of the conversation was read; omit for the conversation as a whole. */
+class ReadMarkDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  orderId?: string;
+}
+
+type AuthenticatedRequest = Request & { user: { id: string; role?: string } };
 
 @ApiTags('Chat')
 @ApiBearerAuth('JWT-auth')
@@ -81,7 +91,32 @@ export class ChatController {
     private readonly chatService: ChatService,
     private readonly prisma: PrismaService,
     private readonly chatGateway: ChatGateway,
+    @Optional() private readonly reads?: ChatReadService,
   ) {}
+
+  /** The signed-in person's unread messages, per order tab (their own read marks; see ChatReadService). */
+  @Get('unread')
+  @ApiOperation({ summary: 'Unread messages per order tab, for the signed-in user' })
+  unread(@Req() req: AuthenticatedRequest) {
+    if (!this.reads) return { orders: {}, total: 0 };
+    return this.reads.unread(req.user.id, req.user.role);
+  }
+
+  /** The signed-in person has seen this tab up to now: its unread count drops to 0 for them only. */
+  @Post('conversations/:conversationId/read-mark')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mark one order tab as read up to now, for the signed-in user only' })
+  async markTabRead(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
+    @Body() dto: ReadMarkDto,
+  ) {
+    await this.assertAccess(req.user.id, conversationId);
+    await this.reads?.markRead(req.user.id, conversationId, dto.orderId ?? null);
+    // Their other open tabs drop the badge too.
+    this.chatGateway.publishToUser(req.user.id, 'chatRead', { conversationId, orderId: dto.orderId ?? null });
+    return { ok: true };
+  }
 
   @Post('conversations')
   @HttpCode(HttpStatus.OK)

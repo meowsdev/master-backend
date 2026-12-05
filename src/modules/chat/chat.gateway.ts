@@ -1,4 +1,4 @@
-import { Logger, UsePipes, ValidationPipe } from '@nestjs/common';
+import { Logger, Optional, UsePipes, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -22,6 +22,7 @@ import {
   readCookieFromHeader,
 } from '../auth/auth-cookies.util';
 import { ChatService } from './chat.service';
+import { ChatReadService } from './chat-read.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { isOrderStaff } from '../auth/role-policy';
 
@@ -85,6 +86,7 @@ export class ChatGateway
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     private readonly redis: RedisService,
+    @Optional() private readonly reads?: ChatReadService,
   ) {}
 
   afterInit(server: Namespace) {
@@ -345,14 +347,34 @@ export class ChatGateway
       try {
         this.server.to(room).emit('newMessage', message);
         this.server.to(message.sessionId).emit('newMessage', message);
-        this.server.emit('conversationUpdated', {
-          sessionId: message.sessionId,
-          message,
-        });
         this.logger.log(`Broadcasted newMessage to room ${room}`);
       } catch (err: any) {
         this.logger.warn(`Failed to broadcast message: ${err.message}`);
       }
+      // Never fails the send: the message is saved; only the alerts may be missed.
+      void this.notifyMembers(message);
+    }
+  }
+
+  /*
+   * Every member of the chat hears of a new message in their own room (user:<id>): the customer, the order's
+   * provider and technician, and the staff who joined the chat (ChatReadService.members). The sender gets
+   * `conversationUpdated` only (their other tabs); everyone else also gets `chatNotification`, the alert.
+   * `conversationUpdated` used to go to every connected user, with the message in it; now only to members.
+   */
+  private async notifyMembers(message: Awaited<ReturnType<ChatService['saveMessage']>>) {
+    if (!this.reads) return;
+    try {
+      const members = await this.reads.members(message.sessionId, message.orderId ?? null);
+      const alert = await this.reads.notificationFor(message);
+      for (const memberId of members) {
+        this.publishToUser(memberId, 'conversationUpdated', { sessionId: message.sessionId, message });
+        if (memberId !== message.senderId) this.publishToUser(memberId, 'chatNotification', alert);
+      }
+      // Writing in a tab means having read it.
+      await this.reads.markRead(message.senderId, message.sessionId, message.orderId ?? null, message.createdAt);
+    } catch (err: unknown) {
+      this.logger.warn(`Failed to send chat alerts: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -362,7 +384,8 @@ export class ChatGateway
     if (this.server) {
       try {
         this.server.to(room).emit('messagesRead', { conversationId, readByUserId });
-        this.server.emit('conversationRead', { conversationId, readByUserId });
+        // Only the reader's own tabs: this used to go to every connected user.
+        this.publishToUser(readByUserId, 'conversationRead', { conversationId, readByUserId });
         this.logger.log(`Broadcasted messagesRead for ${conversationId} by ${readByUserId}`);
       } catch (err: any) {
         this.logger.warn(`Failed to broadcast messagesRead: ${err.message}`);
