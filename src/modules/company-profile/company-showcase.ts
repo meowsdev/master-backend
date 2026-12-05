@@ -58,6 +58,16 @@ export interface CompanyShowcase {
   hotline: { text: string; phone: string | null };
   /** Social media pages, shown as small icons beside the logo; an empty one is not shown. */
   social: Record<SocialNetwork, string | null>;
+  /**
+   * The Custom order card after the packages, the same on every main service: its two lines (empty = the app's
+   * standard wording), its background (#RRGGBB; null = white) and its picture (an upload; null = the standard icon).
+   */
+  customCard: {
+    title: string;
+    subtitle: string;
+    color: string | null;
+    iconUrl: string | null;
+  };
 }
 
 /** The social networks an admin may link, in the order their icons show. */
@@ -86,7 +96,16 @@ export const EMPTY_SHOWCASE: CompanyShowcase = {
   app: { title: '', text: '', playStoreUrl: null, appStoreUrl: null },
   hotline: { text: '', phone: null },
   social: EMPTY_SOCIAL,
+  customCard: { title: '', subtitle: '', color: null, iconUrl: null },
 };
+
+export const CUSTOM_CARD_LIMITS = { title: 60, subtitle: 100 } as const;
+
+/** A #RRGGBB colour in capitals, or null. */
+export function safeHexColor(value: unknown): string | null {
+  const raw = text(value, 7);
+  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toUpperCase() : null;
+}
 
 export const SHOWCASE_LIMITS = {
   stats: 4,
@@ -136,6 +155,7 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
   const app = asObject(source.app);
   const hotline = asObject(source.hotline);
   const social = asObject(source.social);
+  const customCard = asObject(source.customCard);
 
   return {
     stats: asArray(source.stats)
@@ -198,5 +218,11 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
     social: Object.fromEntries(
       SOCIAL_NETWORKS.map((network) => [network, safeUrl(social[network])]),
     ) as Record<SocialNetwork, string | null>,
+    customCard: {
+      title: text(customCard.title, CUSTOM_CARD_LIMITS.title),
+      subtitle: text(customCard.subtitle, CUSTOM_CARD_LIMITS.subtitle),
+      color: safeHexColor(customCard.color),
+      iconUrl: safeUrl(customCard.iconUrl),
+    },
   };
 }

@@ -127,10 +127,6 @@ export class CatalogService {
         excluded: true,
         details: true,
         howToOrder: true,
-        // The Custom card's own wording (null = the app's standard lines).
-        customCardTitle: true,
-        customCardSubtitle: true,
-        customCardColor: true,
         faqs: {
           where: { isActive: true, serviceId: null },
           orderBy: { sortOrder: 'asc' },

@@ -96,19 +96,7 @@ export class CatalogAdminService {
   async updateMainService(id: string, dto: UpdateMainServiceCatalogDto) {
     await this.mustExist('mainService', id);
     if (dto.groupId) await this.mustExist('group', dto.groupId);
-    // The Custom card's lines: blank clears them, so the app's standard wording shows again.
-    const blankToNull = (value: string | undefined) =>
-      value === undefined ? undefined : value.trim() || null;
-    const color = blankToNull(dto.customCardColor);
-    return this.prisma.serviceCategory.update({
-      where: { id },
-      data: {
-        ...dto,
-        customCardTitle: blankToNull(dto.customCardTitle),
-        customCardSubtitle: blankToNull(dto.customCardSubtitle),
-        customCardColor: color && color.toUpperCase(),
-      },
-    });
+    return this.prisma.serviceCategory.update({ where: { id }, data: dto });
   }
 
   async updateSubService(id: string, dto: UpdateSubServiceCatalogDto) {

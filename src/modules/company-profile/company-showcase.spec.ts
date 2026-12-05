@@ -81,4 +81,35 @@ describe('cleanShowcase: what an admin saves for the Support drawer', () => {
     expect(result.social.instagram).toBeNull();
     expect(Object.keys(result.social)).not.toContain('myspace');
   });
+
+  it('keeps the Custom card wording within its limits and only a #RRGGBB colour', () => {
+    const result = cleanShowcase({
+      customCard: {
+        title: `  ${'ক'.repeat(70)}  `,
+        subtitle: 'ভিজিট ফ্রি',
+        color: '#fffbe7',
+        iconUrl: 'https://cdn.example.com/custom.png',
+      },
+    });
+    expect(result.customCard.iconUrl).toBe(
+      'https://cdn.example.com/custom.png',
+    );
+    expect(
+      cleanShowcase({ customCard: { iconUrl: 'javascript:alert(1)' } })
+        .customCard.iconUrl,
+    ).toBeNull();
+    expect(result.customCard.title).toHaveLength(60);
+    expect(result.customCard.subtitle).toBe('ভিজিট ফ্রি');
+    expect(result.customCard.color).toBe('#FFFBE7');
+    expect(
+      cleanShowcase({ customCard: { color: 'red; background:url(x)' } })
+        .customCard.color,
+    ).toBeNull();
+    expect(cleanShowcase({}).customCard).toEqual({
+      title: '',
+      subtitle: '',
+      color: null,
+      iconUrl: null,
+    });
+  });
 });

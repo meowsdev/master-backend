@@ -393,36 +393,31 @@ model RefreshToken {
 /// Level 2 of the catalog, the MAIN SERVICE (e.g. "AC Servicing"). One chat per customer per main service;
 /// its orders are tabs inside that chat. Belongs to a ServiceGroup (level 1, the top-bar category).
 model ServiceCategory {
-  id                 String    @id @default(uuid())
-  groupId            String?
-  imageUrl           String?   @db.VarChar(500)
+  id               String    @id @default(uuid())
+  groupId          String?
+  imageUrl         String?   @db.VarChar(500)
   /// Overview tab defaults for every sub-service of this main service ("What's included / excluded").
-  included           String[]  @default([])
-  excluded           String[]  @default([])
+  included         String[]  @default([])
+  excluded         String[]  @default([])
   /// Long text for the Details tab; a sub-service's own details win over this.
-  details            String?   @db.Text
+  details          String?   @db.Text
   /// "How to order" steps; empty = the app's standard three steps.
-  howToOrder         String[]  @default([])
-  /// The Custom order card's two lines under the packages; null = the app's standard wording.
-  customCardTitle    String?   @db.VarChar(60)
-  customCardSubtitle String?   @db.VarChar(100)
-  /// The Custom order card's background (#RRGGBB); null = white.
-  customCardColor    String?   @db.VarChar(7)
-  name               String    @unique @db.VarChar(100)
-  slug               String    @unique
-  description        String?
-  iconUrl            String?   @db.VarChar(255)
-  isFixedPrice       Boolean   @default(false)
-  basePrice          Decimal   @default(0.0) @db.Decimal(10, 2)
-  isActive           Boolean   @default(true)
-  isDeleted          Boolean   @default(false)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-  icon               String?   @db.VarChar(16)
-  shortDescription   String?   @db.VarChar(160)
-  isPopular          Boolean   @default(false)
-  sortOrder          Int       @default(0)
-  deletedAt          DateTime?
+  howToOrder       String[]  @default([])
+  name             String    @unique @db.VarChar(100)
+  slug             String    @unique
+  description      String?
+  iconUrl          String?   @db.VarChar(255)
+  isFixedPrice     Boolean   @default(false)
+  basePrice        Decimal   @default(0.0) @db.Decimal(10, 2)
+  isActive         Boolean   @default(true)
+  isDeleted        Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  icon             String?   @db.VarChar(16)
+  shortDescription String?   @db.VarChar(160)
+  isPopular        Boolean   @default(false)
+  sortOrder        Int       @default(0)
+  deletedAt        DateTime?
 
   group        ServiceGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
   services     Service[]
