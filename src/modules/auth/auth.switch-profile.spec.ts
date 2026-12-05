@@ -121,8 +121,14 @@ describe('Switch Account for a technician', () => {
     expect(back.tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'TECHNICIAN' } });
   });
 
-  it('waits until their running jobs are done', async () => {
-    await expect(build('TECHNICIAN', null, team, 2).service.switchProfile('u1', 'CUSTOMER')).rejects.toBeInstanceOf(ConflictException);
+  it('goes to the customer side even with running jobs', async () => {
+    const { service, tx } = build('TECHNICIAN', null, team, 2);
+    await service.switchProfile('u1', 'CUSTOMER');
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'CUSTOMER' } });
+  });
+
+  it('becomes a provider only once their running jobs are done', async () => {
+    await expect(build('TECHNICIAN', approved, team, 2).service.switchProfile('u1', 'PROVIDER')).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('becomes a provider only with an approved KYC, and then leaves the team for good', async () => {

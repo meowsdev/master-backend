@@ -358,7 +358,9 @@ export class AuthService {
      * - technician → customer, technician → provider (KYC approved, like a customer), and back to technician while
      *   they still have a technician side (they are in a provider's team). Becoming a provider ends the technician
      *   side: they leave their provider's team (the owner's rule);
-     * - leaving the technician side waits until their running jobs are done.
+     * - a technician may go to their customer side any time, even with running jobs: they come back with Switch
+     *   Account (the owner's rule). Becoming a provider waits until their running jobs are done, because it ends the
+     *   technician side and the jobs would be left without them.
      * Every other change of role (staff, counselor) stays impossible, as before.
      */
     const hasTechnicianSide = this.hasTechnicianSide(user);
@@ -372,10 +374,10 @@ export class AuthService {
     if (role === UserRole.PROVIDER && !(user.providerProfile && kycAllowsOrders(user.providerProfile))) {
       throw new ForbiddenException('Your provider verification (KYC) must be approved before you can switch to provider.');
     }
-    if (user.role === UserRole.TECHNICIAN && user.technicianProfile) {
+    if (role === UserRole.PROVIDER && user.role === UserRole.TECHNICIAN && user.technicianProfile) {
       const runningJobs = await this.prisma.order.count({ where: technicianRunningJobsWhere(user.technicianProfile.id) });
       if (runningJobs > 0) {
-        throw new ConflictException(`You have ${runningJobs} running job(s). Finish them first, then switch account.`);
+        throw new ConflictException(`You have ${runningJobs} running job(s). Finish them first, then become a provider.`);
       }
     }
 
