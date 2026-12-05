@@ -15,6 +15,7 @@ import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
 import { OrderReassignmentService } from '../order-dispatch/order-reassignment.service';
 import { CompletionFigures, OrderCompletionService } from '../order-completion/order-completion.service';
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from './auto-approver';
+import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
 import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES, ORDER_STATUS_STAFF_ROLES } from '../auth/role-policy';
@@ -79,6 +80,7 @@ export class OrdersService {
     @Optional() private readonly expenses?: OrderExpenseClaimService,
     @Optional() private readonly reassignment?: OrderReassignmentService,
     @Optional() private readonly completion?: OrderCompletionService,
+    @Optional() private readonly alerts?: AdminRequestAlertsService,
   ) {}
 
   /**
@@ -794,7 +796,7 @@ export class OrdersService {
     const waiting = await this.prisma.orderStatusRequest.findFirst({ where: { orderId: order.id, state: 'PENDING' }, select: { id: true } });
     if (waiting) throw new ConflictException('An earlier request on this order is still waiting for an admin');
 
-    await this.prisma.orderStatusRequest.create({
+    const created = await this.prisma.orderStatusRequest.create({
       data: {
         orderId: order.id,
         requestedById: user.id,
@@ -808,11 +810,20 @@ export class OrdersService {
         expenseItems: answer && answer.expenses.length > 0 ? (answer.expenses.map(({ label, amount }) => ({ label, amount })) as Prisma.InputJsonValue) : undefined,
       },
     });
+    // Admins hear of it at once (popup + red count); best effort, never blocks the request.
+    if (created?.id) void this.alerts?.statusRequestCreated(created.id);
     return this.findOne(order.id);
   }
 
-  /** Admin: carry out a waiting hold / cancel request. The order must still be running. */
+  /** Admin (or the hour's auto-approval): approve a waiting request; then whoever asked is told, and admins' counts refresh. */
   async approveStatusRequest(requestId: string, admin: { id: string; role: UserRole; name?: string | null }, edits: ApproveStatusRequestDto = {}) {
+    const result = await this.approveWaitingRequest(requestId, admin, edits);
+    void this.alerts?.statusRequestDecided(requestId, admin.id || null);
+    return result;
+  }
+
+  /** Carry out a waiting hold / cancel / Work Complete request. The order must still be running. */
+  private async approveWaitingRequest(requestId: string, admin: { id: string; role: UserRole; name?: string | null }, edits: ApproveStatusRequestDto) {
     if (!ORDER_STATUS_STAFF_ROLES.includes(admin.role)) throw new ForbiddenException('Only an admin can approve this request');
     const request = await this.prisma.orderStatusRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundException('Request not found');
@@ -1001,6 +1012,7 @@ export class OrdersService {
       data: { state: 'REJECTED', decidedById: admin.id, decidedByName: admin.name ?? null, decidedAt: new Date(), decisionNote },
     });
     if (rejected.count === 0) throw new ConflictException('This request was already answered, or does not exist');
+    void this.alerts?.statusRequestDecided(requestId, admin.id || null);
     const request = await this.prisma.orderStatusRequest.findUniqueOrThrow({ where: { id: requestId }, select: { orderId: true } });
     return this.findOne(request.orderId);
   }

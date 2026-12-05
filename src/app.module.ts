@@ -50,6 +50,7 @@ import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
 import { OrderTimingModule } from './modules/order-timing/order-timing.module';
 import { BroadcastModule } from './modules/broadcast/broadcast.module';
 import { WelcomeBannerModule } from './modules/welcome-banner/welcome-banner.module';
+import { AdminRequestsModule } from './modules/admin-requests/admin-requests.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { WelcomeBannerModule } from './modules/welcome-banner/welcome-banner.mod
     OrderTimingModule,
     BroadcastModule,
     WelcomeBannerModule,
+    AdminRequestsModule,
     ChatModule,
     SupportChatModule,
     ProviderServiceAreasModule,

@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, WithdrawalStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { RequestWithdrawalDto } from './dto/withdrawal.dto';
 import { changeWalletBalance, clearanceDays, clearanceSchedule, heldWithdrawalMessage, minWithdrawalAmount, pendingClearance, withdrawableFrom } from './wallet-ledger';
 
@@ -18,7 +19,11 @@ const PROVIDER_SELECT = {
  */
 @Injectable()
 export class ProviderWithdrawalService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Admins hear of new requests; the provider hears the answer. Best effort, never blocks the money.
+    @Optional() private readonly alerts?: AdminRequestAlertsService,
+  ) {}
 
   private async loadProvider(userId: string) {
     const provider = await this.prisma.providerProfile.findUnique({ where: { userId }, select: { id: true, walletBalance: true } });
@@ -62,7 +67,7 @@ export class ProviderWithdrawalService {
     const minimum = minWithdrawalAmount();
     if (dto.amount < minimum) throw new BadRequestException(`The smallest withdrawal is ৳${minimum}`);
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const open = await tx.withdrawalRequest.count({ where: { providerId: provider.id, status: WithdrawalStatus.PENDING } });
       if (open > 0) throw new ConflictException('You already have a withdrawal waiting. Wait for it, or cancel it first.');
 
@@ -93,11 +98,15 @@ export class ProviderWithdrawalService {
         },
       });
     });
+    void this.alerts?.withdrawalCreated(created.id);
+    return created;
   }
 
   async cancel(userId: string, withdrawalId: string) {
     const provider = await this.loadProvider(userId);
-    return this.close(withdrawalId, { providerId: provider.id }, { status: WithdrawalStatus.CANCELLED }, true);
+    const result = await this.close(withdrawalId, { providerId: provider.id }, { status: WithdrawalStatus.CANCELLED }, true);
+    void this.alerts?.answered('WITHDRAWAL', withdrawalId);
+    return result;
   }
 
   // ---- Admin ----
@@ -111,22 +120,26 @@ export class ProviderWithdrawalService {
     });
   }
 
-  markPaid(withdrawalId: string, adminId: string, transactionRef: string, note?: string) {
-    return this.close(
+  async markPaid(withdrawalId: string, adminId: string, transactionRef: string, note?: string) {
+    const result = await this.close(
       withdrawalId,
       {},
       { status: WithdrawalStatus.PAID, transactionRef: transactionRef.trim(), reviewNote: note?.trim() || null, reviewedById: adminId, reviewedAt: new Date() },
       false,
     );
+    void this.alerts?.withdrawalDecided(withdrawalId, adminId);
+    return result;
   }
 
-  reject(withdrawalId: string, adminId: string, reason: string) {
-    return this.close(
+  async reject(withdrawalId: string, adminId: string, reason: string) {
+    const result = await this.close(
       withdrawalId,
       {},
       { status: WithdrawalStatus.REJECTED, reviewNote: reason.trim(), reviewedById: adminId, reviewedAt: new Date() },
       true,
     );
+    void this.alerts?.withdrawalDecided(withdrawalId, adminId);
+    return result;
   }
 
   /** Answers a PENDING request once (a double click or two admins apply it once); a refused one gives the amount back. */

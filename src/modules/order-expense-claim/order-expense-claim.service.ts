@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { ExpenseClaimStatus, ExtraChargeStatus, OrderStatus, Prisma, RevisionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isOrderStaff } from '../auth/role-policy';
@@ -113,7 +114,11 @@ const ORDER_SELECT = {
  */
 @Injectable()
 export class OrderExpenseClaimService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Admins hear of costs that reach their queue. Best effort, never blocks the claim.
+    @Optional() private readonly alerts?: AdminRequestAlertsService,
+  ) {}
 
   private async loadOrder(orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: ORDER_SELECT });
@@ -205,7 +210,7 @@ export class OrderExpenseClaimService {
     if (items.length === 0) return null;
     const order = await this.loadOrder(orderId);
     const isTechnician = order.technician?.userId === actor.id && order.provider.userId !== actor.id;
-    return this.prisma.orderExpenseClaim.create({
+    const claim = await this.prisma.orderExpenseClaim.create({
       data: {
         orderId,
         submittedById: actor.id,
@@ -216,6 +221,9 @@ export class OrderExpenseClaimService {
         history: [step('SUBMITTED', actor, isTechnician ? 'TECHNICIAN' : actor.role === UserRole.ADMIN ? 'ADMIN' : 'PROVIDER', items)] as unknown as Prisma.InputJsonValue,
       },
     });
+    // A provider's costs wait for an admin: they hear of it at once (an admin's own are not announced to admins).
+    if (!isTechnician && actor.role !== UserRole.ADMIN && claim?.id) void this.alerts?.expenseClaimCreated(claim.id);
+    return claim;
   }
 
   /**
@@ -328,13 +336,15 @@ export class OrderExpenseClaimService {
     if (total <= 0) throw new BadRequestException('The costs need at least one amount');
     await this.assertWithinTotal(order, total);
 
-    return this.moveClaim(claimId, ExpenseClaimStatus.PROVIDER_REVIEW, {
+    const moved = await this.moveClaim(claimId, ExpenseClaimStatus.PROVIDER_REVIEW, {
       status: ExpenseClaimStatus.PENDING,
       items,
       claimedTotal: total,
       providerNote: dto.note?.trim() || null,
       history: withStep(claim.history, step('PROVIDER_ACCEPTED', actor, 'PROVIDER', items, dto.note)),
     });
+    void this.alerts?.expenseClaimCreated(claimId);
+    return moved;
   }
 
   /** The order's provider: send the technician's costs back to them, with a note on what to fix. */
@@ -400,7 +410,7 @@ export class OrderExpenseClaimService {
     const wasChargedToWallet =
       !paymentMode || paymentMode === 'CASH' || (await this.prisma.walletCredit.count({ where: { orderId: order.id } })) > 0;
 
-    return this.prisma.$transaction(async (tx) => {
+    const approved = await this.prisma.$transaction(async (tx) => {
       // The PENDING guard makes a double click (or two admins) apply the claim once.
       const claimed = await tx.orderExpenseClaim.updateMany({
         where: { id: claimId, status: ExpenseClaimStatus.PENDING },
@@ -446,6 +456,8 @@ export class OrderExpenseClaimService {
 
       return tx.orderExpenseClaim.findUniqueOrThrow({ where: { id: claimId } });
     });
+    void this.alerts?.answered('EXPENSE', claimId, order.id);
+    return approved;
   }
 
   /**
@@ -459,7 +471,7 @@ export class OrderExpenseClaimService {
     const suggested = dto.items ? cleanItems(dto.items) : null;
     if (suggested) await this.assertWithinTotal(order, sumOf(suggested));
 
-    return this.moveClaim(claimId, ExpenseClaimStatus.PENDING, {
+    const returned = await this.moveClaim(claimId, ExpenseClaimStatus.PENDING, {
       status: ExpenseClaimStatus.PROVIDER_REVIEW,
       ...(suggested ? { items: suggested, claimedTotal: sumOf(suggested) } : {}),
       reviewNote: dto.note?.trim() || null,
@@ -467,5 +479,7 @@ export class OrderExpenseClaimService {
       reviewedAt: new Date(),
       history: withStep(claim.history, step('ADMIN_RETURNED', actor, 'ADMIN', suggested ?? (claim.items as ClaimStep['items']), dto.note)),
     });
+    void this.alerts?.answered('EXPENSE', claimId, order.id);
+    return returned;
   }
 }

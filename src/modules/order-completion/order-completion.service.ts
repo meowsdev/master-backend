@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { ConfirmationStatus, ExtraChargeStatus, OrderStatus, PaymentMode, PaymentStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { commissionFor, handleCommissionBalance } from '../orders/orders.helpers';
@@ -44,6 +45,7 @@ export class OrderCompletionService {
     private readonly prisma: PrismaService,
     private readonly gateway: PaymentGateway,
     @Optional() private readonly expenses?: OrderExpenseClaimService,
+    @Optional() private readonly alerts?: AdminRequestAlertsService,
   ) {}
 
   /**
@@ -142,7 +144,7 @@ export class OrderCompletionService {
     const tip = dto.tipAmount ?? 0;
     const requester = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true } });
 
-    await this.prisma.orderStatusRequest.create({
+    const created = await this.prisma.orderStatusRequest.create({
       data: {
         orderId,
         requestedById: actor.id,
@@ -159,6 +161,8 @@ export class OrderCompletionService {
         expenseItems: costs.length > 0 ? (costs.map(({ label, amount }) => ({ label, amount })) as Prisma.InputJsonValue) : undefined,
       },
     });
+    // Admins hear of it at once (popup + red count); best effort, never blocks the request.
+    if (created?.id) void this.alerts?.statusRequestCreated(created.id);
     return { id: orderId, orderStatus: OrderStatus.IN_PROGRESS, isAwaitingApproval: true };
   }
 
