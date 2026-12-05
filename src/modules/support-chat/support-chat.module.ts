@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { ChatModule } from '../chat/chat.module';
+import { ChatGateway } from '../chat/chat.gateway';
+import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import { SupportChatController } from './support-chat.controller';
 import { SupportChatService } from './support-chat.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, ChatModule],
   controllers: [SupportChatController],
-  providers: [SupportChatService],
+  providers: [SupportChatService, { provide: USER_EVENT_PUBLISHER, useExisting: ChatGateway }],
 })
 export class SupportChatModule {}

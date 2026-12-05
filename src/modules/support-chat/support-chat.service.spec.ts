@@ -84,3 +84,50 @@ describe('SupportChatService', () => {
     await expect(service.getMine({ id: 'c', role: 'COUNSELOR' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('SupportChatService live alerts', () => {
+  function buildWithEvents() {
+    const { prisma } = build();
+    (prisma.user as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'admin-1' }, { id: 'support-2' }]);
+    prisma.user.findUnique = jest.fn().mockResolvedValue({ name: 'Rahim', role: 'PROVIDER' });
+    const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
+    return { prisma, events, service: new SupportChatService(prisma as never, events) };
+  }
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('alerts every support staff member when a member writes, never the member', async () => {
+    const { service, events } = buildWithEvents();
+    await service.sendMessage({ id: 'member-1', role: 'PROVIDER' }, 't1', 'hello');
+    await flush();
+    const alerts = events.publishToUser.mock.calls.filter((call) => call[1] === 'supportNotification');
+    expect(alerts.map((call) => call[0])).toEqual(['admin-1', 'support-2']);
+    expect(alerts[0][2]).toMatchObject({ threadId: 't1', fromSupport: false, memberId: 'member-1', memberName: 'Rahim', memberRole: 'PROVIDER' });
+  });
+
+  it('alerts only the member when staff write, and tells other staff quietly', async () => {
+    const { service, events } = buildWithEvents();
+    await service.sendMessage({ id: 'admin-1', role: 'ADMIN' }, 't1', 'hi');
+    await flush();
+    const alerts = events.publishToUser.mock.calls.filter((call) => call[1] === 'supportNotification');
+    expect(alerts.map((call) => call[0])).toEqual(['member-1']);
+    expect(alerts[0][2]).not.toHaveProperty('memberName');
+    expect(events.publishToUser.mock.calls.filter((call) => call[1] === 'supportUpdated')).toHaveLength(2);
+  });
+
+  it('keeps the message saved when the alert fails', async () => {
+    const { service, prisma } = buildWithEvents();
+    (prisma.user as Record<string, jest.Mock>).findMany = jest.fn().mockRejectedValue(new Error('db down'));
+    await expect(service.sendMessage({ id: 'member-1', role: 'PROVIDER' }, 't1', 'hello')).resolves.toMatchObject({ id: 'm1' });
+    await flush();
+  });
+
+  it('counts unread member messages per list for staff only', async () => {
+    const { service, prisma } = buildWithEvents();
+    (prisma as Record<string, unknown>).$queryRaw = jest.fn().mockResolvedValue([
+      { role: 'PROVIDER', count: 3 },
+      { role: 'CUSTOMER', count: 2 },
+    ]);
+    await expect(service.unreadForStaff({ id: 'a', role: 'ADMIN' })).resolves.toEqual({ PROVIDER: 3, TECHNICIAN: 0, CUSTOMER: 2, total: 5 });
+    await expect(service.unreadForStaff({ id: 'p', role: 'PROVIDER' })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

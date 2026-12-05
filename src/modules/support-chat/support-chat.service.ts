@@ -1,7 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { KycStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
+import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
+import type { UserEventPublisher } from '../order-dispatch/user-events';
 
 /** Platform staff who answer on the support side of every thread. */
 const STAFF_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT];
@@ -29,6 +31,8 @@ const directoryKycStatus = (kyc: { status: KycStatus; submittedAt: Date | null }
   return kyc?.submittedAt ? 'REQUEST' : 'NOT_SENT';
 };
 
+const shortPreview = (text: string) => (text.length > 120 ? `${text.slice(0, 117)}...` : text);
+
 export const isSupportStaff = (role: string) => STAFF_ROLES.includes(role as UserRole);
 const isSupportMember = (role: string) => MEMBER_ROLES.includes(role as UserRole);
 
@@ -37,9 +41,36 @@ interface Viewer {
   role: string;
 }
 
+/** The live alert of a new support message (socket `supportNotification`), sent to the side that did not write it. */
+export interface SupportNotification {
+  threadId: string;
+  messageId: string;
+  /** true: staff wrote to the member. false: the member wrote to staff. */
+  fromSupport: boolean;
+  /** Staff only: who wrote, and which list (rail tab) they are in. Members only ever see "Support". */
+  memberId?: string;
+  memberName?: string | null;
+  memberRole?: string;
+  preview: string;
+  createdAt: Date;
+}
+
+/** Unread member messages for staff, per list (rail tab). */
+export interface SupportUnreadSummary {
+  PROVIDER: number;
+  TECHNICIAN: number;
+  CUSTOMER: number;
+  total: number;
+}
+
 @Injectable()
 export class SupportChatService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(SupportChatService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(USER_EVENT_PUBLISHER) private readonly events?: UserEventPublisher,
+  ) {}
 
   /** Staff list of every provider or customer, each with the latest message and how many they have not read. */
   async listDirectory(viewer: Viewer, role: 'PROVIDER' | 'TECHNICIAN' | 'CUSTOMER', search?: string) {
@@ -184,16 +215,70 @@ export class SupportChatService {
       select: { id: true, text: true, createdAt: true },
     });
     await this.prisma.supportThread.update({ where: { id: threadId }, data: { updatedAt: new Date() } });
-    return { ...message, fromSupport: viewer.id !== thread.memberId };
+    const fromSupport = viewer.id !== thread.memberId;
+    void this.notify(thread, { threadId, messageId: message.id, fromSupport, preview: shortPreview(message.text), createdAt: message.createdAt });
+    return { ...message, fromSupport };
   }
 
   async markRead(viewer: Viewer, threadId: string) {
-    await this.loadAuthorizedThread(viewer, threadId);
+    const thread = await this.loadAuthorizedThread(viewer, threadId);
+    const isStaff = isSupportStaff(viewer.role);
     await this.prisma.supportThread.update({
       where: { id: threadId },
-      data: isSupportStaff(viewer.role) ? { lastStaffReadAt: new Date() } : { lastMemberReadAt: new Date() },
+      data: isStaff ? { lastStaffReadAt: new Date() } : { lastMemberReadAt: new Date() },
     });
+    // Staff share one read mark per thread: every staff member's count drops, so tell them all.
+    if (isStaff) void this.publishToStaff('supportRead', { threadId, memberId: thread.memberId });
     return { ok: true };
+  }
+
+  /** Staff: unread messages from members, per list, for the rail's counts. */
+  async unreadForStaff(viewer: Viewer): Promise<SupportUnreadSummary> {
+    this.assertStaff(viewer);
+    const rows = await this.prisma.$queryRaw<Array<{ role: string; count: number }>>`
+      SELECT u."role"::text AS "role", COUNT(*)::int AS "count"
+      FROM "SupportMessage" m
+      JOIN "SupportThread" t ON t."id" = m."threadId"
+      JOIN "User" u ON u."id" = t."memberId"
+      WHERE m."senderId" = t."memberId"
+        AND (t."lastStaffReadAt" IS NULL OR m."createdAt" > t."lastStaffReadAt")
+      GROUP BY u."role"`;
+    const summary: SupportUnreadSummary = { PROVIDER: 0, TECHNICIAN: 0, CUSTOMER: 0, total: 0 };
+    for (const row of rows) {
+      if (row.role === 'PROVIDER' || row.role === 'TECHNICIAN' || row.role === 'CUSTOMER') summary[row.role] += row.count;
+      summary.total += row.count;
+    }
+    return summary;
+  }
+
+  /**
+   * Live alert of a new message, to the other side only: the member when staff wrote, every staff member who answers
+   * support when the member wrote. Best effort: the message is already saved, so a failure is only logged.
+   */
+  private async notify(thread: { id: string; memberId: string }, alert: SupportNotification) {
+    if (!this.events) return;
+    try {
+      if (alert.fromSupport) {
+        this.events.publishToUser(thread.memberId, 'supportNotification', alert);
+        // Other staff: their list shows the new last message.
+        await this.publishToStaff('supportUpdated', { threadId: thread.id, memberId: thread.memberId });
+        return;
+      }
+      const member = await this.prisma.user.findUnique({ where: { id: thread.memberId }, select: { name: true, role: true } });
+      await this.publishToStaff('supportNotification', { ...alert, memberId: thread.memberId, memberName: member?.name ?? null, memberRole: member?.role });
+    } catch (err: unknown) {
+      this.logger.warn(`Support alert not sent: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private async publishToStaff(event: string, payload: unknown) {
+    if (!this.events) return;
+    try {
+      const staff = await this.prisma.user.findMany({ where: { role: { in: STAFF_ROLES } }, select: { id: true } });
+      for (const person of staff) this.events.publishToUser(person.id, event, payload);
+    } catch (err: unknown) {
+      this.logger.warn(`Support staff event ${event} not sent: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   private getOrCreateThread(memberId: string) {

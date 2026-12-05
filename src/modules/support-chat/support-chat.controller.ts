@@ -32,6 +32,12 @@ export class SupportChatController {
     return this.support.openThreadForStaff(req.user, dto.memberId);
   }
 
+  @Get('unread')
+  @ApiOperation({ summary: 'Staff: unread member messages per list (providers, technicians, customers)' })
+  unread(@Req() req: AuthenticatedRequest) {
+    return this.support.unreadForStaff(req.user);
+  }
+
   @Get('me')
   @ApiOperation({ summary: 'Provider/customer: own support thread id and unread count' })
   mine(@Req() req: AuthenticatedRequest) {
