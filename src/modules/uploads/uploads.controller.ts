@@ -3,11 +3,13 @@ import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { randomUUID } from 'crypto';
-import { diskStorage } from 'multer';
+import { diskStorage, memoryStorage } from 'multer';
 import { extname, join } from 'path';
 import { mkdirSync } from 'fs';
+import { writeFile } from 'fs/promises';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { publicUrl } from './service-pictures.controller';
+import { CHAT_IMAGE_DIR, CHAT_IMAGE_MAX_BYTES, chatImageExtension } from './chat-image';
 import { VOICE_MESSAGE_DIR, VOICE_MESSAGE_EXTENSIONS, VOICE_MESSAGE_MAX_BYTES } from './voice-message';
 
 export const ORDER_IMAGE_DIR = join(process.cwd(), 'uploads', 'order-images');
@@ -99,5 +101,33 @@ export class UploadsController {
   uploadVoiceMessage(@UploadedFile() file: { filename: string } | undefined) {
     if (!file) throw new BadRequestException('Record a voice message first');
     return { url: `/uploads/voice-messages/${file.filename}` };
+  }
+
+  /**
+   * Any signed-in user: one chat photo (JPEG, PNG or WebP, already shrunk by the browser, up to 2 MB). Returns its
+   * path, to send as an IMAGE message's fileUrl (see chat-image.ts). The file is checked by its bytes and saved under
+   * a random name with the matching extension. The chat checks who may write where, as for any message.
+   */
+  @Post('chat-image')
+  @ApiOperation({ summary: 'Upload a chat photo; returns the path to send as an IMAGE message' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: { fileSize: CHAT_IMAGE_MAX_BYTES },
+      storage: memoryStorage(),
+      fileFilter: (_req, file, done) => {
+        const isAllowed = /^image\/(jpeg|png|webp)$/.test(file.mimetype);
+        done(isAllowed ? null : new BadRequestException('Only JPG or PNG photos can be sent'), isAllowed);
+      },
+    }),
+  )
+  async uploadChatImage(@UploadedFile() file: { buffer: Buffer } | undefined) {
+    if (!file?.buffer) throw new BadRequestException('Choose a photo to send');
+    const extension = chatImageExtension(file.buffer);
+    if (!extension) throw new BadRequestException('Only JPG or PNG photos can be sent');
+    const name = `${randomUUID()}${extension}`;
+    mkdirSync(CHAT_IMAGE_DIR, { recursive: true });
+    await writeFile(join(CHAT_IMAGE_DIR, name), file.buffer);
+    return { url: `/uploads/chat-images/${name}` };
   }
 }
