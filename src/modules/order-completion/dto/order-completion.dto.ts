@@ -21,6 +21,17 @@ export class CompleteOrderDto {
   @Max(MAX_TIP_AMOUNT)
   tipAmount?: number;
 
+  /**
+   * Cash only: the bill the job was finished for (the form shows the order's bill, the worker may change it). Left
+   * out by older apps: the order's bill is used. The admin checks it with the customer before approving.
+   */
+  @ApiPropertyOptional({ example: 4500, minimum: 0, maximum: 1_000_000 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000)
+  billAmount?: number;
+
   /** What was done, in the provider's / technician's words; shown in the order's status history. Optional for older apps. */
   @ApiPropertyOptional({ example: 'কম্প্রেসার ক্যাপাসিটর বদলানো হয়েছে, এসি ঠান্ডা হচ্ছে।' })
   @IsOptional()

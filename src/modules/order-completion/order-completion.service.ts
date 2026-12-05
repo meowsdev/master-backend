@@ -7,10 +7,12 @@ import { completionStamp } from '../orders/order-view';
 import { CompleteOrderDto, FinishRevisionDto, PayOnlineDto } from './dto/order-completion.dto';
 import { PaymentGateway } from './payment-gateway';
 import { OPEN_REVISION_STATUSES, hasOpenRevision } from '../service-revision/revision-window';
-import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-claim.service';
+import { OrderExpenseClaimService, approvedClaimData } from '../order-expense-claim/order-expense-claim.service';
 import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
 
 type Actor = { id: string; role: UserRole };
+/** A Work Complete as the admin approves it: the bill, the cash tip and the parts / costs. */
+export type CompletionFigures = { bill: number; tip: number; expenses: ExpenseItemDto[] };
 type Tx = Prisma.TransactionClient;
 
 const ORDER_SELECT = {
@@ -20,6 +22,7 @@ const ORDER_SELECT = {
   isOnHold: true,
   isPricePending: true,
   totalPrice: true,
+  originalPrice: true,
   advancePaid: true,
   dueAmount: true,
   adminCommission: true,
@@ -61,8 +64,15 @@ export class OrderCompletionService {
     return order;
   }
 
-  /** Provider (or the assigned technician) says the work is done and how the customer will pay. */
+  /**
+   * Provider (or the assigned technician) says the work is done and how the customer will pay.
+   * - Cash: nothing closes yet. The bill, the tip and the costs go to an admin as one Work Complete request (like a
+   *   hold / cancel); the admin checks them with the customer, may correct them, and approving settles the order
+   *   (settleApprovedCompletion). A provider with auto-approval on is approved after an hour.
+   * - Online: as before, the customer's Accept & Pay completes the order.
+   */
   async complete(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+    if (dto.paymentMode === 'CASH') return this.requestCashCompletion(orderId, dto, actor);
     const result = await this.withCosts(orderId, dto.expenses, actor, () => this.completeWork(orderId, dto, actor));
     // The Work Complete note, in the status history like a cancel's reason (online: the customer still pays).
     const note = dto.note?.trim();
@@ -81,11 +91,8 @@ export class OrderCompletionService {
     return result;
   }
 
-  private async completeWork(orderId: string, dto: CompleteOrderDto, actor: Actor) {
-    const order = await this.loadOrder(orderId);
-
-    const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
-    if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider handling this order can complete it');
+  /** What every completion needs, whoever does it (the worker now, or the admin approving it later). */
+  private assertCompletable(order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>) {
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) {
       throw new BadRequestException('Only an order that is in progress can be completed');
     }
@@ -99,6 +106,114 @@ export class OrderCompletionService {
     if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
       throw new ConflictException('Already waiting for the customer to pay online');
     }
+  }
+
+  private assertWorkingOnOrder(order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>, actor: Actor) {
+    const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
+    if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider handling this order can complete it');
+  }
+
+  /** One request at a time per order: a hold / cancel / Work Complete still waiting stops a new one. */
+  private async assertNoWaitingRequest(orderId: string) {
+    const waiting = await this.prisma.orderStatusRequest.findFirst({ where: { orderId, state: 'PENDING' }, select: { toStatus: true } });
+    if (!waiting) return;
+    throw new ConflictException(
+      waiting.toStatus === OrderStatus.COMPLETED ? 'Work Complete was already sent and is waiting for an admin' : 'An earlier request on this order is still waiting for an admin',
+    );
+  }
+
+  /** The bill cannot be less than what the customer already paid in the app (that money is not given back here). */
+  private assertBill(order: { advancePaid: Prisma.Decimal | number }, bill: number) {
+    if (!(bill >= 0)) throw new BadRequestException('Write the bill the work was finished for');
+    if (bill < Number(order.advancePaid)) throw new BadRequestException('The bill cannot be less than the advance the customer already paid');
+  }
+
+  /** Cash Work Complete: saved for an admin with the bill, tip and costs; the order keeps running until approved. */
+  private async requestCashCompletion(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+    const order = await this.loadOrder(orderId);
+    this.assertWorkingOnOrder(order, actor);
+    this.assertCompletable(order);
+    await this.assertNoWaitingRequest(orderId);
+
+    const bill = dto.billAmount ?? Number(order.totalPrice);
+    this.assertBill(order, bill);
+    const costs = (dto.expenses ?? []).filter((item) => item.amount > 0);
+    if (costs.length > 0) await this.expenses?.checkAtClose(orderId, costs, bill);
+    const tip = dto.tipAmount ?? 0;
+    const requester = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true } });
+
+    await this.prisma.orderStatusRequest.create({
+      data: {
+        orderId,
+        requestedById: actor.id,
+        requestedByRole: actor.role,
+        requestedByName: requester?.name ?? null,
+        toStatus: OrderStatus.COMPLETED,
+        onHold: false,
+        reason: (dto.note?.trim() || 'কাজ শেষ').slice(0, 500),
+        // The cash in hand: the bill less what was paid in the app before.
+        customerPaid: true,
+        customerPaidAmount: Math.max(0, bill - Number(order.advancePaid)),
+        billAmount: bill,
+        tipAmount: tip,
+        expenseItems: costs.length > 0 ? (costs.map(({ label, amount }) => ({ label, amount })) as Prisma.InputJsonValue) : undefined,
+      },
+    });
+    return { id: orderId, orderStatus: OrderStatus.IN_PROGRESS, isAwaitingApproval: true };
+  }
+
+  /**
+   * An admin (or the hour's auto-approval) approved a cash Work Complete, with the figures as approved. In one step:
+   * the bill becomes the approved amount, the commission is the order's percent of (bill - costs) (the cancel rule),
+   * it leaves the provider's wallet once (their due), the costs are recorded as an approved claim, the tip is kept,
+   * and the order completes. Checked first, so a stale request (order no longer running) changes nothing.
+   */
+  async settleApprovedCompletion(orderId: string, figures: CompletionFigures, submittedBy: Actor, approvedBy: Actor) {
+    const order = await this.loadOrder(orderId);
+    this.assertCompletable(order);
+    this.assertBill(order, figures.bill);
+    const costs = figures.expenses.filter((item) => item.amount > 0);
+    if (costs.length > 0) await this.expenses?.checkAtClose(orderId, costs, figures.bill);
+    const costsTotal = costs.reduce((sum, item) => sum + item.amount, 0);
+    const commissionBefore = commissionFor(figures.bill, order.commissionRate);
+    const commission = commissionFor(Math.max(0, figures.bill - costsTotal), order.commissionRate);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: orderId },
+        data: {
+          totalPrice: figures.bill,
+          // Kept so that totalPrice = originalPrice + additionalPrice (negative when the bill came out lower).
+          additionalPrice: figures.bill - Number(order.originalPrice),
+          dueAmount: figures.bill - Number(order.advancePaid),
+          adminCommission: commission,
+        },
+      });
+      const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: ORDER_SELECT });
+      const payment = await this.finishOrder(tx, fresh, { paymentMode: PaymentMode.CASH, tipAmount: figures.tip });
+      if (costsTotal > 0) {
+        await tx.orderExpenseClaim.create({
+          data: approvedClaimData({
+            orderId,
+            items: costs,
+            submittedBy,
+            isFromTechnician: submittedBy.role === UserRole.TECHNICIAN,
+            approvedBy,
+            commissionBefore,
+            commissionAfter: commission,
+          }),
+        });
+      }
+      return payment;
+    });
+  }
+
+  private async completeWork(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+    const order = await this.loadOrder(orderId);
+    this.assertWorkingOnOrder(order, actor);
+    this.assertCompletable(order);
+    // A cash Work Complete waiting for an admin is answered there first.
+    await this.assertNoWaitingRequest(orderId);
 
     if (dto.paymentMode === 'ONLINE') {
       this.assertCanPayOnline(order);
@@ -110,10 +225,8 @@ export class OrderCompletionService {
       });
     }
 
-    // Cash: the provider collected the due amount on site, so the order closes without the customer doing anything.
-    return this.prisma.$transaction((tx) =>
-      this.finishOrder(tx, order, { paymentMode: PaymentMode.CASH, tipAmount: dto.tipAmount ?? 0 }),
-    );
+    // Cash never reaches here: complete() sends it to an admin (requestCashCompletion).
+    throw new BadRequestException('Choose how the customer pays');
   }
 
   /**

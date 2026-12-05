@@ -3,14 +3,17 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { UserRole, OrderStatus, OrderCreator, Prisma } from '@prisma/client';
+import type { OrderStatusRequest } from '@prisma/client';
 import { changeWalletBalance } from '../provider-wallet/wallet-ledger';
 import { OrderExpenseClaimService, approvedClaimData } from '../order-expense-claim/order-expense-claim.service';
 import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
 import { OrderReassignmentService } from '../order-dispatch/order-reassignment.service';
+import { CompletionFigures, OrderCompletionService } from '../order-completion/order-completion.service';
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from './auto-approver';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
@@ -68,11 +71,14 @@ export interface OrderOrigin {
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly dispatch: OrderDispatchService,
     @Optional() private readonly expenses?: OrderExpenseClaimService,
     @Optional() private readonly reassignment?: OrderReassignmentService,
+    @Optional() private readonly completion?: OrderCompletionService,
   ) {}
 
   /**
@@ -776,6 +782,7 @@ export class OrdersService {
     if (!ORDER_STATUS_STAFF_ROLES.includes(admin.role)) throw new ForbiddenException('Only an admin can approve this request');
     const request = await this.prisma.orderStatusRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundException('Request not found');
+    if (request.toStatus === OrderStatus.COMPLETED) return this.approveCompletionRequest(request, admin, edits);
     // What the requester wrote (null on requests from before it was asked: nothing is settled then).
     const sentExpenses = Array.isArray(request.expenseItems) ? (request.expenseItems as unknown as ExpenseItemDto[]) : [];
     const sent: CloseAnswer | null =
@@ -807,6 +814,110 @@ export class OrdersService {
         data: { state: 'PENDING', decidedById: null, decidedByName: null, decidedAt: null, decisionNote: null },
       });
       throw error;
+    }
+  }
+
+  /**
+   * A cash Work Complete: the admin (or the hour's auto-approval) approves the bill, tip and costs, corrected or as
+   * sent. The order is settled in one step (OrderCompletionService.settleApprovedCompletion): commission once, as
+   * the provider's due. "Wrong info" sends the requester a warning in Support and counts it.
+   */
+  private async approveCompletionRequest(
+    request: OrderStatusRequest,
+    admin: { id: string; role: UserRole; name?: string | null },
+    edits: ApproveStatusRequestDto,
+  ) {
+    if (!this.completion) throw new ConflictException('Work Complete cannot be approved right now');
+    const sentExpenses = Array.isArray(request.expenseItems) ? (request.expenseItems as unknown as ExpenseItemDto[]) : [];
+    const sent: CompletionFigures = { bill: Number(request.billAmount ?? 0), tip: Number(request.tipAmount ?? 0), expenses: sentExpenses };
+    const final: CompletionFigures = {
+      bill: edits.billAmount ?? sent.bill,
+      tip: edits.tipAmount ?? sent.tip,
+      expenses: (edits.expenses ?? sent.expenses).filter((item) => Number(item.amount) > 0).map(({ label, amount }) => ({ label, amount: Number(amount) })),
+    };
+    const isFlagged = edits.flagWrongInfo === true;
+    const adminLine = [this.completionChanges(sent, final), isFlagged ? 'ভুল তথ্য: সতর্ক করা হয়েছে' : '', edits.note?.trim()].filter(Boolean).join(' · ');
+    const reason = adminLine ? `${request.reason}\nAdmin: ${adminLine}`.slice(0, 500) : request.reason;
+
+    // Claimed first: two admins (or two taps, or the auto-approval) approve it only once.
+    const claimed = await this.prisma.orderStatusRequest.updateMany({
+      where: { id: request.id, state: 'PENDING' },
+      data: {
+        state: 'APPROVED',
+        decidedById: admin.id || null,
+        decidedByName: admin.name ?? null,
+        decidedAt: new Date(),
+        decisionNote: adminLine ? adminLine.slice(0, 500) : null,
+        flaggedWrongInfo: isFlagged,
+      },
+    });
+    if (claimed.count === 0) throw new ConflictException('This request was already answered');
+
+    const requester = { id: request.requestedById, role: request.requestedByRole };
+    let advancePaid = 0;
+    try {
+      const order = await this.findOne(request.orderId);
+      advancePaid = Number(order.advancePaid ?? 0);
+      await this.completion.settleApprovedCompletion(request.orderId, final, requester, admin);
+    } catch (error) {
+      // Nothing was settled: the request waits again.
+      await this.prisma.orderStatusRequest.update({
+        where: { id: request.id },
+        data: { state: 'PENDING', decidedById: null, decidedByName: null, decidedAt: null, decisionNote: null, flaggedWrongInfo: false },
+      });
+      throw error;
+    }
+
+    await this.prisma.orderStatusLog.create({
+      data: {
+        orderId: request.orderId,
+        changedById: request.requestedById,
+        changedByRole: request.requestedByRole,
+        changedByName: request.requestedByName,
+        fromStatus: OrderStatus.IN_PROGRESS,
+        toStatus: OrderStatus.COMPLETED,
+        wasOnHold: false,
+        isOnHold: false,
+        reason,
+        approvedByName: admin.name ?? 'Admin',
+        customerPaid: true,
+        customerPaidAmount: Math.max(0, final.bill - advancePaid),
+      },
+    });
+    if (isFlagged) await this.warnWrongInfo(request.requestedById, request.orderId, admin);
+    return this.findOne(request.orderId);
+  }
+
+  /** What the admin changed in a Work Complete, for the status history. Empty when nothing. */
+  private completionChanges(sent: CompletionFigures, final: CompletionFigures) {
+    const costsTotal = (figures: CompletionFigures) => figures.expenses.reduce((sum, item) => sum + Number(item.amount), 0);
+    const costsText = (figures: CompletionFigures) => figures.expenses.map((item) => `${item.label} ৳${Number(item.amount)}`).join(', ');
+    const changes: string[] = [];
+    if (sent.bill !== final.bill) changes.push(`বিল ৳${sent.bill} → ৳${final.bill}`);
+    if (sent.tip !== final.tip) changes.push(`টিপস ৳${sent.tip} → ৳${final.tip}`);
+    if (costsText(sent) !== costsText(final)) changes.push(`খরচ ৳${costsTotal(sent)} → ৳${costsTotal(final)}`);
+    return changes.length > 0 ? `বদলেছেন: ${changes.join(', ')}` : '';
+  }
+
+  /**
+   * The admin flagged wrong figures: one more on the person's count, and a plain warning in their Support chat.
+   * Best effort: the completion is already settled, so a failure here is only logged.
+   */
+  private async warnWrongInfo(userId: string, orderId: string, admin: { id: string }) {
+    try {
+      const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { referenceCode: true } });
+      const text =
+        `সতর্কতা: অর্ডার ${order?.referenceCode ?? ''}-এর Work Complete-এ আপনার দেওয়া তথ্য (বিল, টিপস বা খরচ) ঠিক ছিল না। ` +
+        'Admin কাস্টমারের সাথে কথা বলে হিসাব ঠিক করেছেন। সবসময় সঠিক তথ্য দিন; বারবার ভুল তথ্য দিলে আপনার বিরুদ্ধে ব্যবস্থা নেওয়া হবে।';
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: userId }, data: { wrongInfoWarnings: { increment: 1 } } });
+        const senderId = admin.id || (await tx.user.findFirst({ where: { role: UserRole.ADMIN }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id;
+        if (!senderId) return;
+        const thread = await tx.supportThread.upsert({ where: { memberId: userId }, update: { updatedAt: new Date() }, create: { memberId: userId }, select: { id: true } });
+        await tx.supportMessage.create({ data: { threadId: thread.id, senderId, text } });
+      });
+    } catch (error) {
+      this.logger.error('Wrong-info warning was not sent', error instanceof Error ? error.stack : String(error));
     }
   }
 
@@ -875,12 +986,19 @@ export class OrdersService {
   async getStatusRequests(id: string, user: { id: string; role: UserRole }) {
     const order = await this.findOneForUser(id, user);
     if (user.role === UserRole.CUSTOMER) throw new ForbiddenException('Not available to customers');
-    return this.prisma.orderStatusRequest.findMany({
+    const requests = await this.prisma.orderStatusRequest.findMany({
       where: { orderId: order.id },
       orderBy: { createdAt: 'desc' },
       take: 20,
-      select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, state: true, decidedByName: true, decisionNote: true, decidedAt: true, createdAt: true },
+      select: { id: true, requestedById: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, flaggedWrongInfo: true, state: true, decidedByName: true, decisionNote: true, decidedAt: true, createdAt: true },
     });
+    // Staff see how often each requester was warned for wrong figures, to act on repeat offenders.
+    const isStaff = ORDER_STATUS_STAFF_ROLES.includes(user.role);
+    const warnings = isStaff
+      ? await this.prisma.user.findMany({ where: { id: { in: [...new Set(requests.map((request) => request.requestedById))] } }, select: { id: true, wrongInfoWarnings: true } })
+      : [];
+    const warningsOf = new Map(warnings.map((person) => [person.id, person.wrongInfoWarnings]));
+    return requests.map(({ requestedById, ...request }) => ({ ...request, ...(isStaff ? { requesterWarnings: warningsOf.get(requestedById) ?? 0 } : {}) }));
   }
 
   async remove(id: string) {

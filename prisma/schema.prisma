@@ -143,25 +143,27 @@ enum CounselorActionType {
 }
 
 model User {
-  id           String     @id @default(uuid())
-  mobileNumber String     @unique @db.VarChar(15)
-  otp          String?    @db.VarChar(8)
-  otpExpire    DateTime?
-  name         String?    @db.VarChar(100)
-  username     String?    @unique @db.VarChar(30)
+  id                String     @id @default(uuid())
+  mobileNumber      String     @unique @db.VarChar(15)
+  otp               String?    @db.VarChar(8)
+  otpExpire         DateTime?
+  name              String?    @db.VarChar(100)
+  username          String?    @unique @db.VarChar(30)
   // Ids from the Bangladesh locations reference data (see LocationsService)
-  districtId   Int?
-  upazilaId    Int?
-  email        String?    @unique
-  dateOfBirth  DateTime?  @db.Date
-  profilePhoto String?    @db.VarChar(255)
-  role         UserRole   @default(CUSTOMER)
-  status       UserStatus @default(INACTIVE)
-  isVerified   Boolean    @default(false)
+  districtId        Int?
+  upazilaId         Int?
+  email             String?    @unique
+  dateOfBirth       DateTime?  @db.Date
+  profilePhoto      String?    @db.VarChar(255)
+  /// How many times an admin flagged this provider / technician for wrong figures in a Work Complete (each sent a warning).
+  wrongInfoWarnings Int        @default(0)
+  role              UserRole   @default(CUSTOMER)
+  status            UserStatus @default(INACTIVE)
+  isVerified        Boolean    @default(false)
   /// Set by staff: a restricted provider gets no new orders, a restricted customer cannot place any.
-  isRestricted Boolean    @default(false)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  isRestricted      Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
   addresses              UserAddress[]
   counselorProfile       CounselorProfile?
@@ -925,6 +927,11 @@ model OrderStatusRequest {
   customerPaidAmount Decimal?                @db.Decimal(10, 2)
   /// Cancel: the parts / costs written with the request; they become an expense claim when an admin approves it.
   expenseItems       Json?
+  /// Work Complete (toStatus COMPLETED, cash): the bill the job was finished for and the cash tip. Null otherwise.
+  billAmount         Decimal?                @db.Decimal(10, 2)
+  tipAmount          Decimal?                @db.Decimal(10, 2)
+  /// Set by the admin on approval: the requester gave wrong figures (a warning was sent and counted).
+  flaggedWrongInfo   Boolean                 @default(false)
   state              OrderStatusRequestState @default(PENDING)
   decidedById        String?
   decidedByName      String?                 @db.VarChar(120)

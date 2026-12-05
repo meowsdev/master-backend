@@ -77,12 +77,12 @@ export const ORDER_RELATIONS_INCLUDE = {
   providerReview: true,
   // The provider's rating of the customer: the customer, the provider side and admins all see it on the order.
   customerRating: { select: { rating: true, comment: true, createdAt: true } },
-  // A provider's / technician's hold or cancel waiting for an admin (at most one at a time).
+  // A provider's / technician's hold, cancel or cash Work Complete waiting for an admin (at most one at a time).
   statusRequests: {
     where: { state: 'PENDING' },
     orderBy: { createdAt: 'desc' },
     take: 1,
-    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, createdAt: true },
+    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, createdAt: true },
   },
 } satisfies Prisma.OrderInclude;
 

@@ -67,6 +67,8 @@ describe('costs written when closing an order', () => {
   });
 });
 
+// Online Work Complete keeps the old road (costs checked, order closed by the customer's payment, then a claim).
+// A cash Work Complete sends its costs to the admin inside the request: see order-completion.service.spec.ts.
 describe('Work Complete / Revision Done with costs', () => {
   function completion(dueAmount = 0) {
     const expenses = { checkAtClose: jest.fn().mockResolvedValue(undefined), addAtClose: jest.fn().mockResolvedValue({}) };
@@ -81,7 +83,7 @@ describe('Work Complete / Revision Done with costs', () => {
   it('checks the costs, completes, then sends them as a claim', async () => {
     const { service, order } = completion();
     jest.spyOn(service as never, 'completeWork').mockImplementation((() => order.push('complete')) as never);
-    await service.complete('o1', { paymentMode: 'CASH', expenses: parts } as never, { id: 'prov', role: 'PROVIDER' } as never);
+    await service.complete('o1', { paymentMode: 'ONLINE', expenses: parts } as never, { id: 'prov', role: 'PROVIDER' } as never);
     expect(order).toEqual(['check', 'complete', 'claim']);
   });
 
@@ -89,14 +91,14 @@ describe('Work Complete / Revision Done with costs', () => {
     const { service, expenses } = completion();
     const completeWork = jest.spyOn(service as never, 'completeWork').mockResolvedValue({} as never);
     expenses.checkAtClose.mockRejectedValue(new BadRequestException('too much'));
-    await expect(service.complete('o1', { paymentMode: 'CASH', expenses: parts } as never, { id: 'prov', role: 'PROVIDER' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.complete('o1', { paymentMode: 'ONLINE', expenses: parts } as never, { id: 'prov', role: 'PROVIDER' } as never)).rejects.toBeInstanceOf(BadRequestException);
     expect(completeWork).not.toHaveBeenCalled();
   });
 
   it('without costs works exactly as before', async () => {
     const { service, expenses } = completion();
     jest.spyOn(service as never, 'completeWork').mockResolvedValue({} as never);
-    await service.complete('o1', { paymentMode: 'CASH' } as never, { id: 'prov', role: 'PROVIDER' } as never);
+    await service.complete('o1', { paymentMode: 'ONLINE' } as never, { id: 'prov', role: 'PROVIDER' } as never);
     expect(expenses.checkAtClose).not.toHaveBeenCalled();
     expect(expenses.addAtClose).not.toHaveBeenCalled();
   });

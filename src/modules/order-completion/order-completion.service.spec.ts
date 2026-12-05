@@ -4,6 +4,7 @@ import { PaymentGateway } from './payment-gateway';
 
 const PROVIDER = { id: 'provider-user', role: 'PROVIDER' as const };
 const CUSTOMER = { id: 'customer-user', role: 'CUSTOMER' as const };
+const ADMIN = { id: 'admin-user', role: 'ADMIN' as const };
 
 /** A provider wallet that remembers its balance, so a test can check where the money ended up. */
 function walletMock(start: number) {
@@ -23,6 +24,7 @@ function build(orderOverrides: Record<string, unknown> = {}, { advance = 0 } = {
     id: 'order-1',
     orderStatus: 'IN_PROGRESS',
     totalPrice: 2900,
+    originalPrice: 2900,
     advancePaid: 0,
     dueAmount: 2900,
     adminCommission: 290,
@@ -34,10 +36,19 @@ function build(orderOverrides: Record<string, unknown> = {}, { advance = 0 } = {
     paymentAndTip: null,
     ...orderOverrides,
   };
+  // The order as the settlement's own updates leave it (settleApprovedCompletion reads it back).
+  let saved: Record<string, unknown> = {};
   const tx = {
     serviceRevision: { updateMany: jest.fn() },
     orderPaymentAndTip: { upsert: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({}), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    order: { update: jest.fn() },
+    order: {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+        saved = { ...saved, ...data };
+        return Promise.resolve({});
+      }),
+      findUniqueOrThrow: jest.fn(() => Promise.resolve({ ...order, ...saved })),
+    },
+    orderExpenseClaim: { create: jest.fn() },
     extraChargeRequest: { findMany: jest.fn().mockResolvedValue([]) },
     providerProfile,
     // Advance payments are online: the platform holds them until the order is settled.
@@ -48,11 +59,14 @@ function build(orderOverrides: Record<string, unknown> = {}, { advance = 0 } = {
     order: { findUnique: jest.fn().mockResolvedValue(order) },
     orderPaymentAndTip: { upsert: jest.fn().mockResolvedValue({ paymentMode: 'ONLINE' }) },
     extraChargeRequest: { count: jest.fn().mockResolvedValue(0) },
+    orderStatusRequest: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) },
+    user: { findUnique: jest.fn().mockResolvedValue({ name: 'Rahim' }) },
     $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
   };
   const gateway = { charge: jest.fn().mockResolvedValue({ success: true, transactionId: 'T1' }) };
-  const service = new OrderCompletionService(prisma as never, gateway as unknown as PaymentGateway);
-  return { service, prisma, tx, gateway, wallet };
+  const expenses = { checkAtClose: jest.fn().mockResolvedValue(undefined), addAtClose: jest.fn() };
+  const service = new OrderCompletionService(prisma as never, gateway as unknown as PaymentGateway, expenses as never);
+  return { service, prisma, tx, gateway, wallet, expenses };
 }
 
 describe('OrderCompletionService', () => {
@@ -71,21 +85,69 @@ describe('OrderCompletionService', () => {
     expect(heldRevision.tx.order.update).not.toHaveBeenCalled();
   });
 
-  it('completes a cash order at once and settles the bill', async () => {
-    const { service, tx, wallet } = build();
+  it('sends a cash Work Complete to an admin instead of completing it', async () => {
+    const { service, prisma, tx, wallet } = build();
+    const result = await service.complete('order-1', { paymentMode: 'CASH', tipAmount: 80, billAmount: 2700, note: 'ফ্যান ঠিক করা হয়েছে' }, PROVIDER);
+    expect(result).toEqual(expect.objectContaining({ orderStatus: 'IN_PROGRESS', isAwaitingApproval: true }));
+    expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ toStatus: 'COMPLETED', billAmount: 2700, tipAmount: 80, customerPaidAmount: 2700, reason: 'ফ্যান ঠিক করা হয়েছে' }),
+    });
+    // Nothing is settled until the admin approves.
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(wallet.balance).toBe(1000);
+  });
+
+  it("uses the order's bill when an older app sends no bill", async () => {
+    const { service, prisma } = build();
     await service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER);
+    expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({ data: expect.objectContaining({ billAmount: 2900, tipAmount: 0 }) });
+  });
+
+  it('refuses a second Work Complete while one waits for an admin', async () => {
+    const { service, prisma } = build();
+    prisma.orderStatusRequest.findFirst.mockResolvedValue({ toStatus: 'COMPLETED' });
+    await expect(service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER)).rejects.toThrow('waiting for an admin');
+    await expect(service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bill below what the customer already paid in the app', async () => {
+    const { service } = build({ advancePaid: 500, dueAmount: 2400 });
+    await expect(service.complete('order-1', { paymentMode: 'CASH', billAmount: 400 }, PROVIDER)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('on approval completes the order and settles the bill once', async () => {
+    const { service, tx, wallet } = build();
+    await service.settleApprovedCompletion('order-1', { bill: 2900, tip: 0, expenses: [] }, PROVIDER, ADMIN);
     expect(tx.order.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderStatus: 'COMPLETED', paymentStatus: 'PAID', dueAmount: 0 }) }));
     // COD: the platform commission leaves the provider's wallet; nothing online comes in.
     expect(wallet.balance).toBe(710);
     expect(tx.walletCredit.create).not.toHaveBeenCalled();
+    expect(tx.orderExpenseClaim.create).not.toHaveBeenCalled();
   });
 
   it("gives a cash job's online advance to the provider, less the commission", async () => {
     const { service, tx, wallet } = build({ advancePaid: 500, dueAmount: 2400 }, { advance: 500 });
-    await service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER);
+    await service.settleApprovedCompletion('order-1', { bill: 2900, tip: 0, expenses: [] }, PROVIDER, ADMIN);
     // +500 advance the platform holds, −290 commission.
     expect(wallet.balance).toBe(1210);
     expect(tx.walletCredit.create).toHaveBeenCalledWith({ data: expect.objectContaining({ orderId: 'order-1', amount: 210 }) });
+  });
+
+  it('takes the commission on (approved bill - costs) and records the costs as approved', async () => {
+    const { service, tx, wallet } = build();
+    await service.settleApprovedCompletion('order-1', { bill: 2500, tip: 50, expenses: [{ label: 'Capacitor', amount: 500 }] }, PROVIDER, ADMIN);
+    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'order-1' }, data: { totalPrice: 2500, additionalPrice: -400, dueAmount: 2500, adminCommission: 200 } });
+    // 10% of (2500 - 500).
+    expect(wallet.balance).toBe(800);
+    expect(tx.orderExpenseClaim.create).toHaveBeenCalledWith({ data: expect.objectContaining({ status: 'APPROVED', approvedTotal: 500, commissionBefore: 250, commissionAfter: 200 }) });
+    expect(tx.orderPaymentAndTip.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ tipAmount: 50, hasTip: true }) }));
+  });
+
+  it('approves nothing on an order that is no longer running', async () => {
+    const { service, tx } = build({ orderStatus: 'CANCELLED' });
+    await expect(service.settleApprovedCompletion('order-1', { bill: 2900, tip: 0, expenses: [] }, PROVIDER, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.order.update).not.toHaveBeenCalled();
   });
 
   it('only records an online request and leaves the order running', async () => {
@@ -101,16 +163,10 @@ describe('OrderCompletionService', () => {
     expect(prisma.orderPaymentAndTip.upsert).not.toHaveBeenCalled();
   });
 
-  it('still completes a cash job for a customer who never verified', async () => {
-    const { service, tx } = build({ customer: { userId: CUSTOMER.id, user: { isVerified: false } } });
+  it('still takes cash from a customer who never verified (sent to an admin)', async () => {
+    const { service, prisma } = build({ customer: { userId: CUSTOMER.id, user: { isVerified: false } } });
     await service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER);
-    expect(tx.order.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderStatus: 'COMPLETED' }) }));
-  });
-
-  it('records the tip the provider reports on a cash job', async () => {
-    const { service, tx } = build();
-    await service.complete('order-1', { paymentMode: 'CASH', tipAmount: 80 }, PROVIDER);
-    expect(tx.orderPaymentAndTip.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ tipAmount: 80, hasTip: true }) }));
+    expect(prisma.orderStatusRequest.create).toHaveBeenCalled();
   });
 
   it('does not take a reported tip for an online payment', async () => {
