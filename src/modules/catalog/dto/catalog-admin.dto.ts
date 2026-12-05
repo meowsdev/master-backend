@@ -12,6 +12,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
   ValidateNested,
@@ -89,6 +90,29 @@ export class UpdateMainServiceCatalogDto {
   @IsString({ each: true })
   @MaxLength(300, { each: true })
   howToOrder?: string[];
+
+  /** The Custom order card's first line; empty = the standard wording. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  customCardTitle?: string;
+
+  /** The Custom order card's second line; empty = the standard wording. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customCardSubtitle?: string;
+
+  /** The Custom order card's background, #RRGGBB; empty = white. */
+  @ApiPropertyOptional({ example: '#FFFBE7' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^(#[0-9a-fA-F]{6})?$/, {
+    message: 'customCardColor must be a #RRGGBB colour',
+  })
+  customCardColor?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
