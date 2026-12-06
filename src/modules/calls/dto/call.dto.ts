@@ -20,6 +20,11 @@ export class CallScopeDto {
   scopeId!: string;
 }
 
+export class CallActiveListDto {
+  @IsIn(CALL_SCOPES)
+  scope!: CallScope;
+}
+
 export class StartCallDto extends CallScopeDto {
   @IsOptional()
   @IsIn(CALL_KINDS)

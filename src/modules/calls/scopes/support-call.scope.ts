@@ -8,8 +8,10 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import {
   isSupportStaff,
   SUPPORT_STAFF_ROLES,
+  SupportChatService,
 } from '../../support-chat/support-chat.service';
 import { CallScopeAccess, CallScopeResolver, CallUser } from '../call.types';
+import { CallLog, callLogPreview, callLogText } from '../call-log';
 
 /*
  * 1-to-1 call in a support thread (staff ⇄ one provider, technician or customer). Same rule as the support chat:
@@ -23,7 +25,10 @@ export class SupportCallScope implements CallScopeResolver {
   readonly scope = 'SUPPORT' as const;
   readonly mode = 'DIRECT' as const;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly supportChat: SupportChatService,
+  ) {}
 
   async resolve(user: CallUser, threadId: string): Promise<CallScopeAccess> {
     const thread = await this.prisma.supportThread.findUnique({
@@ -70,5 +75,16 @@ export class SupportCallScope implements CallScopeResolver {
       displayName: memberName,
       displayPhoto: thread.member?.profilePhoto ?? null,
     };
+  }
+
+  /** The call's history line in the support thread (a 'CALL' message); the other side is alerted if they missed it. */
+  async recordCall(threadId: string, log: CallLog): Promise<void> {
+    const answered = log.outcome === 'COMPLETED';
+    await this.supportChat.recordCallLog(
+      threadId,
+      log.caller.userId,
+      callLogText(log),
+      { answered, preview: callLogPreview(log, answered) },
+    );
   }
 }

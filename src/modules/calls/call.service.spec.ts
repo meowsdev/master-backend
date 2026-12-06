@@ -11,6 +11,7 @@ import {
   CallUser,
 } from './call.types';
 import { iceServersFor } from './ice-servers';
+import type { CallLog } from './call-log';
 
 const customer: CallUser = { id: 'customer', role: 'CUSTOMER', name: 'Rahim' };
 const provider: CallUser = { id: 'provider', role: 'PROVIDER', name: 'Karim' };
@@ -30,6 +31,7 @@ const THREAD = 'thread-1';
 const orderScope: CallScopeResolver = {
   scope: 'ORDER',
   mode: 'GROUP',
+  canWatchAll: (user) => ['SUPPORT', 'ADMIN'].includes(user.role),
   resolve: (user) => {
     if (![customer.id, provider.id, technician.id].includes(user.id))
       return Promise.reject(new ForbiddenException('nope'));
@@ -73,6 +75,7 @@ function fakeEmitter() {
     event: string;
     payload: { reason?: string } & Record<string, unknown>;
   }> = [];
+  const joinRoom = jest.fn();
   const emitter: CallEmitter = {
     toUser: (userId, event, payload) =>
       sent.push({ to: `user:${userId}`, event, payload: payload as never }),
@@ -83,10 +86,14 @@ function fakeEmitter() {
     joinCallRoom: jest.fn(),
     leaveCallRoom: jest.fn(),
     closeCallRoom: jest.fn(),
+    toRoom: (room, event, payload) =>
+      sent.push({ to: `room:${room}`, event, payload: payload as never }),
+    joinRoom,
   };
   return {
     emitter,
     sent,
+    joinRoom,
     events: (event: string) => sent.filter((s) => s.event === event),
   };
 }
@@ -285,6 +292,43 @@ describe('CallService', () => {
       await expect(service.join(staffB, 's-b', call.id)).rejects.toThrow();
     });
 
+    it('one staff declines: the 1-to-1 call ends for the caller and stops ringing the others', async () => {
+      const { call } = await service.start(
+        member,
+        's-member',
+        'SUPPORT',
+        THREAD,
+      );
+      service.decline(staffA, call.id);
+      expect(out.events(CALL_EVENTS.ended)[0]?.payload.reason).toBe('declined');
+      expect(
+        out.events(CALL_EVENTS.ringStop).find((e) => e.to === 'user:staff-b')
+          ?.payload.reason,
+      ).toBe('declined');
+      expect(await service.activeIn(member, 'SUPPORT', THREAD)).toBeNull();
+    });
+
+    it('answered, then the other side hangs up: the call ends for this side', async () => {
+      const { call } = await service.start(staffA, 's-a', 'SUPPORT', THREAD);
+      await service.join(member, 's-member', call.id);
+      service.leave('s-member');
+      expect(out.events(CALL_EVENTS.ended)[0]?.payload.reason).toBe('ended');
+      expect(await service.activeIn(staffA, 'SUPPORT', THREAD)).toBeNull();
+    });
+
+    it('group: some decline, the one still ringing can answer; all decline ends it', async () => {
+      const { call } = await service.start(
+        customer,
+        's-customer',
+        'ORDER',
+        ORDER,
+      );
+      service.decline(provider, call.id);
+      expect(out.events(CALL_EVENTS.ended)).toHaveLength(0);
+      const answered = await service.join(technician, 's-tech', call.id);
+      expect(answered.call.participants).toHaveLength(2);
+    });
+
     it('staff are shown as "Support"', async () => {
       const { call } = await service.start(staffA, 's-a', 'SUPPORT', THREAD);
       expect(call.caller.name).toBe('Support');
@@ -449,6 +493,48 @@ describe('CallService', () => {
       await service.start(member, 's-member', 'SUPPORT', THREAD);
       expect(out.events(CALL_EVENTS.scopeUpdate)).toHaveLength(0);
     });
+
+    it('staff never ring but watch every order call ("In call" badge)', async () => {
+      expect(service.activeList(staffB, 's-admin', 'ORDER')).toEqual([]);
+      expect(out.joinRoom).toHaveBeenCalledWith('s-admin', 'calls:watch:ORDER');
+      const { call } = await service.start(
+        customer,
+        's-customer',
+        'ORDER',
+        ORDER,
+      );
+      expect(
+        out.events(CALL_EVENTS.incoming).some((e) => e.to === 'user:staff-b'),
+      ).toBe(false);
+      const toWatchers = () =>
+        out.sent.filter(
+          (e) =>
+            e.to === 'room:calls:watch:ORDER' &&
+            e.event === CALL_EVENTS.scopeUpdate,
+        );
+      expect(toWatchers().at(-1)?.payload.call).toMatchObject({ id: call.id });
+      expect(
+        service.activeList(staffB, 's-admin', 'ORDER').map((c) => c.id),
+      ).toEqual([call.id]);
+      service.leave('s-customer');
+      expect(toWatchers().at(-1)?.payload.call).toBeNull();
+      expect(service.activeList(staffB, 's-admin', 'ORDER')).toEqual([]);
+    });
+
+    it('others only list the order calls they were told about', async () => {
+      const { call } = await service.start(
+        customer,
+        's-customer',
+        'ORDER',
+        ORDER,
+      );
+      expect(
+        service.activeList(technician, 's-tech', 'ORDER').map((c) => c.id),
+      ).toEqual([call.id]);
+      expect(service.activeList(stranger, 's-x', 'ORDER')).toEqual([]);
+      expect(out.joinRoom).not.toHaveBeenCalled();
+      expect(service.activeList(staffA, 's-staff', 'SUPPORT')).toEqual([]);
+    });
   });
 });
 
@@ -468,5 +554,108 @@ describe('iceServersFor', () => {
     const turn = servers.find((s) => s.urls[0].startsWith('turn:'));
     expect(turn?.username).toBe(`${1000 + 12 * 3600}:u1`);
     expect(turn?.credential).toBeTruthy();
+  });
+});
+
+describe('call history (call-log.ts)', () => {
+  const recorded: Array<{ scopeId: string; log: CallLog }> = [];
+  const withHistory = (resolver: CallScopeResolver): CallScopeResolver => ({
+    ...resolver,
+    resolve: (user, scopeId) => resolver.resolve(user, scopeId),
+    recordCall: (scopeId, log) => {
+      recorded.push({ scopeId, log });
+      return Promise.resolve();
+    },
+  });
+  let service: CallService;
+  let out: ReturnType<typeof fakeEmitter>;
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    recorded.length = 0;
+    service = new CallService([
+      withHistory(orderScope),
+      withHistory(supportScope),
+    ]);
+    out = fakeEmitter();
+    service.attach(out.emitter);
+  });
+  afterEach(() => {
+    service.onModuleDestroy();
+    jest.useRealTimers();
+  });
+
+  it('a talked call: COMPLETED, its length, who joined; everyone who rang hears it was saved', async () => {
+    const { call } = await service.start(
+      customer,
+      's-customer',
+      'ORDER',
+      ORDER,
+    );
+    jest.advanceTimersByTime(2_000);
+    await service.join(provider, 's-provider', call.id);
+    jest.advanceTimersByTime(95_000);
+    service.leave('s-provider');
+    await flush();
+
+    expect(recorded).toHaveLength(1);
+    const { scopeId, log } = recorded[0];
+    expect(scopeId).toBe(ORDER);
+    expect(log.outcome).toBe('COMPLETED');
+    expect(log.durationSec).toBe(95);
+    expect(log.caller.userId).toBe(customer.id);
+    expect(log.joined.map((p) => p.userId)).toEqual([customer.id, provider.id]);
+    // The technician never answered but is told too (their chat shows the missed call).
+    expect(
+      out
+        .events(CALL_EVENTS.logged)
+        .map((e) => e.to)
+        .sort(),
+    ).toEqual(
+      [
+        `user:${customer.id}`,
+        `user:${provider.id}`,
+        `user:${technician.id}`,
+      ].sort(),
+    );
+  });
+
+  it('nobody answered: NO_ANSWER, no length', async () => {
+    await service.start(member, 's-member', 'SUPPORT', THREAD);
+    jest.advanceTimersByTime(RING_TIMEOUT_MS);
+    await flush();
+    expect(recorded[0].log.outcome).toBe('NO_ANSWER');
+    expect(recorded[0].log.durationSec).toBe(0);
+    expect(recorded[0].log.startedAt).toBeNull();
+  });
+
+  it('declined by everyone: DECLINED; caller hung up first: CANCELLED', async () => {
+    const first = await service.start(staffA, 's-a', 'SUPPORT', THREAD);
+    service.decline(member, first.call.id);
+    await flush();
+    expect(recorded[0].log.outcome).toBe('DECLINED');
+
+    await service.start(member, 's-member', 'SUPPORT', THREAD);
+    service.leave('s-member');
+    await flush();
+    expect(recorded[1].log.outcome).toBe('CANCELLED');
+  });
+
+  it('a failing save never breaks the call system', async () => {
+    const failing = new CallService([
+      { ...orderScope, recordCall: () => Promise.reject(new Error('db down')) },
+    ]);
+    failing.attach(out.emitter);
+    await failing.start(customer, 's-x', 'ORDER', ORDER);
+    failing.leave('s-x');
+    await flush();
+    expect(out.events(CALL_EVENTS.logged)).toHaveLength(0);
+    await expect(
+      failing.start(customer, 's-y', 'ORDER', ORDER),
+    ).resolves.toBeTruthy();
+    failing.onModuleDestroy();
   });
 });

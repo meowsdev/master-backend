@@ -1,3 +1,4 @@
+import { callLogPreview, parseCallLog } from '../calls/call-log';
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { KycStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -42,6 +43,10 @@ const shortPreview = (text: string) => (text.length > 120 ? `${text.slice(0, 117
 /** What an alert or a list shows for a message: its words, or what kind of file it is. */
 export const supportMessagePreview = (message: { text: string; type?: string | null }) => {
   if (message.type === 'AUDIO') return '🎤 ভয়েস মেসেজ';
+  if (message.type === 'CALL') {
+    const log = parseCallLog(message.text);
+    return log ? callLogPreview(log, log.outcome === 'COMPLETED') : '📞 কল';
+  }
   if (message.type === 'IMAGE') return message.text ? `📷 ${message.text}` : '📷 ছবি';
   if (message.type === 'FILE') return `📄 ${message.text || 'ডকুমেন্ট'}`;
   return message.text;
@@ -248,6 +253,32 @@ export class SupportChatService {
     const fromSupport = viewer.id !== thread.memberId;
     void this.notify(thread, { threadId, messageId: message.id, fromSupport, preview: shortPreview(supportMessagePreview(message)), createdAt: message.createdAt });
     return { ...message, fromSupport };
+  }
+
+  /**
+   * A call's history line (calls/call-log.ts), saved by the call system after a support call, as a 'CALL' message
+   * from the caller. Answered: both sides were in it, so the thread counts as read for both. Missed: the other side
+   * gets the usual support alert with `preview`, and it stays unread for them.
+   */
+  async recordCallLog(threadId: string, callerId: string, text: string, input: { answered: boolean; preview: string }) {
+    const thread = await this.prisma.supportThread.findUnique({ where: { id: threadId }, select: { id: true, memberId: true } });
+    if (!thread) return;
+    const message = await this.prisma.supportMessage.create({
+      data: { threadId, senderId: callerId, text, type: 'CALL', fileUrl: null },
+      select: { id: true, createdAt: true },
+    });
+    const now = new Date();
+    await this.prisma.supportThread.update({
+      where: { id: threadId },
+      data: input.answered ? { updatedAt: now, lastStaffReadAt: now, lastMemberReadAt: now } : { updatedAt: now },
+    });
+    const fromSupport = callerId !== thread.memberId;
+    if (!input.answered) {
+      void this.notify(thread, { threadId, messageId: message.id, fromSupport, preview: shortPreview(input.preview), createdAt: message.createdAt });
+    } else {
+      // Other staff: their list shows the new last line.
+      void this.publishToStaff('supportUpdated', { threadId, memberId: thread.memberId }).catch(() => undefined);
+    }
   }
 
   async markRead(viewer: Viewer, threadId: string) {

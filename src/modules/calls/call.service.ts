@@ -1,3 +1,4 @@
+import { CALL_LOG_TYPE, CallLog } from './call-log';
 import {
   BadRequestException,
   ConflictException,
@@ -24,6 +25,7 @@ import {
   CallSummary,
   CallUser,
   RingStopReason,
+  callWatchRoom,
 } from './call.types';
 
 /** How long a call rings before the people who did not answer stop ringing (and a call nobody took ends). */
@@ -51,6 +53,10 @@ interface ActiveCall {
   participants: Map<string, CallParticipant>;
   /** GROUP: everyone told that this call runs (rang, called or joined), for the chat's "Join" bar. */
   audience: Set<string>;
+  /** Everyone who was in the call at some point (user id → name, the caller first), for its history line. */
+  joined: Map<string, string>;
+  /** Everyone who rang at some point, so they hear that its history line was saved. */
+  rang: Set<string>;
   ringTimer?: ReturnType<typeof setTimeout>;
 }
 
@@ -70,6 +76,7 @@ export interface JoinResult {
  * - one call per tab, and one tab per person in a call (joining again from another tab or after a reconnect moves
  *   the person there: the old tab is told "moved");
  * - ringing stops on answer (DIRECT: for everyone; GROUP: for that person's other tabs), decline or timeout;
+ *   a decline ends a DIRECT call that nobody answered, and a GROUP call once everyone ringing has declined;
  *   in a GROUP call anyone allowed may still join later (the chat shows "Ongoing call · Join");
  * - a dropped socket keeps its place for RECONNECT_GRACE_MS;
  * - the call ends when nobody is left, when one person is left alone after it started, or when the caller hangs up
@@ -147,6 +154,8 @@ export class CallService implements OnModuleDestroy {
       participants: new Map(),
       audience:
         resolver.mode === 'GROUP' ? new Set([user.id, ...ringing]) : new Set(),
+      joined: new Map(),
+      rang: new Set(ringing),
     };
 
     this.calls.set(call.id, call);
@@ -243,7 +252,10 @@ export class CallService implements OnModuleDestroy {
     return { call: summary, peers };
   }
 
-  /** "Not now" from a ringing person: all their tabs stop; the call ends if nobody is left to answer. */
+  /**
+   * "Not now" from a ringing person: all their tabs stop. A 1-to-1 call ends at once (the caller sees it was declined);
+   * a group call ends only when nobody is left ringing.
+   */
   decline(user: CallUser, callId: string) {
     const call = this.calls.get(callId);
     if (!call || !call.ringing.has(user.id)) return {};
@@ -256,7 +268,10 @@ export class CallService implements OnModuleDestroy {
       callId,
       userId: user.id,
     });
-    if (!call.startedAt && call.ringing.size === 0) this.end(call, 'declined');
+    // 1-to-1: the other side said no, so the call is over for the caller too (even when several support staff were
+    // ringing). Group: it goes on while anyone still rings; it ends once everyone has declined.
+    if (!call.startedAt && (call.mode === 'DIRECT' || call.ringing.size === 0))
+      this.end(call, 'declined');
     return {};
   }
 
@@ -346,6 +361,30 @@ export class CallService implements OnModuleDestroy {
     return this.summary(call);
   }
 
+  /**
+   * Every GROUP call running in a scope that this person may see, for the "In call" badges on the order cards:
+   * a watcher (canWatchAll, e.g. order staff) sees them all and their socket joins the scope's watch room, so it
+   * hears every later change; anyone else sees the calls they were told about (rang, called or joined).
+   * No ringing is involved.
+   */
+  activeList(
+    user: CallUser,
+    socketId: string,
+    scope: CallScope,
+  ): CallSummary[] {
+    const resolver = this.resolverFor(scope);
+    if (resolver.mode !== 'GROUP') return [];
+    const watchesAll = resolver.canWatchAll?.(user) ?? false;
+    if (watchesAll) this.emitter?.joinRoom?.(socketId, callWatchRoom(scope));
+    const list: CallSummary[] = [];
+    for (const call of this.calls.values()) {
+      if (call.scope !== scope) continue;
+      if (watchesAll || call.audience.has(user.id))
+        list.push(this.summary(call));
+    }
+    return list;
+  }
+
   /** A socket closed: its place is kept for a short while, then it leaves. Never throws (it runs on disconnect). */
   handleDisconnect(socketId: string) {
     if (!this.callBySocket.has(socketId) || this.graceTimers.has(socketId))
@@ -397,6 +436,58 @@ export class CallService implements OnModuleDestroy {
     if (this.callByScope.get(key) === call.id) this.callByScope.delete(key);
     this.publishScope(call, true);
     this.logger.log(`Call ${call.id} ended (${reason})`);
+    void this.recordHistory(call, reason);
+  }
+
+  /**
+   * The call's line in its chat's history (call-log.ts): saved by the scope's resolver after the call is over, then
+   * everyone who rang or joined is told to refresh that chat. Never affects the call: a failure is only logged.
+   */
+  private async recordHistory(call: ActiveCall, reason: CallEndReason) {
+    const resolver = this.resolvers.get(call.scope);
+    if (!resolver?.recordCall || reason === 'moved') return;
+    const endedAt = new Date();
+    const log: CallLog = {
+      type: CALL_LOG_TYPE,
+      v: 1,
+      callId: call.id,
+      mode: call.mode,
+      media: call.kind,
+      caller: { userId: call.caller.userId, name: call.caller.name },
+      outcome: call.startedAt
+        ? 'COMPLETED'
+        : reason === 'declined'
+          ? 'DECLINED'
+          : reason === 'cancelled'
+            ? 'CANCELLED'
+            : 'NO_ANSWER',
+      startedAt: call.startedAt?.toISOString() ?? null,
+      endedAt: endedAt.toISOString(),
+      durationSec: call.startedAt
+        ? Math.max(
+            0,
+            Math.round((endedAt.getTime() - call.startedAt.getTime()) / 1000),
+          )
+        : 0,
+      joined: [...call.joined].map(([userId, name]) => ({ userId, name })),
+    };
+    try {
+      await resolver.recordCall(call.scopeId, log);
+      const told = new Set([
+        ...call.joined.keys(),
+        ...call.rang,
+        ...call.audience,
+      ]);
+      for (const userId of told)
+        this.emitter?.toUser(userId, CALL_EVENTS.logged, {
+          scope: call.scope,
+          scopeId: call.scopeId,
+        });
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Call ${call.id}: history not saved: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   private stopRinging(call: ActiveCall, reason: RingStopReason) {
@@ -419,6 +510,12 @@ export class CallService implements OnModuleDestroy {
     };
     for (const userId of call.audience)
       this.emitter?.toUser(userId, CALL_EVENTS.scopeUpdate, update);
+    // The watchers (order staff) hear it too, without ringing. Someone in both gets it twice: the update is the same.
+    this.emitter?.toRoom?.(
+      callWatchRoom(call.scope),
+      CALL_EVENTS.scopeUpdate,
+      update,
+    );
   }
 
   private addParticipant(
@@ -428,6 +525,7 @@ export class CallService implements OnModuleDestroy {
     name: string,
     photo: string | null,
   ) {
+    if (!call.joined.has(userId)) call.joined.set(userId, name);
     const participant: CallParticipant = {
       socketId,
       userId,

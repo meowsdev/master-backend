@@ -18,6 +18,7 @@ import { Namespace, Socket } from 'socket.io';
 import { CallService } from './call.service';
 import { CallEmitter, CallUser } from './call.types';
 import {
+  CallActiveListDto,
   CallIdDto,
   CallMediaDto,
   CallScopeDto,
@@ -112,6 +113,16 @@ export class CallGateway
     }));
   }
 
+  @SubscribeMessage('call:active-list')
+  activeList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() dto: CallActiveListDto,
+  ) {
+    return this.run(client, (user) => ({
+      calls: this.calls.activeList(user, client.id, dto.scope),
+    }));
+  }
+
   // CallEmitter: how CallService reaches sockets.
   toUser(userId: string, event: string, payload: unknown) {
     this.server?.to(`user:${userId}`).emit(event, payload);
@@ -140,6 +151,14 @@ export class CallGateway
 
   leaveCallRoom(socketId: string, callId: string) {
     this.server?.in(socketId).socketsLeave(callRoom(callId));
+  }
+
+  toRoom(room: string, event: string, payload: unknown) {
+    this.server?.to(room).emit(event, payload);
+  }
+
+  joinRoom(socketId: string, room: string) {
+    this.server?.in(socketId).socketsJoin(room);
   }
 
   closeCallRoom(callId: string) {

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { ChatModule } from '../chat/chat.module';
+import { SupportChatModule } from '../support-chat/support-chat.module';
 import { CallController } from './call.controller';
 import { CallGateway } from './call.gateway';
 import { CallService } from './call.service';
@@ -15,7 +16,7 @@ import { SupportCallScope } from './scopes/support-call.scope';
  * ChatModule is imported only so its gateway (which logs sockets in) is created before this one on /chat.
  */
 @Module({
-  imports: [PrismaModule, ChatModule],
+  imports: [PrismaModule, ChatModule, SupportChatModule],
   controllers: [CallController],
   providers: [
     OrderCallScope,

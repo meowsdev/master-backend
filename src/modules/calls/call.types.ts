@@ -5,6 +5,7 @@
  * Each scope has one resolver (CallScopeResolver) that decides who may call there, who rings, and how people are
  * named. Everything else (ringing, joining, leaving, relaying WebRTC signals) is shared, in CallService.
  */
+import type { CallLog } from './call-log';
 
 /** Where a call was started from. Add a value here and a resolver in ./scopes to put calls somewhere new. */
 export const CALL_SCOPES = ['ORDER', 'SUPPORT'] as const;
@@ -48,6 +49,16 @@ export interface CallScopeResolver {
   readonly scope: CallScope;
   readonly mode: CallMode;
   resolve(user: CallUser, scopeId: string): Promise<CallScopeAccess>;
+  /**
+   * Saves the call's history line in the scope's chat once the call is over (call-log.ts), and alerts the people who
+   * missed it. Optional: a scope without it keeps no history. Called after the call ended; a failure is only logged.
+   */
+  recordCall?(scopeId: string, log: CallLog): Promise<void>;
+  /**
+   * GROUP scopes: may this person see every call running in the scope without ringing (order staff watching all
+   * orders' "In call" badges)? Optional: without it a person only sees the calls they were told about.
+   */
+  canWatchAll?(user: CallUser): boolean;
 }
 
 export const CALL_SCOPE_RESOLVERS = Symbol('CALL_SCOPE_RESOLVERS');
@@ -115,6 +126,8 @@ export const CALL_EVENTS = {
   signal: 'call:signal',
   ended: 'call:ended',
   scopeUpdate: 'call:scope-update',
+  /** A call's history line was saved in its chat: the people in it refresh that chat. { scope, scopeId } */
+  logged: 'call:logged',
 } as const;
 
 /** How CallService reaches sockets. The gateway implements it; tests use a fake. */
@@ -130,4 +143,10 @@ export interface CallEmitter {
   joinCallRoom(socketId: string, callId: string): void;
   leaveCallRoom(socketId: string, callId: string): void;
   closeCallRoom(callId: string): void;
+  /** Sends to a named room (the watchers of a scope). Optional so test fakes may leave it out. */
+  toRoom?(room: string, event: string, payload: unknown): void;
+  joinRoom?(socketId: string, room: string): void;
 }
+
+/** The socket room of the people who watch every call of a scope (canWatchAll), e.g. `calls:watch:ORDER`. */
+export const callWatchRoom = (scope: CallScope) => `calls:watch:${scope}`;
