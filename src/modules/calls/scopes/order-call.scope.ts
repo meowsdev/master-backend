@@ -26,25 +26,31 @@ export class OrderCallScope implements CallScopeResolver {
   constructor(private readonly prisma: PrismaService) {}
 
   async resolve(user: CallUser, orderId: string): Promise<CallScopeAccess> {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: {
-        referenceCode: true,
-        orderStatus: true,
-        customerId: true,
-        revisions: { select: { revisionStatus: true } },
-        customer: { select: { userId: true } },
-        provider: { select: { userId: true } },
-        technician: { select: { userId: true } },
-        service: {
-          select: {
-            name: true,
-            categoryId: true,
-            category: { select: { name: true } },
+    const [order, me] = await Promise.all([
+      this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: {
+          referenceCode: true,
+          orderStatus: true,
+          customerId: true,
+          revisions: { select: { revisionStatus: true } },
+          customer: { select: { userId: true } },
+          provider: { select: { userId: true } },
+          technician: { select: { userId: true } },
+          service: {
+            select: {
+              name: true,
+              categoryId: true,
+              category: { select: { name: true } },
+            },
           },
         },
-      },
-    });
+      }),
+      this.prisma.user.findUnique({
+        where: { id: user.id },
+        select: { profilePhoto: true },
+      }),
+    ]);
     if (!order) throw new NotFoundException('Order not found');
 
     const handlers = [
@@ -93,6 +99,7 @@ export class OrderCallScope implements CallScopeResolver {
           .join(' · ') || 'Order call',
       maxParticipants: ORDER_CALL_MAX,
       displayName: user.name?.trim() || 'User',
+      displayPhoto: me?.profilePhoto ?? null,
     };
   }
 }

@@ -36,6 +36,8 @@ export interface CallScopeAccess {
   maxParticipants: number;
   /** How this user is shown to the others in the call (e.g. staff in a support call are just "Support"). */
   displayName: string;
+  /** This user's picture in the call (profile photo; staff in a support call show the company logo). null = initial. */
+  displayPhoto?: string | null;
 }
 
 /**
@@ -55,6 +57,8 @@ export interface CallParticipant {
   socketId: string;
   userId: string;
   name: string;
+  /** Picture URL as stored (profile photo or company logo); null = show the initial. */
+  photo: string | null;
   joinedAt: string;
   muted: boolean;
   cameraOff: boolean;
@@ -68,7 +72,7 @@ export interface CallSummary {
   mode: CallMode;
   kind: CallKind;
   title: string;
-  caller: { userId: string; name: string };
+  caller: { userId: string; name: string; photo?: string | null };
   createdAt: string;
   /** When a second person joined; null while it is still only ringing. */
   startedAt: string | null;

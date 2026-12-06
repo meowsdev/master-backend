@@ -28,7 +28,10 @@ export class SupportCallScope implements CallScopeResolver {
   async resolve(user: CallUser, threadId: string): Promise<CallScopeAccess> {
     const thread = await this.prisma.supportThread.findUnique({
       where: { id: threadId },
-      select: { memberId: true, member: { select: { name: true } } },
+      select: {
+        memberId: true,
+        member: { select: { name: true, profilePhoto: true } },
+      },
     });
     if (!thread) throw new NotFoundException('Conversation not found');
 
@@ -37,11 +40,17 @@ export class SupportCallScope implements CallScopeResolver {
       throw new ForbiddenException('This conversation is not yours');
 
     if (isStaff) {
+      // Staff are "Support" to the member, so they show the company logo, as the support chat does.
+      const company = await this.prisma.companyProfile.findUnique({
+        where: { id: 'default' },
+        select: { logoUrl: true },
+      });
       return {
         ringUserIds: [thread.memberId],
         title: 'Support',
         maxParticipants: 2,
         displayName: 'Support',
+        displayPhoto: company?.logoUrl ?? null,
       };
     }
 
@@ -59,6 +68,7 @@ export class SupportCallScope implements CallScopeResolver {
       title: `Support call · ${memberName}`,
       maxParticipants: 2,
       displayName: memberName,
+      displayPhoto: thread.member?.profilePhoto ?? null,
     };
   }
 }

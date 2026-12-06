@@ -41,7 +41,7 @@ interface ActiveCall {
   mode: CallMode;
   kind: CallKind;
   title: string;
-  caller: { userId: string; name: string };
+  caller: { userId: string; name: string; photo?: string | null };
   createdAt: Date;
   startedAt: Date | null;
   maxParticipants: number;
@@ -135,7 +135,11 @@ export class CallService implements OnModuleDestroy {
       mode: resolver.mode,
       kind,
       title: access.title,
-      caller: { userId: user.id, name: access.displayName },
+      caller: {
+        userId: user.id,
+        name: access.displayName,
+        photo: access.displayPhoto ?? null,
+      },
       createdAt: new Date(),
       startedAt: null,
       maxParticipants: access.maxParticipants,
@@ -147,7 +151,13 @@ export class CallService implements OnModuleDestroy {
 
     this.calls.set(call.id, call);
     this.callByScope.set(scopeKey(scope, scopeId), call.id);
-    this.addParticipant(call, socketId, user.id, access.displayName);
+    this.addParticipant(
+      call,
+      socketId,
+      user.id,
+      access.displayName,
+      access.displayPhoto ?? null,
+    );
 
     const summary = this.summary(call);
     for (const userId of call.ringing)
@@ -209,6 +219,7 @@ export class CallService implements OnModuleDestroy {
       socketId,
       user.id,
       access.displayName,
+      access.displayPhoto ?? null,
     );
     if (!call.startedAt && this.distinctPeople(call) > 1)
       call.startedAt = new Date();
@@ -415,11 +426,13 @@ export class CallService implements OnModuleDestroy {
     socketId: string,
     userId: string,
     name: string,
+    photo: string | null,
   ) {
     const participant: CallParticipant = {
       socketId,
       userId,
       name,
+      photo,
       joinedAt: new Date().toISOString(),
       muted: false,
       cameraOff: call.kind !== 'VIDEO',
