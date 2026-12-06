@@ -126,12 +126,20 @@ const asArray = (value: unknown): unknown[] =>
 const text = (value: unknown, max: number) =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
 
-/** An http(s) address (an upload, a store page, a video), or null. */
+/**
+ * An http(s) address (an upload, a store page, a video), or null. An address typed without its scheme
+ * ("play.google.com/store/apps/...", "www.facebook.com/page") gets https:// instead of being dropped, which used to
+ * leave the store badges and social icons silently unlinked.
+ */
 export function safeUrl(value: unknown): string | null {
   const raw = text(value, 500);
   if (!raw) return null;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(raw); // "host:8080/..." is a port, not a scheme
+  const withScheme = hasScheme ? raw : `https://${raw.replace(/^\/+/, '')}`;
   try {
-    const url = new URL(raw);
+    const url = new URL(withScheme);
+    // Without a scheme it must still look like a web address (a dotted host), not a stray word.
+    if (!hasScheme && !url.hostname.includes('.')) return null;
     return url.protocol === 'http:' || url.protocol === 'https:'
       ? url.toString()
       : null;

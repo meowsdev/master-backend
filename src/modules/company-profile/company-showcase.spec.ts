@@ -47,6 +47,21 @@ describe('cleanShowcase: what an admin saves for the Support drawer', () => {
     expect(safeUrl('https://youtu.be/abc')).toBe('https://youtu.be/abc');
     expect(safeUrl('javascript:alert(1)')).toBeNull();
     expect(safeUrl('not a link')).toBeNull();
+    // Typed without https:// (the admin's usual paste): https is added instead of the link being dropped.
+    expect(safeUrl('play.google.com/store/apps/details?id=app.supeer')).toBe(
+      'https://play.google.com/store/apps/details?id=app.supeer',
+    );
+    expect(safeUrl('www.facebook.com/supeer')).toBe(
+      'https://www.facebook.com/supeer',
+    );
+    expect(safeUrl('apps.apple.com/app/id123')).toBe(
+      'https://apps.apple.com/app/id123',
+    );
+    expect(safeUrl('www.supeer.app:8080/x')).toBe(
+      'https://www.supeer.app:8080/x',
+    );
+    expect(safeUrl('justaword')).toBeNull();
+    expect(safeUrl('ftp://example.com/file')).toBeNull();
     expect(safePhone('16516')).toBe('16516');
     expect(safePhone('+880 1700-000000')).toBe('+8801700000000');
     expect(safePhone('call us')).toBeNull();
