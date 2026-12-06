@@ -51,6 +51,7 @@ import { OrderTimingModule } from './modules/order-timing/order-timing.module';
 import { BroadcastModule } from './modules/broadcast/broadcast.module';
 import { WelcomeBannerModule } from './modules/welcome-banner/welcome-banner.module';
 import { AdminRequestsModule } from './modules/admin-requests/admin-requests.module';
+import { CallsModule } from './modules/calls/calls.module';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { AdminRequestsModule } from './modules/admin-requests/admin-requests.mod
     AdminRequestsModule,
     ChatModule,
     SupportChatModule,
+    CallsModule,
     ProviderServiceAreasModule,
     PublicProfileModule,
     AdminMembersModule,

@@ -11,6 +11,8 @@ import type { SupportMessageType } from './dto/support-chat.dto';
 
 /** Platform staff who answer on the support side of every thread. */
 const STAFF_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT];
+/** The same list, for the support calls (modules/calls), so both always ring / answer the same people. */
+export const SUPPORT_STAFF_ROLES: readonly UserRole[] = STAFF_ROLES;
 /** The people staff can write to. */
 const MEMBER_ROLES: UserRole[] = [UserRole.PROVIDER, UserRole.TECHNICIAN, UserRole.CUSTOMER];
 
