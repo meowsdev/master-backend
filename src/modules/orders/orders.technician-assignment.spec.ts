@@ -6,8 +6,9 @@ import { OrdersService } from './orders.service';
 const service = new OrdersService({} as never, {} as never);
 const technicianId = 'c1b5f10e-656a-4d4f-8f63-7c5d60fb3d5d';
 
-describe('assigning a technician to an order is ADMIN only', () => {
-  const nonAdmins = [UserRole.CUSTOMER, UserRole.PROVIDER, UserRole.COUNSELOR, UserRole.TECHNICIAN, UserRole.MANAGER, UserRole.SUPPORT];
+// ADMIN and counselors (fixed set since 2026-12-07) may; nobody else.
+describe('assigning a technician to an order is ADMIN (and counselor) only', () => {
+  const nonAdmins = [UserRole.CUSTOMER, UserRole.PROVIDER, UserRole.TECHNICIAN, UserRole.MANAGER, UserRole.SUPPORT];
 
   it.each(nonAdmins)('%s cannot set technicianId when updating an order', async (role) => {
     await expect(

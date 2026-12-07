@@ -6,10 +6,11 @@ import {
   SELF_SERVICE_SIGNUP_ROLES,
 } from './role-policy';
 
-describe('role policy: technicians are managed by an ADMIN only', () => {
-  it('lets only ADMIN manage technicians', () => {
+// ADMIN, and counselors (their fixed set includes technicians since 2026-12-07).
+describe('role policy: technicians are managed by an ADMIN (and counselors) only', () => {
+  it('lets only ADMIN and COUNSELOR manage technicians', () => {
     for (const role of Object.values(UserRole)) {
-      expect(canManageTechnicians(role)).toBe(role === UserRole.ADMIN);
+      expect(canManageTechnicians(role)).toBe(role === UserRole.ADMIN || role === UserRole.COUNSELOR);
     }
   });
 
@@ -18,10 +19,9 @@ describe('role policy: technicians are managed by an ADMIN only', () => {
     expect(canManageTechnicians(null)).toBe(false);
   });
 
-  it('throws Forbidden for providers, counselors, customers, technicians, managers and support', () => {
+  it('throws Forbidden for providers, customers, technicians, managers and support', () => {
     for (const role of [
       UserRole.PROVIDER,
-      UserRole.COUNSELOR,
       UserRole.CUSTOMER,
       UserRole.TECHNICIAN,
       UserRole.MANAGER,

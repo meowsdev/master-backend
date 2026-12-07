@@ -38,9 +38,10 @@ describe('protectContactDetails', () => {
     expect(first.user.mobileNumber).toBe('017****2222');
   });
 
-  it('lets only an admin see full numbers', () => {
+  it('lets only an admin and counselors (fixed set, 2026-12-07) see full numbers', () => {
     expect(canSeeFullPhoneNumbers('ADMIN')).toBe(true);
-    for (const role of ['MANAGER', 'SUPPORT', 'HR', 'COUNSELOR', 'CUSTOMER', 'PROVIDER', 'TECHNICIAN']) {
+    expect(canSeeFullPhoneNumbers('COUNSELOR')).toBe(true);
+    for (const role of ['MANAGER', 'SUPPORT', 'HR', 'CUSTOMER', 'PROVIDER', 'TECHNICIAN']) {
       expect(canSeeFullPhoneNumbers(role)).toBe(false);
     }
   });

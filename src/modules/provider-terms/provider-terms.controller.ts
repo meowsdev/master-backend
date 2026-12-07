@@ -33,7 +33,13 @@ export class ProviderTermsController {
 
   @CounselorMay('canReviewKyc')
   @Get('provider-terms/current')
-  @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN, UserRole.ADMIN, UserRole.MANAGER)
+  @Roles(
+    UserRole.PROVIDER,
+    UserRole.CUSTOMER,
+    UserRole.TECHNICIAN,
+    UserRole.ADMIN,
+    UserRole.MANAGER,
+  )
   @ApiOperation({
     summary: 'The provider terms in force now (shown before sending a KYC)',
   })
@@ -65,7 +71,7 @@ export class ProviderTermsController {
     return this.terms.accept(req.user.id, dto.version);
   }
 
-  @CounselorMay('canReviewKyc')
+  // Admin only (owner, 2026-12-07): counselors approve providers, but the terms stay the admin's.
   @Get('admin/provider-terms')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
@@ -75,7 +81,6 @@ export class ProviderTermsController {
     return this.terms.versions();
   }
 
-  @CounselorMay('canReviewKyc')
   @Post('admin/provider-terms')
   @Roles(UserRole.ADMIN)
   @ApiOperation({

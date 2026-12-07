@@ -54,11 +54,40 @@ export function toCounselorPermissions(value: unknown): CounselorPermissions {
 }
 
 /*
- * The live switches, kept in memory so every check (guards, services, sync helpers) is instant. Loaded at start-up and
- * refreshed every few seconds by CounselorPermissionsService, and at once when an admin saves. Until loaded, all off:
- * fails closed.
+ * What every counselor may do, fixed (owner, 2026-12-07: the admin's switch panel was closed). Counselors work the
+ * orders and support exactly as an admin does, on the same screens:
+ * - orders: create, send to a provider, status, hold, quotation, cost review, revision, request approvals, handover;
+ * - support: chat, member details, add members and technicians, verification papers and approving providers, ban,
+ *   full phone numbers, the Due and level chips.
+ * Never: services, commission, payouts, earnings, level settings, review moderation, broadcasts, the welcome banner,
+ * the company profile, staff.
  */
-let current: CounselorPermissions = NO_COUNSELOR_PERMISSIONS;
+export const COUNSELOR_FIXED_PERMISSIONS: CounselorPermissions = toCounselorPermissions({
+  canChatWithMembers: true,
+  canViewMemberDetails: true,
+  canAddMembers: true,
+  canBanMembers: true,
+  canManageTechnicians: true,
+  canCreateOrders: true,
+  canAssignOrders: true,
+  canSendToRevision: true,
+  canReviewExpenses: true,
+  canManageDues: true,
+  canViewLevels: true,
+  canViewKyc: true,
+  canReviewKyc: true,
+  canHoldOrders: true,
+  canChangeOrderStatus: true,
+  canIssueQuotations: true,
+  canSeePhoneNumbers: true,
+  canHandoverOrders: true,
+});
+
+/*
+ * The permissions every check (guards, services, sync helpers) reads, in memory so it is instant. Always the fixed set
+ * above; tests may swap it.
+ */
+let current: CounselorPermissions = COUNSELOR_FIXED_PERMISSIONS;
 
 export const setCounselorPermissionsCache = (permissions: CounselorPermissions) => {
   current = permissions;

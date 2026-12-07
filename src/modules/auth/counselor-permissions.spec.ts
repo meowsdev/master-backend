@@ -4,6 +4,7 @@ import { UserRole } from '@prisma/client';
 import { canSeeFullPhoneNumbers } from '../../common/contact-privacy';
 import { isSupportStaff, supportStaffRoles } from '../support-chat/support-chat.service';
 import {
+  COUNSELOR_FIXED_PERMISSIONS,
   COUNSELOR_MAY_KEY,
   NO_COUNSELOR_PERMISSIONS,
   counselorMay,
@@ -24,6 +25,18 @@ function guardFor(roles: UserRole[], counselorKeys?: string[]) {
 
 describe('counselor permissions', () => {
   afterEach(() => setCounselorPermissionsCache(NO_COUNSELOR_PERMISSIONS));
+
+  it('fixed set (owner, 2026-12-07): orders and support like an admin, never money, services or staff', () => {
+    setCounselorPermissionsCache(COUNSELOR_FIXED_PERMISSIONS);
+    for (const key of ['canChangeOrderStatus', 'canHoldOrders', 'canIssueQuotations', 'canHandoverOrders', 'canChatWithMembers', 'canReviewKyc', 'canBanMembers', 'canSeePhoneNumbers'] as const) {
+      expect(counselorMay(UserRole.COUNSELOR, key)).toBe(true);
+    }
+    for (const key of ['canManageServices', 'canSetCommission', 'canManagePayouts', 'canViewEarnings', 'canManageLevels', 'canModerateReviews', 'canSendBroadcasts', 'canManageWelcomeBanner', 'canEditCompanyProfile'] as const) {
+      expect(counselorMay(UserRole.COUNSELOR, key)).toBe(false);
+    }
+    expect(isSupportStaff(UserRole.COUNSELOR)).toBe(true);
+    expect(isStatusStaff(UserRole.COUNSELOR)).toBe(true);
+  });
 
   it('reads stored switches safely: unknown keys dropped, only true is on', () => {
     const permissions = toCounselorPermissions({ canManagePayouts: true, canViewKyc: 'yes', canManageStaff: true });
