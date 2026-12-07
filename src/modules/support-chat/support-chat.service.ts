@@ -217,14 +217,32 @@ export class SupportChatService {
     return { threadId: thread.id };
   }
 
-  async getMessages(viewer: Viewer, threadId: string) {
+  /**
+   * Oldest first. With `limit` (the web's scrolling): the newest `limit` messages, or those just older than `before`.
+   * Without it, as it always was (the first 500), for clients that do not page.
+   */
+  async getMessages(viewer: Viewer, threadId: string, page: { limit?: number; before?: string } = {}) {
     const thread = await this.loadAuthorizedThread(viewer, threadId);
-    const messages = await this.prisma.supportMessage.findMany({
-      where: { threadId },
-      orderBy: { createdAt: 'asc' },
-      take: 500,
-      select: { id: true, text: true, type: true, fileUrl: true, createdAt: true, senderId: true },
-    });
+    const select = { id: true, text: true, type: true, fileUrl: true, createdAt: true, senderId: true } as const;
+    let messages;
+    if (page.limit) {
+      const cursor = page.before
+        ? await this.prisma.supportMessage.findFirst({ where: { id: page.before, threadId }, select: { id: true, createdAt: true } })
+        : null;
+      if (page.before && !cursor) return [];
+      const newestFirst = await this.prisma.supportMessage.findMany({
+        where: {
+          threadId,
+          ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}),
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: page.limit,
+        select,
+      });
+      messages = newestFirst.reverse();
+    } else {
+      messages = await this.prisma.supportMessage.findMany({ where: { threadId }, orderBy: { createdAt: 'asc' }, take: 500, select });
+    }
     // Members only learn "this is from Support", never which staff member wrote it.
     return messages.map(({ senderId, ...message }) => ({ ...message, fromSupport: senderId !== thread.memberId }));
   }

@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class OpenSupportThreadDto {
   @IsUUID()
@@ -37,4 +38,19 @@ export class SupportDirectoryQueryDto {
   @IsString()
   @MaxLength(60)
   search?: string;
+}
+
+/** Paging a thread's messages (scrolling up). Both left out: the old answer, unchanged. */
+export class SupportMessagesPageDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  /** Only messages older than this one. */
+  @IsOptional()
+  @IsUUID()
+  before?: string;
 }

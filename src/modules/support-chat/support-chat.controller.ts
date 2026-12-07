@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { OpenSupportThreadDto, SendSupportMessageDto, SupportDirectoryQueryDto } from './dto/support-chat.dto';
+import { OpenSupportThreadDto, SendSupportMessageDto, SupportDirectoryQueryDto, SupportMessagesPageDto } from './dto/support-chat.dto';
 import { SupportChatService } from './support-chat.service';
 
 interface AuthenticatedRequest {
@@ -52,8 +52,8 @@ export class SupportChatController {
   }
 
   @Get('threads/:threadId/messages')
-  messages(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string) {
-    return this.support.getMessages(req.user, threadId);
+  messages(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string, @Query() page: SupportMessagesPageDto) {
+    return this.support.getMessages(req.user, threadId, page);
   }
 
   @Post('threads/:threadId/messages')

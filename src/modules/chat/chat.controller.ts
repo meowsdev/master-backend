@@ -63,6 +63,11 @@ export class ChatHistoryQueryDto {
   @IsOptional()
   @IsString()
   orderId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Paging: only messages older than this message (offset is then ignored)' })
+  @IsOptional()
+  @IsUUID()
+  before?: string;
 }
 
 /** Which order tab of the conversation was read; omit for the conversation as a whole. */
@@ -274,6 +279,7 @@ export class ChatController {
       query.offset,
       req.user.id,
       query.orderId,
+      query.before,
     );
   }
 

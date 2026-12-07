@@ -35,6 +35,29 @@ describe('SupportChatService', () => {
     expect(messages[1]).not.toHaveProperty('senderId');
   });
 
+  it('pages: newest `limit` first, returned oldest first; older than `before`; unpaged call unchanged', async () => {
+    const { prisma, service } = build();
+    prisma.supportMessage.findMany.mockResolvedValueOnce([
+      { id: 'b', text: 'newer', createdAt: new Date(2), senderId: 'admin-1' },
+      { id: 'a', text: 'older', createdAt: new Date(1), senderId: 'member-1' },
+    ]);
+    const page = await service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1', { limit: 2 });
+    expect(page.map((message) => message.id)).toEqual(['a', 'b']);
+    expect(prisma.supportMessage.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 2, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }));
+
+    (prisma.supportMessage as Record<string, jest.Mock>).findFirst = jest.fn().mockResolvedValue({ id: 'a', createdAt: new Date(1) });
+    await service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1', { limit: 2, before: 'a' });
+    expect(prisma.supportMessage.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ OR: [{ createdAt: { lt: new Date(1) } }, { createdAt: new Date(1), id: { lt: 'a' } }] }) }),
+    );
+
+    (prisma.supportMessage as Record<string, jest.Mock>).findFirst.mockResolvedValueOnce(null);
+    await expect(service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1', { limit: 2, before: 'gone' })).resolves.toEqual([]);
+
+    await service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1');
+    expect(prisma.supportMessage.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ orderBy: { createdAt: 'asc' }, take: 500 }));
+  });
+
   it('keeps the directory and thread opening for staff', async () => {
     const { service } = build();
     await expect(service.listDirectory({ id: 'u', role: 'PROVIDER' }, 'CUSTOMER')).rejects.toBeInstanceOf(ForbiddenException);

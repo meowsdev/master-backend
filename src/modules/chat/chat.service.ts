@@ -233,6 +233,8 @@ export class ChatService {
     offset = 0,
     currentUserId?: string,
     orderId?: string,
+    /** Paging (scrolling up): only messages older than this one. Without it: the newest, as before. */
+    before?: string,
   ) {
     const tabFilter =
       orderId === undefined ? {} : { orderId: orderId === 'general' ? null : orderId };
@@ -252,17 +254,22 @@ export class ChatService {
       });
     }
 
+    const cursor = before
+      ? await this.prisma.message.findFirst({ where: { id: before, sessionId }, select: { id: true, createdAt: true } })
+      : null;
+    // An unknown cursor (deleted, or from another chat) means nothing older can be found.
+    if (before && !cursor) return [];
     const messages = await this.prisma.message.findMany({
       where: {
         sessionId,
         isDeleted: false,
         ...tabFilter,
+        // Older than the cursor; the id breaks a tie between messages of the same moment.
+        ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}),
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
+      orderBy: cursor ? [{ createdAt: 'desc' }, { id: 'desc' }] : { createdAt: 'desc' },
       take: limit,
-      skip: offset,
+      skip: cursor ? 0 : offset,
       include: {
         sender: { select: SENDER_SELECT },
       },
