@@ -1731,3 +1731,18 @@ model SmsLog {
   @@index([purpose, createdAt])
   @@index([status, createdAt])
 }
+
+/// The website's information pages an admin writes in Settings (owner, 2026-12-07; needed for the SSLCommerz
+/// application): ABOUT, CONTACT, TERMS, PRIVACY, REFUND, DELIVERY. One row per page, created on its first save.
+model SitePage {
+  key         String   @id @db.VarChar(40)
+  title       String   @db.VarChar(200)
+  /// The opening paragraph(s), before the sections.
+  intro       String   @default("")
+  /// [{ heading, body }]: each part of the page, its text as written (line breaks kept).
+  sections    Json     @default("[]")
+  /// CONTACT only: { address, phone, email, hours }.
+  contact     Json?
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}

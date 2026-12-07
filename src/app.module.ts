@@ -30,6 +30,7 @@ import { PlatformSettingsModule } from './modules/platform-settings/platform-set
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
 import { UnservedOrderRequestsModule } from './modules/unserved-order-requests/unserved-order-requests.module';
 import { ProviderTermsModule } from './modules/provider-terms/provider-terms.module';
+import { SitePagesModule } from './modules/site-pages/site-pages.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { OrderPaymentTipModule } from './modules/order-payment-tip/order-payment-tip.module';
 import { OrderExtraChargeModule } from './modules/order-extra-charge/order-extra-charge.module';
@@ -90,6 +91,7 @@ import { CallsModule } from './modules/calls/calls.module';
     CompanyProfileModule,
     UnservedOrderRequestsModule,
     ProviderTermsModule,
+    SitePagesModule,
     UploadsModule,
     OrderPaymentTipModule,
     OrderExtraChargeModule,
