@@ -9,6 +9,23 @@ export class OrderQuoteScheduler {
 
   constructor(private readonly quotes: OrderQuoteService) {}
 
+  /** Prices sent to customers who have not verified their number are accepted 15 minutes after they were sent. */
+  @Cron(CronExpression.EVERY_MINUTE)
+  async acceptForUnverified(): Promise<void> {
+    try {
+      const accepted = await this.quotes.autoAcceptUnverifiedQuotes();
+      if (accepted > 0)
+        this.logger.log(
+          `Accepted ${accepted} price(s) for unverified customers after 15 minutes`,
+        );
+    } catch (error) {
+      this.logger.error(
+        'Accepting prices for unverified customers failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
   @Cron(CronExpression.EVERY_10_MINUTES)
   async tick(): Promise<void> {
     try {

@@ -8,6 +8,7 @@ import {
   buildQuoteItems,
   OrderQuoteService,
   QUOTATION_AUTO_HOLD_REASON,
+  UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES,
 } from './order-quote.service';
 
 const order = (overrides: Record<string, unknown> = {}) => ({
@@ -305,5 +306,33 @@ describe('OrderQuoteService', () => {
       findMany.mockResolvedValue([]);
       await expect(service.holdExpiredQuotations(now)).resolves.toBe(0);
     });
+  });
+});
+
+describe('OrderQuoteService.autoAcceptUnverifiedQuotes', () => {
+  const now = new Date('2026-12-07T12:00:00Z');
+
+  it('accepts a price an unverified customer left 15 minutes, as if they pressed Accept', async () => {
+    const { service, prisma, tx } = setup(order({ isOnHold: true, holdReason: QUOTATION_AUTO_HOLD_REASON, isTimed: false }));
+    (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
+
+    await expect(service.autoAcceptUnverifiedQuotes(now)).resolves.toBe(1);
+
+    const query = (prisma.orderQuote as Record<string, jest.Mock>).findMany.mock.calls[0][0];
+    expect(query.where.createdAt.lte).toEqual(new Date(now.getTime() - UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES * 60_000));
+    expect(query.where.order.customer).toEqual({ user: { isVerified: false } });
+    expect(tx.orderQuote.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: 'q1', status: 'PENDING', order: { customer: { user: { isVerified: false } } } }), data: { status: 'ACCEPTED', respondedAt: now } }),
+    );
+    const data = tx.order.update.mock.calls[0][0].data;
+    expect(data).toMatchObject(acceptedQuotePrices(2000, 0, 12));
+    expect(data).toMatchObject({ isOnHold: false, holdReason: null });
+  });
+
+  it('leaves it when the customer answered or verified in between', async () => {
+    const { service, prisma, tx } = setup(order(), { id: 'q1', orderId: 'o1', totalAmount: 2000 }, 0);
+    (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
+    await expect(service.autoAcceptUnverifiedQuotes(now)).resolves.toBe(0);
+    expect(tx.order.update).not.toHaveBeenCalled();
   });
 });

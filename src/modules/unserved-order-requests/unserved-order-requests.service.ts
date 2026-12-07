@@ -42,37 +42,74 @@ export class UnservedOrderRequestsService {
     private readonly locations: LocationsService,
   ) {}
 
-  /** Saves the request. Never throws: the customer is told "not covered" either way. Returns its id, or null. */
+  /**
+   * Saves the request. Never throws: the customer is told "not covered" either way. Returns its id, or null.
+   * The same customer asking again for the same service in the same area (pressing the button again) while their
+   * request is still OPEN gets that request back, brought up to date, never a second copy (owner, 2026-12-07). A
+   * different service or area is a new request.
+   */
   async record(draft: UnservedOrderDraft): Promise<string | null> {
     try {
-      const row = await this.prisma.unservedOrderRequest.create({
-        data: {
-          customerUserId: draft.customerUserId,
-          createdByRole: draft.createdByRole,
-          createdById: draft.createdById ?? null,
-          categoryId: draft.categoryId ?? null,
-          serviceId: draft.serviceId ?? null,
-          serviceName: draft.serviceName.slice(0, 200),
-          districtId: draft.districtId,
-          upazilaId: draft.upazilaId,
-          addressDetail: draft.addressDetail?.trim() || null,
-          scheduledDate: draft.scheduledDate
-            ? new Date(`${draft.scheduledDate}T00:00:00.000Z`)
-            : null,
-          timeSlot: draft.timeSlot ?? null,
-          description: draft.description?.trim() || null,
-          lines: (draft.lines ?? []) as Prisma.InputJsonValue,
-          totalAmount: draft.totalAmount ?? null,
-        },
-        select: { id: true },
+      return await this.prisma.$transaction(async (tx) => {
+        // One at a time per customer, so a fast double press cannot slip two copies in.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`unserved:${draft.customerUserId}`}))`;
+        const details = this.detailsOf(draft);
+        const same = await tx.unservedOrderRequest.findFirst({
+          where: {
+            customerUserId: draft.customerUserId,
+            status: 'OPEN',
+            districtId: draft.districtId,
+            upazilaId: draft.upazilaId,
+            ...(draft.serviceId
+              ? { serviceId: draft.serviceId }
+              : { serviceId: null, serviceName: details.serviceName }),
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        });
+        if (same) {
+          await tx.unservedOrderRequest.update({
+            where: { id: same.id },
+            data: details,
+          });
+          return same.id;
+        }
+        const row = await tx.unservedOrderRequest.create({
+          data: {
+            customerUserId: draft.customerUserId,
+            districtId: draft.districtId,
+            upazilaId: draft.upazilaId,
+            serviceId: draft.serviceId ?? null,
+            ...details,
+          },
+          select: { id: true },
+        });
+        return row.id;
       });
-      return row.id;
     } catch (error) {
       this.logger.warn(
         `Unserved order request not saved: ${(error as Error).message}`,
       );
       return null;
     }
+  }
+
+  /** What a request asked for; the latest press wins when the same request comes again. */
+  private detailsOf(draft: UnservedOrderDraft) {
+    return {
+      createdByRole: draft.createdByRole,
+      createdById: draft.createdById ?? null,
+      categoryId: draft.categoryId ?? null,
+      serviceName: draft.serviceName.slice(0, 200),
+      addressDetail: draft.addressDetail?.trim() || null,
+      scheduledDate: draft.scheduledDate
+        ? new Date(`${draft.scheduledDate}T00:00:00.000Z`)
+        : null,
+      timeSlot: draft.timeSlot ?? null,
+      description: draft.description?.trim() || null,
+      lines: (draft.lines ?? []) as Prisma.InputJsonValue,
+      totalAmount: draft.totalAmount ?? null,
+    };
   }
 
   /** Staff list, newest first, with the customer's name and number (admins only see the number) and the place's names. */
@@ -89,6 +126,54 @@ export class UnservedOrderRequestsService {
       select: { id: true, name: true, mobileNumber: true },
     });
     const userById = new Map(users.map((user) => [user.id, user]));
+    // The row's picture: the service's own photo, else its main service's icon (emoji or picture).
+    const serviceIds = [
+      ...new Set(
+        rows
+          .map((row) => row.serviceId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const services = serviceIds.length
+      ? await this.prisma.service.findMany({
+          where: { id: { in: serviceIds } },
+          select: { id: true, imageUrl: true, categoryId: true },
+        })
+      : [];
+    const serviceById = new Map(
+      services.map((service) => [service.id, service]),
+    );
+    const categoryIds = [
+      ...new Set(
+        [
+          ...rows.map((row) => row.categoryId),
+          ...services.map((service) => service.categoryId),
+        ].filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const categories = categoryIds.length
+      ? await this.prisma.serviceCategory.findMany({
+          where: { id: { in: categoryIds } },
+          select: { id: true, iconUrl: true, imageUrl: true },
+        })
+      : [];
+    const categoryById = new Map(
+      categories.map((category) => [category.id, category]),
+    );
+    const pictureOf = (row: {
+      serviceId: string | null;
+      categoryId: string | null;
+    }) => {
+      const service = row.serviceId
+        ? serviceById.get(row.serviceId)
+        : undefined;
+      const category = categoryById.get(
+        row.categoryId ?? service?.categoryId ?? '',
+      );
+      return (
+        service?.imageUrl || category?.iconUrl || category?.imageUrl || null
+      );
+    };
     return rows.map((row) => {
       const district = this.locations
         .getDistricts()
@@ -100,6 +185,8 @@ export class UnservedOrderRequestsService {
       return {
         ...row,
         totalAmount: row.totalAmount === null ? null : Number(row.totalAmount),
+        /** The service's photo, or its main service's icon (an emoji or a picture link); null: none. */
+        servicePicture: pictureOf(row),
         districtName: district?.name ?? null,
         upazilaName: upazila?.name ?? null,
         // Under `mobileNumber`, so ContactPrivacyInterceptor hides the number from staff who are not admins.

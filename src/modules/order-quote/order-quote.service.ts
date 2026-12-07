@@ -44,6 +44,12 @@ export const QUOTATION_ACCEPT_HOURS = 72;
 export const QUOTATION_AUTO_HOLD_REASON =
   'Quotation not accepted within 72 hours';
 
+/**
+ * A customer who has not verified their number (OTP) cannot answer a price in the app, so a price sent to them is
+ * accepted by itself this long after it was sent (owner, 2026-12-07). A verified customer answers it as before.
+ */
+export const UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES = 15;
+
 /** The provider can price the job once they have taken it: after the visit, before or during the work. */
 const QUOTABLE_STATUSES: OrderStatus[] = [
   OrderStatus.ACCEPTED,
@@ -137,8 +143,10 @@ export const mustArriveBeforePricing = (order: {
   order.isTimed &&
   !order.arrivedAt &&
   order.bookingDetail !== null &&
-  slotWindow(order.bookingDetail.scheduledDate, order.bookingDetail.timeSlot) !==
-    null;
+  slotWindow(
+    order.bookingDetail.scheduledDate,
+    order.bookingDetail.timeSlot,
+  ) !== null;
 
 /** The customer reads and downloads these, so they cannot carry a phone number. */
 export function assertQuoteHasNoPhoneNumber(dto: CreateOrderQuoteDto) {
@@ -158,7 +166,12 @@ const liftAutoHold = (
 ): Prisma.OrderUpdateInput | null =>
   order.isOnHold && order.holdReason === QUOTATION_AUTO_HOLD_REASON
     ? // The time on hold moves the arrival / work deadline, so the hold never makes the provider late.
-      { isOnHold: false, holdReason: null, heldAt: null, ...shiftOnResume(order) }
+      {
+        isOnHold: false,
+        holdReason: null,
+        heldAt: null,
+        ...shiftOnResume(order),
+      }
     : null;
 
 /**
@@ -184,7 +197,10 @@ export class OrderQuoteService {
   async send(orderId: string, dto: CreateOrderQuoteDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
     const isQuotation = isQuotationOrder(order);
-    const isAdminOnQuotation = isQuotation && (actor.role === UserRole.ADMIN || counselorMay(actor.role, 'canIssueQuotations'));
+    const isAdminOnQuotation =
+      isQuotation &&
+      (actor.role === UserRole.ADMIN ||
+        counselorMay(actor.role, 'canIssueQuotations'));
     const isWorkingOnOrder =
       order.provider.userId === actor.id ||
       order.technician?.userId === actor.id;
@@ -305,6 +321,61 @@ export class OrderQuoteService {
       }
       return tx.orderQuote.findUniqueOrThrow({ where: { id: quoteId } });
     });
+  }
+
+  /**
+   * Unverified customers: every price still waiting 15 minutes after it was sent is accepted, exactly as if the
+   * customer had pressed Accept (the order gets the price; the 72-hour hold, if any, is lifted). A customer who
+   * verified meanwhile is left to answer. Returns how many prices it accepted.
+   */
+  async autoAcceptUnverifiedQuotes(now = new Date()): Promise<number> {
+    const cutoff = new Date(
+      now.getTime() - UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES * 60 * 1000,
+    );
+    const due = await this.prisma.orderQuote.findMany({
+      where: {
+        status: QuoteStatus.PENDING,
+        createdAt: { lte: cutoff },
+        order: {
+          isPricePending: true,
+          orderStatus: { in: QUOTABLE_STATUSES },
+          customer: { user: { isVerified: false } },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, orderId: true, totalAmount: true },
+      take: 100,
+    });
+    let accepted = 0;
+    for (const quote of due) {
+      const order = await this.loadOrder(quote.orderId);
+      const done = await this.prisma.$transaction(async (tx) => {
+        // Only if still unanswered and the customer is still unverified (answered or verified in between: left alone).
+        const claimed = await tx.orderQuote.updateMany({
+          where: {
+            id: quote.id,
+            status: QuoteStatus.PENDING,
+            order: { customer: { user: { isVerified: false } } },
+          },
+          data: { status: QuoteStatus.ACCEPTED, respondedAt: now },
+        });
+        if (claimed.count === 0) return false;
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            ...acceptedQuotePrices(
+              Number(quote.totalAmount),
+              Number(order.advancePaid),
+              Number(order.commissionRate),
+            ),
+            ...(liftAutoHold(order) ?? {}),
+          },
+        });
+        return true;
+      });
+      if (done) accepted += 1;
+    }
+    return accepted;
   }
 
   /**
