@@ -27,4 +27,17 @@ describe('LocationsService', () => {
     expect(service.isValidLocation(9999, 9999)).toBe(false);
     expect(service.getUpazilas(9999)).toEqual([]);
   });
+
+  it('puts every district in one of the 8 divisions', () => {
+    expect(service.getDivisions()).toHaveLength(8);
+    const divisionIds = new Set(service.getDivisions().map((d) => d.id));
+    for (const district of service.getDistricts())
+      expect(divisionIds.has(district.divisionId!)).toBe(true);
+    expect(
+      service.getDistricts().find((d) => d.name === 'Dhaka')?.divisionId,
+    ).toBe(6);
+    expect(
+      service.getDistricts().find((d) => d.name === 'Sylhet')?.divisionId,
+    ).toBe(5);
+  });
 });

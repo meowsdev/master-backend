@@ -125,20 +125,26 @@ export class SupportChatService {
     const isProviders = role === 'PROVIDER';
     const members = await this.prisma.user.findMany({
       where: {
-        // The providers list also has customers who sent a verification to become a provider (they stay customers
-        // until approved), so an admin finds every request in one place.
-        ...(isProviders
-          ? { OR: [{ role: { in: ROLES_BY_DIRECTORY[role] } }, { role: UserRole.CUSTOMER, providerProfile: { kyc: KYC_REQUEST } }] }
-          : { role: { in: ROLES_BY_DIRECTORY[role] } }),
-        ...(term
-          ? {
-              OR: [
-                { name: { contains: term, mode: 'insensitive' } },
-                { username: { contains: term, mode: 'insensitive' } },
-                { mobileNumber: { contains: term } },
-              ],
-            }
-          : {}),
+        // Both conditions must hold. (They used to be two `OR` keys in one object, so a search replaced the providers
+        // list's own condition and found customers too.)
+        AND: [
+          // The providers list also has customers who sent a verification to become a provider (they stay customers
+          // until approved), so an admin finds every request in one place.
+          isProviders
+            ? { OR: [{ role: { in: ROLES_BY_DIRECTORY[role] } }, { role: UserRole.CUSTOMER, providerProfile: { kyc: KYC_REQUEST } }] }
+            : { role: { in: ROLES_BY_DIRECTORY[role] } },
+          ...(term
+            ? [
+                {
+                  OR: [
+                    { name: { contains: term, mode: 'insensitive' as const } },
+                    { username: { contains: term, mode: 'insensitive' as const } },
+                    { mobileNumber: { contains: term } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
       select: {
         id: true,
@@ -149,7 +155,16 @@ export class SupportChatService {
         role: true,
         status: true,
         isRestricted: true,
-        providerProfile: { select: { kyc: { select: { status: true, submittedAt: true } } } },
+        // Where they are, for the staff location filter: a customer's / technician's own district and upazila,
+        // a provider's work areas.
+        districtId: true,
+        upazilaId: true,
+        providerProfile: {
+          select: {
+            kyc: { select: { status: true, submittedAt: true } },
+            ...(isProviders ? { serviceAreas: { select: { districtId: true, upazilaId: true } } } : {}),
+          },
+        },
         supportThread: {
           select: {
             id: true,
@@ -185,7 +200,13 @@ export class SupportChatService {
         return {
           ...member,
           // Providers only: their verification, so the list can show requests and unverified providers.
-          ...(isProviders ? { kycStatus: directoryKycStatus(providerProfile?.kyc), kycSubmittedAt: providerProfile?.kyc?.submittedAt ?? null } : {}),
+          ...(isProviders
+            ? {
+                kycStatus: directoryKycStatus(providerProfile?.kyc),
+                kycSubmittedAt: providerProfile?.kyc?.submittedAt ?? null,
+                serviceAreas: (providerProfile as { serviceAreas?: { districtId: number; upazilaId: number }[] } | null)?.serviceAreas ?? [],
+              }
+            : {}),
           threadId: supportThread?.id ?? null,
           lastMessage,
           unreadCount,

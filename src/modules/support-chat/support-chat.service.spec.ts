@@ -79,8 +79,20 @@ describe('SupportChatService', () => {
     const rows = await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PROVIDER');
     expect(rows.map((row) => (row as { kycStatus?: string }).kycStatus)).toEqual(['APPROVED', 'REQUEST', 'NOT_SENT', 'NOT_SENT', 'REJECTED']);
     expect(rows[0]).not.toHaveProperty('providerProfile');
-    const where = (findMany.mock.calls[0] as [{ where: { OR?: unknown[] } }])[0].where;
-    expect(where.OR).toContainEqual({ role: 'CUSTOMER', providerProfile: { kyc: { status: 'PENDING', submittedAt: { not: null } } } });
+    const where = (findMany.mock.calls[0] as [{ where: { AND: { OR?: unknown[] }[] } }])[0].where;
+    expect(where.AND[0].OR).toContainEqual({ role: 'CUSTOMER', providerProfile: { kyc: { status: 'PENDING', submittedAt: { not: null } } } });
+  });
+
+  it('keeps the providers list to providers (and requests) when searching, so a customer number is not listed there', async () => {
+    const { service, prisma } = build();
+    const findMany = jest.fn().mockResolvedValue([]);
+    (prisma.user as Record<string, jest.Mock>).findMany = findMany;
+    await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PROVIDER', '01704347965');
+    const where = (findMany.mock.calls[0] as [{ where: { OR?: unknown; AND: { OR: unknown[] }[] } }])[0].where;
+    expect(where.OR).toBeUndefined();
+    expect(where.AND).toHaveLength(2);
+    expect(where.AND[0].OR).toContainEqual({ role: { in: ['PROVIDER'] } });
+    expect(where.AND[1].OR).toContainEqual({ mobileNumber: { contains: '01704347965' } });
   });
 
   it('keeps the customers list without verification fields', async () => {
