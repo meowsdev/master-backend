@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { counselorMay } from '../modules/auth/counselor-permissions';
 import { UserRole } from '@prisma/client';
 
 /** Platform staff may see contact details; customers, providers and technicians never see each other's. */
@@ -6,7 +7,7 @@ const STAFF_ROLES: string[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPOR
 export const canSeeContactDetails = (role?: string | null) => Boolean(role && STAFF_ROLES.includes(role));
 
 /** Only an admin sees other people's full phone numbers; everyone else sees them masked ("017****4585"). */
-export const canSeeFullPhoneNumbers = (role?: string | null) => role === UserRole.ADMIN;
+export const canSeeFullPhoneNumbers = (role?: string | null) => role === UserRole.ADMIN || counselorMay(role, 'canSeePhoneNumbers');
 
 /**
  * "+8801712344585" -> "017****4585": the local number's first three digits, four stars, the last four.

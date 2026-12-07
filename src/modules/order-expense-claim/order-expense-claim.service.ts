@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { ExpenseClaimStatus, ExtraChargeStatus, OrderStatus, Prisma, RevisionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -6,6 +7,9 @@ import { isOrderStaff } from '../auth/role-policy';
 import { commissionFor } from '../orders/orders.helpers';
 import { ApproveExpenseClaimDto, ExpenseItemDto, RejectExpenseClaimDto, SubmitExpenseClaimDto } from './dto/expense-claim.dto';
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from '../orders/auto-approver';
+
+/** Who reviews job costs as the company: ADMIN, or a counselor while the admin allows it (counselor-permissions.ts). */
+const reviewsCosts = (role: string) => role === UserRole.ADMIN || counselorMay(role, 'canReviewExpenses');
 
 type Actor = { id: string; role: UserRole | string };
 
@@ -62,7 +66,7 @@ export function approvedClaimData(input: {
 }): Prisma.OrderExpenseClaimUncheckedCreateInput {
   const items = cleanItems(input.items).filter((item) => item.amount > 0);
   const total = sumOf(items);
-  const submitterRole: ClaimStep['byRole'] = input.isFromTechnician ? 'TECHNICIAN' : input.submittedBy.role === UserRole.ADMIN ? 'ADMIN' : 'PROVIDER';
+  const submitterRole: ClaimStep['byRole'] = input.isFromTechnician ? 'TECHNICIAN' : reviewsCosts(input.submittedBy.role) ? 'ADMIN' : 'PROVIDER';
   return {
     orderId: input.orderId,
     submittedById: input.submittedBy.id,
@@ -218,11 +222,11 @@ export class OrderExpenseClaimService {
         claimedTotal: sumOf(items),
         isFromTechnician: isTechnician,
         status: isTechnician ? ExpenseClaimStatus.PROVIDER_REVIEW : ExpenseClaimStatus.PENDING,
-        history: [step('SUBMITTED', actor, isTechnician ? 'TECHNICIAN' : actor.role === UserRole.ADMIN ? 'ADMIN' : 'PROVIDER', items)] as unknown as Prisma.InputJsonValue,
+        history: [step('SUBMITTED', actor, isTechnician ? 'TECHNICIAN' : reviewsCosts(actor.role) ? 'ADMIN' : 'PROVIDER', items)] as unknown as Prisma.InputJsonValue,
       },
     });
     // A provider's costs wait for an admin: they hear of it at once (an admin's own are not announced to admins).
-    if (!isTechnician && actor.role !== UserRole.ADMIN && claim?.id) void this.alerts?.expenseClaimCreated(claim.id);
+    if (!isTechnician && !reviewsCosts(actor.role) && claim?.id) void this.alerts?.expenseClaimCreated(claim.id);
     return claim;
   }
 
@@ -231,7 +235,7 @@ export class OrderExpenseClaimService {
    * Done or Cancel form; a cost they forgot is added by an admin (they ask one), approved in the same step.
    */
   async addByAdmin(orderId: string, dto: ApproveExpenseClaimDto, actor: Actor) {
-    if (actor.role !== UserRole.ADMIN) throw new ForbiddenException('Only an admin can add costs to a closed order');
+    if (!reviewsCosts(actor.role)) throw new ForbiddenException('Only an admin can add costs to a closed order');
     const order = await this.loadOrder(orderId);
     const isSettledCancel = order.orderStatus === OrderStatus.CANCELLED && Number(order.cancelPaidAmount ?? 0) > 0;
     if (!order.completedAt && !isSettledCancel) throw new BadRequestException('Costs can be added once the order is completed, or cancelled with money paid');
@@ -295,7 +299,7 @@ export class OrderExpenseClaimService {
    * that only an admin adds a forgotten cost (approved at once). The provider / technician are told to ask one.
    */
   async submit(orderId: string, dto: SubmitExpenseClaimDto, actor: Actor) {
-    if (actor.role === UserRole.ADMIN) return this.addByAdmin(orderId, { items: dto.items }, actor);
+    if (reviewsCosts(actor.role)) return this.addByAdmin(orderId, { items: dto.items }, actor);
     const order = await this.loadOrder(orderId);
     const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
     if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider or technician of this order can send its costs');

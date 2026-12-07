@@ -1,5 +1,6 @@
 import { callLogPreview, parseCallLog } from '../calls/call-log';
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { KycStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
@@ -59,7 +60,25 @@ const FILE_CHECK: Record<Exclude<SupportMessageType, 'TEXT'>, (url: string) => b
   FILE: isChatDocumentUrl,
 };
 
-export const isSupportStaff = (role: string) => STAFF_ROLES.includes(role as UserRole);
+export const isSupportStaff = (role: string) => STAFF_ROLES.includes(role as UserRole) || counselorMay(role, 'canChatWithMembers');
+
+/** Everyone who answers Support now: the support roles, plus counselors while the admin allows them member chats. */
+export const supportStaffRoles = (): UserRole[] => (counselorMay(UserRole.COUNSELOR, 'canChatWithMembers') ? [...STAFF_ROLES, UserRole.COUNSELOR] : [...STAFF_ROLES]);
+/** The support lock lapses this long after the handler's last action (opened, typed, sent). */
+export const SUPPORT_LOCK_IDLE_MS = 5 * 60_000;
+
+/** Who may take a thread from the staff member handling it. */
+const canTakeOverSupport = (role: string) => role === UserRole.ADMIN || role === UserRole.MANAGER;
+
+/** The socket event every support staff member hears when a thread's handler changes. */
+export const SUPPORT_LOCK_EVENT = 'supportThreadLock';
+
+export type SupportHandler = { id: string; name: string | null } | null;
+
+/** The handler, if their lock has not lapsed. */
+const liveHandlerId = (thread: { handlerId: string | null; handlerSeenAt: Date | null }, now = Date.now()) =>
+  thread.handlerId && thread.handlerSeenAt && now - thread.handlerSeenAt.getTime() < SUPPORT_LOCK_IDLE_MS ? thread.handlerId : null;
+
 const isSupportMember = (role: string) => MEMBER_ROLES.includes(role as UserRole);
 
 interface Viewer {
@@ -135,6 +154,8 @@ export class SupportChatService {
           select: {
             id: true,
             lastStaffReadAt: true,
+            handlerId: true,
+            handlerSeenAt: true,
             messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, type: true, createdAt: true } },
           },
         },
@@ -143,8 +164,14 @@ export class SupportChatService {
       take: 1000,
     });
 
+    const handlerIds = [...new Set(members.map((m) => (m.supportThread ? liveHandlerId(m.supportThread) : null)).filter((id): id is string => Boolean(id)))];
+    const handlerNames = new Map(
+      handlerIds.length ? (await this.prisma.user.findMany({ where: { id: { in: handlerIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : [],
+    );
+
     const rows = await Promise.all(
       members.map(async ({ supportThread, providerProfile, ...member }) => {
+        const handlerId = supportThread ? liveHandlerId(supportThread) : null;
         const lastMessage = supportThread?.messages[0] ?? null;
         const unreadCount = supportThread
           ? await this.prisma.supportMessage.count({
@@ -162,6 +189,8 @@ export class SupportChatService {
           threadId: supportThread?.id ?? null,
           lastMessage,
           unreadCount,
+          /** The staff member handling this thread now (support lock), or null. */
+          handler: handlerId ? { id: handlerId, name: handlerNames.get(handlerId) ?? null } : null,
         };
       }),
     );
@@ -262,6 +291,11 @@ export class SupportChatService {
     }
     // Providers and customers keep the conversation in the app, like everywhere else.
     if (trimmed && !isSupportStaff(viewer.role)) assertNoPhoneNumber(trimmed);
+    // Staff write only while the thread is theirs (support lock); a free thread becomes theirs now.
+    if (isSupportStaff(viewer.role) && viewer.id !== thread.memberId) {
+      const lock = await this.claimLock(viewer, threadId);
+      if (!lock.isMine) throw new ConflictException(`${lock.handler?.name ?? 'Another staff member'} is handling this conversation`);
+    }
 
     const message = await this.prisma.supportMessage.create({
       data: { threadId, senderId: viewer.id, text: type === 'AUDIO' ? '' : trimmed, type, fileUrl: type === 'TEXT' ? null : fileUrl },
@@ -297,6 +331,63 @@ export class SupportChatService {
       // Other staff: their list shows the new last line.
       void this.publishToStaff('supportUpdated', { threadId, memberId: thread.memberId }).catch(() => undefined);
     }
+  }
+
+  /*
+   * Support lock (owner, 2026-12-07): the staff member who opens a thread handles it; other staff read it but cannot
+   * write or call until they leave or 5 minutes pass without an action from them. Admin and manager may take it over.
+   * claimLock is also the handler's "still here" (open, typing, send): it moves their 5 minutes on.
+   */
+  async claimLock(viewer: Viewer, threadId: string, takeOver = false): Promise<{ handler: SupportHandler; isMine: boolean }> {
+    this.assertStaff(viewer);
+    const now = new Date();
+    const lapsed = new Date(now.getTime() - SUPPORT_LOCK_IDLE_MS);
+    const before = await this.prisma.supportThread.findUnique({ where: { id: threadId }, select: { handlerId: true, handlerSeenAt: true } });
+    if (!before) throw new NotFoundException('Conversation not found');
+    const mayTake = takeOver && canTakeOverSupport(viewer.role);
+    // One statement, so two staff opening the same thread at once cannot both get it.
+    const taken = await this.prisma.supportThread.updateMany({
+      where: {
+        id: threadId,
+        ...(mayTake ? {} : { OR: [{ handlerId: null }, { handlerId: viewer.id }, { handlerSeenAt: null }, { handlerSeenAt: { lt: lapsed } }] }),
+      },
+      data: { handlerId: viewer.id, handlerSeenAt: now },
+    });
+    if (taken.count === 1) {
+      const me = { id: viewer.id, name: await this.nameOf(viewer.id) };
+      if (liveHandlerId(before, now.getTime()) !== viewer.id) void this.publishToStaff(SUPPORT_LOCK_EVENT, { threadId, handler: me });
+      return { handler: me, isMine: true };
+    }
+    return { ...(await this.getLock(viewer, threadId)), isMine: false };
+  }
+
+  /** Who handles the thread now (null: free). */
+  async getLock(viewer: Viewer, threadId: string): Promise<{ handler: SupportHandler; isMine: boolean }> {
+    this.assertStaff(viewer);
+    const handlerId = await this.activeHandlerId(threadId);
+    return { handler: handlerId ? { id: handlerId, name: await this.nameOf(handlerId) } : null, isMine: handlerId === viewer.id };
+  }
+
+  /** The handler leaves the thread: it is free for the others at once. */
+  async releaseLock(viewer: Viewer, threadId: string) {
+    this.assertStaff(viewer);
+    const released = await this.prisma.supportThread.updateMany({ where: { id: threadId, handlerId: viewer.id }, data: { handlerId: null, handlerSeenAt: null } });
+    if (released.count === 1) void this.publishToStaff(SUPPORT_LOCK_EVENT, { threadId, handler: null });
+    return { handler: null, isMine: false };
+  }
+
+  /** The live handler's id (for calls: a member's call rings only them). Null when free or on any error. */
+  async activeHandlerId(threadId: string): Promise<string | null> {
+    try {
+      const thread = await this.prisma.supportThread.findUnique({ where: { id: threadId }, select: { handlerId: true, handlerSeenAt: true } });
+      return thread ? liveHandlerId(thread) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async nameOf(userId: string) {
+    return (await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? null;
   }
 
   async markRead(viewer: Viewer, threadId: string) {
@@ -353,7 +444,7 @@ export class SupportChatService {
   private async publishToStaff(event: string, payload: unknown) {
     if (!this.events) return;
     try {
-      const staff = await this.prisma.user.findMany({ where: { role: { in: STAFF_ROLES } }, select: { id: true } });
+      const staff = await this.prisma.user.findMany({ where: { role: { in: supportStaffRoles() } }, select: { id: true } });
       for (const person of staff) this.events.publishToUser(person.id, event, payload);
     } catch (err: unknown) {
       this.logger.warn(`Support staff event ${event} not sent: ${err instanceof Error ? err.message : String(err)}`);

@@ -175,6 +175,8 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     timing: safeTiming(order),
     ...customServiceView(order as CustomServiceSource),
     ...reviewView(order as ReviewSource, viewer),
+    // Which counselor looks after the order is office information: staff only.
+    ...(viewer && !isOrderStaff(viewer.role) ? { counselorId: undefined } : {}),
   };
 };
 

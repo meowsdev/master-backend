@@ -16,9 +16,10 @@ import { OrderReassignmentService } from '../order-dispatch/order-reassignment.s
 import { CompletionFigures, OrderCompletionService } from '../order-completion/order-completion.service';
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from './auto-approver';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
+import { OrderCounselorService } from '../order-counselor/order-counselor.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderDispatchService, ServiceLocation } from '../order-dispatch/order-dispatch.service';
-import { assertCanManageTechnicians, isOrderStaff, ORDER_HOLD_STAFF_ROLES, ORDER_STATUS_STAFF_ROLES } from '../auth/role-policy';
+import { assertCanManageTechnicians, isHoldStaff as isHoldStaffRole, isOrderStaff, isStatusStaff as isStatusStaffRole } from '../auth/role-policy';
 import { createWithUniqueReference } from './order-reference';
 import { AreaNotCoveredException } from './area-not-covered.exception';
 import { acceptanceStamp, completionStamp } from './order-view';
@@ -81,6 +82,7 @@ export class OrdersService {
     @Optional() private readonly reassignment?: OrderReassignmentService,
     @Optional() private readonly completion?: OrderCompletionService,
     @Optional() private readonly alerts?: AdminRequestAlertsService,
+    @Optional() private readonly counselors?: OrderCounselorService,
   ) {}
 
   /**
@@ -188,6 +190,8 @@ export class OrdersService {
     );
 
     if (isOfferedToGroup) await this.dispatch.dispatchNextWave(createdOrder.id, serviceLocation, options.serviceIds);
+    // A counselor for it (the maker if a counselor, else the least busy). Never throws; the sweeper retries.
+    await this.counselors?.assignNewOrder(createdOrder.id, options.origin?.createdById ?? user?.id);
     return createdOrder;
   }
 
@@ -640,7 +644,7 @@ export class OrdersService {
   async setHold(id: string, data: SetOrderHoldDto, user: { id: string; role: UserRole }) {
     const order = await this.findOne(id);
 
-    const isHoldStaff = ORDER_HOLD_STAFF_ROLES.includes(user.role);
+    const isHoldStaff = isHoldStaffRole(user.role);
     const isAssignedProvider = order.provider?.user?.id === user.id;
     const isAssignedTech = order.technician?.user?.id === user.id;
     if (!isHoldStaff && !isAssignedProvider && !isAssignedTech) {
@@ -695,8 +699,8 @@ export class OrdersService {
     const answer = (isCancel || data.onHold === true) && order.providerId && order.orderStatus !== OrderStatus.PENDING ? this.closeAnswerOf(data, isCancel) : null;
     if (answer && answer.expenses.length > 0) await this.expenses?.checkAtClose(order.id, answer.expenses, answer.paidAmount);
     const isAssigned = order.provider?.user?.id === user.id || order.technician?.user?.id === user.id;
-    const isStatusStaff = ORDER_STATUS_STAFF_ROLES.includes(user.role);
-    const isHoldStaff = ORDER_HOLD_STAFF_ROLES.includes(user.role);
+    const isStatusStaff = isStatusStaffRole(user.role);
+    const isHoldStaff = isHoldStaffRole(user.role);
     const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
 
     if (data.status !== undefined) {
@@ -824,7 +828,7 @@ export class OrdersService {
 
   /** Carry out a waiting hold / cancel / Work Complete request. The order must still be running. */
   private async approveWaitingRequest(requestId: string, admin: { id: string; role: UserRole; name?: string | null }, edits: ApproveStatusRequestDto) {
-    if (!ORDER_STATUS_STAFF_ROLES.includes(admin.role)) throw new ForbiddenException('Only an admin can approve this request');
+    if (!isStatusStaffRole(admin.role)) throw new ForbiddenException('Only an admin can approve this request');
     const request = await this.prisma.orderStatusRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundException('Request not found');
     if (request.toStatus === OrderStatus.COMPLETED) return this.approveCompletionRequest(request, admin, edits);
@@ -1003,7 +1007,7 @@ export class OrdersService {
 
   /** Admin: turn down a waiting request, saying why. The order stays as it is. */
   async rejectStatusRequest(requestId: string, note: string | undefined, admin: { id: string; role: UserRole; name?: string | null }) {
-    if (!ORDER_STATUS_STAFF_ROLES.includes(admin.role)) throw new ForbiddenException('Only an admin can reject this request');
+    if (!isStatusStaffRole(admin.role)) throw new ForbiddenException('Only an admin can reject this request');
     const decisionNote = note?.trim() ?? '';
     if (decisionNote.length < 3) throw new BadRequestException('Write why the request is rejected');
 
@@ -1039,7 +1043,7 @@ export class OrdersService {
       select: { id: true, requestedById: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, flaggedWrongInfo: true, state: true, decidedByName: true, decisionNote: true, decidedAt: true, createdAt: true },
     });
     // Staff see how often each requester was warned for wrong figures, to act on repeat offenders.
-    const isStaff = ORDER_STATUS_STAFF_ROLES.includes(user.role);
+    const isStaff = isStatusStaffRole(user.role);
     const warnings = isStaff
       ? await this.prisma.user.findMany({ where: { id: { in: [...new Set(requests.map((request) => request.requestedById))] } }, select: { id: true, wrongInfoWarnings: true } })
       : [];

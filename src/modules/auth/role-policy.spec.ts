@@ -33,7 +33,7 @@ describe('role policy: technicians are managed by an ADMIN only', () => {
   });
 
   it('keeps every staff role out of self sign-up', () => {
-    for (const role of [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT, UserRole.TECHNICIAN]) {
+    for (const role of [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT, UserRole.TECHNICIAN, UserRole.HR, UserRole.COUNSELOR]) {
       expect(SELF_SERVICE_SIGNUP_ROLES).not.toContain(role);
     }
   });

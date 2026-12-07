@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -54,6 +55,7 @@ export class CompanyProfileController {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
+@CounselorMay('canEditCompanyProfile')
 @Controller('admin/company-profile')
 export class AdminCompanyProfileController {
   constructor(private readonly profile: CompanyProfileService) {}

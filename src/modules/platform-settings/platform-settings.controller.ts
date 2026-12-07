@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -18,6 +19,7 @@ import { PlatformSettingsService } from './platform-settings.service';
 export class PlatformSettingsController {
   constructor(private readonly settings: PlatformSettingsService) {}
 
+  @CounselorMay('canViewEarnings', 'canSetCommission')
   @Get('provider-order-charge')
   @ApiOperation({
     summary:
@@ -27,6 +29,7 @@ export class PlatformSettingsController {
     return this.settings.getProviderOrderCharge();
   }
 
+  @CounselorMay('canSetCommission')
   @Patch('provider-order-charge')
   @ApiOperation({
     summary:
@@ -39,6 +42,7 @@ export class PlatformSettingsController {
     return this.settings.setProviderOrderCharge(dto, req.user.id);
   }
 
+  @CounselorMay('canViewEarnings', 'canSetCommission')
   @Get('platform-order-commission')
   @ApiOperation({
     summary:
@@ -48,6 +52,7 @@ export class PlatformSettingsController {
     return this.settings.getPlatformOrderCommission();
   }
 
+  @CounselorMay('canSetCommission')
   @Patch('platform-order-commission')
   @ApiOperation({
     summary:

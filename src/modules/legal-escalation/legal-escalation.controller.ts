@@ -7,6 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { LegalEscalationService } from './legal-escalation.service';
 import { CreateLegalEscalationDto } from './dto/create-legal-escalation.dto';
@@ -29,6 +30,7 @@ export class LegalEscalationController {
       'Escalate order to legal, lock provider/order, and close sessions (Admin/Support/Manager)',
   })
   @Roles(UserRole.ADMIN, UserRole.SUPPORT, UserRole.MANAGER)
+  @CounselorMay('canHoldOrders')
   @Post('orders/:orderId/escalate')
   escalateOrder(
     @Param('orderId') orderId: string,
@@ -47,6 +49,7 @@ export class LegalEscalationController {
       'Get legal dossier and printable HTML report for an order (Admin/Support/Manager)',
   })
   @Roles(UserRole.ADMIN, UserRole.SUPPORT, UserRole.MANAGER)
+  @CounselorMay('canHoldOrders')
   @Get('reports/:orderId')
   getLegalReport(@Param('orderId') orderId: string) {
     return this.legalEscalationService.generateLegalReport(orderId);
@@ -56,6 +59,7 @@ export class LegalEscalationController {
     summary: 'List all escalated DISPUTED legal cases (Admin/Support/Manager)',
   })
   @Roles(UserRole.ADMIN, UserRole.SUPPORT, UserRole.MANAGER)
+  @CounselorMay('canHoldOrders')
   @Get('cases')
   getEscalatedCases() {
     return this.legalEscalationService.getEscalatedCases();

@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
 import {
   OfferStatus,
   OrderStatus,
@@ -223,7 +224,7 @@ export class AdminMembersService {
       throw new ForbiddenException('You cannot moderate your own account');
     const isBanAction = action === 'BAN' || action === 'UNBAN';
     // Banning is the heaviest step, so it stays with admins; managers may restrict and block.
-    if (isBanAction && actor.role !== UserRole.ADMIN)
+    if (isBanAction && actor.role !== UserRole.ADMIN && !counselorMay(actor.role, 'canBanMembers'))
       throw new ForbiddenException('Only an admin can ban or unban');
 
     const member = await this.prisma.user.findUnique({

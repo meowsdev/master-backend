@@ -24,6 +24,7 @@ import { ServiceAssigneeModule } from './modules/service-assignee/service-assign
 import { ActiveChatSlotModule } from './modules/active-chat-slot/active-chat-slot.module';
 import { CustomerRetentionModule } from './modules/customer-retention/customer-retention.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { OrderCounselorModule } from './modules/order-counselor/order-counselor.module';
 import { OrderPlacementModule } from './modules/order-placement/order-placement.module';
 import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module';
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
@@ -83,6 +84,7 @@ import { CallsModule } from './modules/calls/calls.module';
     ActiveChatSlotModule,
     CustomerRetentionModule,
     OrdersModule,
+    OrderCounselorModule,
     OrderPlacementModule,
     PlatformSettingsModule,
     CompanyProfileModule,

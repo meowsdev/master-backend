@@ -14,6 +14,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -130,6 +131,7 @@ export class ProviderKycController {
     return this.kyc.submitMine(req.user.id, dto);
   }
 
+  @CounselorMay('canViewKyc')
   @Get('files/:key')
   @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN, UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
@@ -144,6 +146,7 @@ export class ProviderKycController {
     res.sendFile(this.kyc.filePath(key, req.user));
   }
 
+  @CounselorMay('canViewKyc')
   @Get('requests/count')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
@@ -153,6 +156,7 @@ export class ProviderKycController {
     return this.kyc.countRequests();
   }
 
+  @CounselorMay('canViewKyc')
   @Get('member/:userId')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
@@ -162,6 +166,7 @@ export class ProviderKycController {
     return this.kyc.findForMember(userId);
   }
 
+  @CounselorMay('canReviewKyc')
   @Post('member/:userId/documents')
   @Roles(UserRole.ADMIN)
   @ApiConsumes('multipart/form-data')
@@ -213,6 +218,7 @@ export class ProviderKycController {
     return { key: file.filename };
   }
 
+  @CounselorMay('canReviewKyc')
   @Put('member/:userId')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
@@ -227,6 +233,7 @@ export class ProviderKycController {
     return this.kyc.verifyForMember(userId, dto, req.user.id);
   }
 
+  @CounselorMay('canReviewKyc')
   @Patch(':id/status')
   @Roles(UserRole.ADMIN)
   @ApiOperation({

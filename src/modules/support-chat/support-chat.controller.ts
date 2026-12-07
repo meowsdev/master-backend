@@ -1,7 +1,7 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { OpenSupportThreadDto, SendSupportMessageDto, SupportDirectoryQueryDto, SupportMessagesPageDto } from './dto/support-chat.dto';
+import { ClaimSupportLockDto, OpenSupportThreadDto, SendSupportMessageDto, SupportDirectoryQueryDto, SupportMessagesPageDto } from './dto/support-chat.dto';
 import { SupportChatService } from './support-chat.service';
 
 interface AuthenticatedRequest {
@@ -59,6 +59,26 @@ export class SupportChatController {
   @Post('threads/:threadId/messages')
   send(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string, @Body() dto: SendSupportMessageDto) {
     return this.support.sendMessage(req.user, threadId, dto);
+  }
+
+  @Get('threads/:threadId/lock')
+  @ApiOperation({ summary: 'Staff: who is handling this thread now (support lock)' })
+  lock(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string) {
+    return this.support.getLock(req.user, threadId);
+  }
+
+  @Post('threads/:threadId/lock')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Staff: take the thread (open / typing keeps it); admin and manager may take it over' })
+  claimLock(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string, @Body() dto: ClaimSupportLockDto) {
+    return this.support.claimLock(req.user, threadId, dto?.takeOver === true);
+  }
+
+  @Delete('threads/:threadId/lock')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Staff: leave the thread, so others can write' })
+  releaseLock(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string) {
+    return this.support.releaseLock(req.user, threadId);
   }
 
   @Post('threads/:threadId/read')

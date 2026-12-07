@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateServiceDto, UpdateServiceDto } from '../dto/service.dto';
@@ -29,6 +30,7 @@ export class ServiceController {
   @ApiOperation({ summary: 'Create service (ADMIN, MANAGER only)' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @CounselorMay('canManageServices')
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   createService(@Body() data: CreateServiceDto) {
@@ -76,6 +78,7 @@ export class ServiceController {
   @ApiOperation({ summary: 'Update service (ADMIN, MANAGER only)' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @CounselorMay('canManageServices')
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   updateSingleService(@Param('id') id: string, @Body() data: UpdateServiceDto) {
@@ -86,6 +89,7 @@ export class ServiceController {
   @ApiOperation({ summary: 'Delete service (ADMIN, MANAGER only)' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @CounselorMay('canManageServices')
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   deleteSingleService(@Param('id') id: string) {

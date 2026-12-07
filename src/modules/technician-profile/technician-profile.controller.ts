@@ -12,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
@@ -40,6 +41,7 @@ export class TechnicianProfileController {
 
   // ---- Admin only: creating technicians and attaching them to providers ----
 
+  @CounselorMay('canManageTechnicians')
   @Get()
   @Roles(...TECHNICIAN_MANAGER_ROLES)
   @HttpCode(HttpStatus.OK)
@@ -48,6 +50,7 @@ export class TechnicianProfileController {
     return this.technicianProfileService.listForAdmin();
   }
 
+  @CounselorMay('canManageTechnicians')
   @Post()
   @Roles(...TECHNICIAN_MANAGER_ROLES)
   @HttpCode(HttpStatus.CREATED)
@@ -56,6 +59,7 @@ export class TechnicianProfileController {
     return this.technicianProfileService.createByAdmin(data);
   }
 
+  @CounselorMay('canManageTechnicians')
   @Patch(':id/agency')
   @Roles(...TECHNICIAN_MANAGER_ROLES)
   @HttpCode(HttpStatus.OK)
@@ -67,6 +71,7 @@ export class TechnicianProfileController {
     return this.technicianProfileService.assignAgency(id, data.providerAgencyId);
   }
 
+  @CounselorMay('canManageTechnicians')
   @Delete(':id')
   @Roles(...TECHNICIAN_MANAGER_ROLES)
   @HttpCode(HttpStatus.OK)

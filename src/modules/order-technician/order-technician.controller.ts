@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Put, Req, UseGuards } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -13,6 +14,7 @@ type AuthenticatedRequest = { user: { id: string; role: UserRole } };
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.PROVIDER, UserRole.ADMIN)
+@CounselorMay('canManageTechnicians')
 @Controller('orders/:orderId/technician')
 export class OrderTechnicianController {
   constructor(private readonly technicians: OrderTechnicianService) {}

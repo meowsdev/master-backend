@@ -10,6 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateCategoryDto, UpdateCategoryDto } from '../dto/category.dto';
@@ -27,6 +28,7 @@ export class CategoryController {
   @ApiOperation({ summary: 'Create category (ADMIN, MANAGER only)' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @CounselorMay('canManageServices')
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   createCategory(@Body() data: CreateCategoryDto) {
@@ -49,6 +51,7 @@ export class CategoryController {
   @ApiOperation({ summary: 'Update category (ADMIN, MANAGER only)' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @CounselorMay('canManageServices')
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   updateSingleCategory(
@@ -62,6 +65,7 @@ export class CategoryController {
   @ApiOperation({ summary: 'Delete category (ADMIN, MANAGER only)' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @CounselorMay('canManageServices')
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   deleteSingleCategory(@Param('id') id: string) {

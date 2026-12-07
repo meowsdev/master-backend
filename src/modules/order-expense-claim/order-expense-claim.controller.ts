@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -37,6 +38,7 @@ export class OrderExpenseClaimController {
     return this.claims.list(orderId, req.user);
   }
 
+  @CounselorMay('canReviewExpenses')
   @Patch('expense-claims/:claimId/approve')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Admin approves with reviewed amounts; commission is worked out on (total - costs)' })
@@ -44,6 +46,7 @@ export class OrderExpenseClaimController {
     return this.claims.approve(claimId, dto, req.user);
   }
 
+  @CounselorMay('canReviewExpenses')
   @Patch('expense-claims/:claimId/reject')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Admin sends it back to the provider, with a note and optionally the amounts they think are right' })

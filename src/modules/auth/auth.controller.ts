@@ -168,7 +168,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Complete profile and create role profile',
     description:
-      'Send email, fullName, and role. If role is CUSTOMER, PROVIDER, or COUNSELOR, the matching profile is created automatically.',
+      'Send email, fullName, and role. A new sign-up may pick CUSTOMER or PROVIDER; staff roles (counselor included) are given by an admin.',
   })
   @UseGuards(JwtAuthGuard)
   @Patch('complete-profile')

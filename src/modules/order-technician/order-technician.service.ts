@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
 import { OrderStatus, UserRole, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
@@ -111,7 +112,7 @@ export class OrderTechnicianService {
     });
     if (!order) throw new NotFoundException('Order not found');
 
-    const isAdmin = actor.role === UserRole.ADMIN;
+    const isAdmin = actor.role === UserRole.ADMIN || counselorMay(actor.role, 'canManageTechnicians');
     const isOwnerProvider = actor.role === UserRole.PROVIDER && order.provider.userId === actor.id;
     if (!isAdmin && !isOwnerProvider) throw new ForbiddenException('Only the provider of this order can choose its technician');
     return order;

@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -15,6 +16,7 @@ export class AdminDirectoryController {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Every provider with their standing: level, rating, what they owe, KYC state. Read-only. */
+  @CounselorMay('canAssignOrders', 'canViewMemberDetails', 'canChatWithMembers')
   @Get('providers')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @HttpCode(HttpStatus.OK)

@@ -1,4 +1,5 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -11,6 +12,7 @@ import { AdminRequestAlertsService } from './admin-request-alerts.service';
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
+@CounselorMay('canChangeOrderStatus', 'canManagePayouts', 'canReviewExpenses')
 @Controller('admin/requests')
 export class AdminRequestsController {
   constructor(private readonly alerts: AdminRequestAlertsService) {}

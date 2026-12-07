@@ -12,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -48,30 +49,35 @@ export class ProviderReviewController {
     return this.providerReviewService.receivedBy(req.user);
   }
 
+  @CounselorMay('canViewMemberDetails')
   @Get()
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   findAll() {
     return this.providerReviewService.findAll();
   }
 
+  @CounselorMay('canViewMemberDetails')
   @Get('provider/:providerId')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   findByProvider(@Param('providerId', new ParseUUIDPipe()) providerId: string) {
     return this.providerReviewService.findByProvider(providerId);
   }
 
+  @CounselorMay('canViewMemberDetails')
   @Get('customer/:customerId')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   findByCustomer(@Param('customerId', new ParseUUIDPipe()) customerId: string) {
     return this.providerReviewService.findByCustomer(customerId);
   }
 
+  @CounselorMay('canViewMemberDetails')
   @Get(':id')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   findOne(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.providerReviewService.findOne(id);
   }
 
+  @CounselorMay('canModerateReviews')
   @Patch(':id/visibility')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'ADMIN: show or hide a review (new reviews are public); the provider rating follows' })
@@ -79,6 +85,7 @@ export class ProviderReviewController {
     return this.providerReviewService.setVisibility(id, dto.isPublic);
   }
 
+  @CounselorMay('canModerateReviews')
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   update(
@@ -88,6 +95,7 @@ export class ProviderReviewController {
     return this.providerReviewService.update(id, data);
   }
 
+  @CounselorMay('canModerateReviews')
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   remove(@Param('id', new ParseUUIDPipe()) id: string) {

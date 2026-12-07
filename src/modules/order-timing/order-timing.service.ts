@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { OrderStatus, Prisma, TimeExtensionKind, TimeExtensionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
-import { isOrderStaff, ORDER_HOLD_STAFF_ROLES } from '../auth/role-policy';
+import { isHoldStaff as isHoldStaffRole, isOrderStaff } from '../auth/role-policy';
 import { RequestTimeExtensionDto } from './dto/order-timing.dto';
 import { reassignedAway } from './reassigned-away';
 import {
@@ -42,7 +42,7 @@ const ORDER_SELECT = {
 type LoadedOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
 const isWorker = (order: LoadedOrder, actor: Actor) => order.provider.userId === actor.id || order.technician?.userId === actor.id;
-const isHoldStaff = (actor: Actor) => ORDER_HOLD_STAFF_ROLES.includes(actor.role);
+const isHoldStaff = (actor: Actor) => isHoldStaffRole(actor.role);
 
 /**
  * On-time service (rules in timing-rules.ts): "arrived, work started", the customer's "did not come" and an admin's

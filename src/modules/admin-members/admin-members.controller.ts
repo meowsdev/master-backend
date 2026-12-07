@@ -11,6 +11,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -32,12 +33,14 @@ import {
 export class AdminMembersController {
   constructor(private readonly members: AdminMembersService) {}
 
+  @CounselorMay('canAddMembers')
   @Post()
   @ApiOperation({ summary: 'Add a provider or a customer by phone number' })
   create(@Body() dto: CreateMemberDto) {
     return this.members.create(dto);
   }
 
+  @CounselorMay('canViewMemberDetails')
   @Get(':memberId')
   @ApiOperation({
     summary: 'Full details of a provider, technician or customer',
@@ -46,6 +49,7 @@ export class AdminMembersController {
     return this.members.getDetails(memberId);
   }
 
+  @CounselorMay('canSetCommission')
   @Patch(':memberId/commission')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
@@ -58,6 +62,7 @@ export class AdminMembersController {
     return this.members.setCommission(memberId, dto.commissionRate);
   }
 
+  @CounselorMay('canSetCommission')
   @Patch(':memberId/auto-approve')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
@@ -70,6 +75,7 @@ export class AdminMembersController {
     return this.members.setAutoApprove(memberId, dto.enabled);
   }
 
+  @CounselorMay('canSetCommission')
   @Patch(':memberId/own-order-charge')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
@@ -83,6 +89,7 @@ export class AdminMembersController {
     return this.members.setOwnOrderCharge(memberId, dto.rate);
   }
 
+  @CounselorMay('canBanMembers')
   @Post(':memberId/moderation')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Restrict, block or ban a member, or lift it' })

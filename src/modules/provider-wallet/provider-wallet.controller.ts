@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -79,6 +80,7 @@ export class ProviderWalletController {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN, UserRole.MANAGER)
+@CounselorMay('canManageDues')
 @Controller('admin/dues')
 export class AdminDuesController {
   constructor(private readonly reminders: DueReminderService) {}
@@ -108,6 +110,7 @@ export class AdminDuesController {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
+@CounselorMay('canViewEarnings')
 @Controller('admin/earnings')
 export class AdminEarningsController {
   constructor(private readonly earnings: AdminEarningsService) {}
@@ -124,6 +127,7 @@ export class AdminEarningsController {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
+@CounselorMay('canManagePayouts')
 @Controller('admin/withdrawals')
 export class AdminWithdrawalsController {
   constructor(private readonly withdrawals: ProviderWithdrawalService) {}

@@ -11,6 +11,7 @@ import {
   UseGuards,
   DefaultValuePipe,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -91,6 +92,7 @@ export class CatalogController {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN, UserRole.MANAGER)
+@CounselorMay('canManageServices')
 @Controller('catalog/admin')
 export class CatalogAdminController {
   constructor(

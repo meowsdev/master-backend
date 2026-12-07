@@ -7,7 +7,7 @@ import { UserStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   isSupportStaff,
-  SUPPORT_STAFF_ROLES,
+  supportStaffRoles,
   SupportChatService,
 } from '../../support-chat/support-chat.service';
 import { CallScopeAccess, CallScopeResolver, CallUser } from '../call.types';
@@ -18,6 +18,8 @@ import { CallLog, callLogPreview, callLogText } from '../call-log';
  * - the member (provider / technician / customer) calls: every active support staff member rings (admin, manager,
  *   support); the first who answers takes the call and the others stop ringing;
  * - staff call: only that member rings;
+ * - support lock: while one staff member handles the thread, a member's call rings only them (the web also hides
+ *   the call button from other staff; not refused here, since resolve also runs when answering and joining);
  * - members never learn which staff member they talk to: staff are shown as "Support", as in the chat.
  */
 @Injectable()
@@ -61,15 +63,19 @@ export class SupportCallScope implements CallScopeResolver {
 
     const staff = await this.prisma.user.findMany({
       where: {
-        role: { in: [...SUPPORT_STAFF_ROLES] },
+        role: { in: supportStaffRoles() },
         status: UserStatus.ACTIVE,
       },
       select: { id: true },
     });
+    // The support lock (support-chat): who is handling this thread now, if anyone.
+    const handlerId = await this.supportChat.activeHandlerId(threadId);
+    // Handled by someone who can still take calls: only they ring. Otherwise every support staff member, as before.
+    const ringIds = handlerId && staff.some((person) => person.id === handlerId) ? [handlerId] : staff.map((person) => person.id);
     const memberName =
       thread.member?.name?.trim() || user.name?.trim() || 'Member';
     return {
-      ringUserIds: staff.map((person) => person.id),
+      ringUserIds: ringIds,
       title: `Support call · ${memberName}`,
       maxParticipants: 2,
       displayName: memberName,

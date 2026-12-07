@@ -183,6 +183,8 @@ model User {
   sentChatAuditLogs      ChatAuditLog[]       @relation("ChatAuditSender")
   customerChatSessions   ChatSession[]        @relation("ChatSessionCustomer")
   counselorChatSessions  ChatSession[]        @relation("ChatSessionCounselor")
+  /// Orders this counselor is responsible for (Order.counselorId).
+  counselorOrders        Order[]              @relation("OrderCounselor")
   providerChatSessions   ChatSession[]        @relation("ChatSessionProvider")
   supportThread          SupportThread?       @relation("SupportThreadMember")
   sentSupportMessages    SupportMessage[]     @relation("SupportMessageSender")
@@ -287,6 +289,10 @@ model CounselorProfile {
   isOnline           Boolean  @default(false)
   maxConcurrentLimit Int      @default(0)
   avgResponseTimeSec Int      @default(0)
+  /// An admin's "no new orders" switch (leave, training...): keeps their orders, gets no new ones.
+  isPaused           Boolean  @default(false)
+  /// The commission (taka) the admin expects this counselor's orders to bring in a month; null = no target.
+  monthlyTarget      Decimal? @db.Decimal(12, 2)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -735,6 +741,9 @@ model Order {
   createdByRole           OrderCreator  @default(CUSTOMER)
   /// The account that created it (the customer, the provider or the staff member). Null on old orders.
   createdById             String?
+  /// The counselor responsible for this order (order-counselor module): the one with the fewest running orders when
+  /// it was made, or the counselor who made it, or who it was handed over to. Null until one is assigned.
+  counselorId             String?
   advancePaid             Decimal       @default(0.0) @db.Decimal(10, 2)
   dueAmount               Decimal       @default(0.0) @db.Decimal(10, 2)
   paymentStatus           PaymentStatus @default(UNPAID)
@@ -772,6 +781,8 @@ model Order {
   technician      TechnicianProfile?    @relation(fields: [technicianId], references: [id], onDelete: SetNull)
   /// The account that created the order, for its "created by" tag.
   createdBy       User?                 @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  counselor       User?                 @relation("OrderCounselor", fields: [counselorId], references: [id], onDelete: SetNull)
+  counselorLog    OrderCounselorLog[]
   service         Service               @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   category        ServiceCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   quotes          OrderQuote[]
@@ -799,6 +810,27 @@ model Order {
   @@index([serviceId])
   @@index([categoryId])
   @@index([createdById])
+  @@index([counselorId])
+}
+
+/// Every change of an order's counselor: who it went to, from whom, why and by whom.
+model OrderCounselorLog {
+  id              String   @id @default(uuid())
+  orderId         String
+  /// User ids; plain columns so the history never holds an account back.
+  fromCounselorId String?
+  toCounselorId   String?
+  /// Who did it (null: the system).
+  actorId         String?
+  /// AUTO (fewest running orders), OWN (the counselor made it), HANDOVER (staff), REBALANCE (their account was turned off).
+  kind            String   @db.VarChar(12)
+  reason          String?  @db.VarChar(300)
+  createdAt       DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([toCounselorId, createdAt])
 }
 
 enum QuoteStatus {
@@ -1210,6 +1242,10 @@ model SupportThread {
   /// Messages the member wrote after this moment are unread for staff, and the other way round.
   lastStaffReadAt  DateTime?
   lastMemberReadAt DateTime?
+  /// The staff member handling the thread now (support lock): others read it but cannot write or call. A plain id.
+  handlerId        String?
+  /// Their last action here (opened, typed, sent). The lock lapses 5 minutes after it.
+  handlerSeenAt    DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -1508,6 +1544,9 @@ model PlatformSetting {
   providerOrderChargeRate     Decimal  @default(10.0) @db.Decimal(5, 2)
   /// The platform's share of orders from the platform for every provider without their own rate, in percent.
   platformOrderCommissionRate Decimal  @default(50.0) @db.Decimal(5, 2)
+  /// What counselors may do beyond orders and their chat, switched by an admin: { canManagePayouts: true, ... }.
+  /// Keys in src/modules/auth/counselor-permissions.ts; a missing key is off.
+  counselorPermissions        Json     @default("{}")
   updatedAt                   DateTime @updatedAt
   updatedById                 String?
 }

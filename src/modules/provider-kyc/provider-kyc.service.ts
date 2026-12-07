@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
 import { KycStatus, Prisma, UserRole } from '@prisma/client';
 import { existsSync } from 'fs';
 import { join } from 'path';
@@ -352,7 +353,7 @@ export class ProviderKycService {
   filePath(key: string, actor: { id: string; role: string }) {
     const owner = kycFileOwner(key);
     if (!owner) throw new NotFoundException('File not found');
-    if (owner !== actor.id && !KYC_VIEWER_ROLES.includes(actor.role))
+    if (owner !== actor.id && !KYC_VIEWER_ROLES.includes(actor.role) && !counselorMay(actor.role, 'canViewKyc'))
       throw new ForbiddenException('You cannot see this file');
     const path = join(KYC_FILE_DIR, key);
     if (!existsSync(path)) throw new NotFoundException('File not found');

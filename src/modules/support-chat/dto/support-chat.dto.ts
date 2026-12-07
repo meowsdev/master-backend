@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class OpenSupportThreadDto {
   @IsUUID()
@@ -53,4 +53,11 @@ export class SupportMessagesPageDto {
   @IsOptional()
   @IsUUID()
   before?: string;
+}
+
+/** Staff taking a support thread; takeOver (admin, manager): from the staff member handling it now. */
+export class ClaimSupportLockDto {
+  @IsOptional()
+  @IsBoolean()
+  takeOver?: boolean;
 }

@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
 import {
   OrderCreator,
   OrderStatus,
@@ -183,7 +184,7 @@ export class OrderQuoteService {
   async send(orderId: string, dto: CreateOrderQuoteDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
     const isQuotation = isQuotationOrder(order);
-    const isAdminOnQuotation = isQuotation && actor.role === UserRole.ADMIN;
+    const isAdminOnQuotation = isQuotation && (actor.role === UserRole.ADMIN || counselorMay(actor.role, 'canIssueQuotations'));
     const isWorkingOnOrder =
       order.provider.userId === actor.id ||
       order.technician?.userId === actor.id;

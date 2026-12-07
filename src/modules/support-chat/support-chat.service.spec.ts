@@ -1,5 +1,5 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { SupportChatService, supportMessagePreview } from './support-chat.service';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { SUPPORT_LOCK_IDLE_MS, SupportChatService, supportMessagePreview } from './support-chat.service';
 
 const thread = { id: 't1', memberId: 'member-1' };
 
@@ -8,6 +8,7 @@ function build() {
     supportThread: {
       findUnique: jest.fn().mockResolvedValue(thread),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     supportMessage: {
       create: jest.fn().mockResolvedValue({ id: 'm1', text: 'hi', createdAt: new Date() }),
@@ -178,5 +179,61 @@ describe('SupportChatService live alerts', () => {
     ]);
     await expect(service.unreadForStaff({ id: 'a', role: 'ADMIN' })).resolves.toEqual({ PROVIDER: 3, TECHNICIAN: 0, CUSTOMER: 2, total: 5 });
     await expect(service.unreadForStaff({ id: 'p', role: 'PROVIDER' })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('SupportChatService support lock', () => {
+  /** A thread held by `handlerId`, last seen `agoMs` ago; updateMany follows the real where clause. */
+  function lockSetup(handlerId: string | null, agoMs = 0) {
+    const { prisma, service } = build();
+    const row = { ...thread, handlerId, handlerSeenAt: handlerId ? new Date(Date.now() - agoMs) : null };
+    prisma.supportThread.findUnique = jest.fn().mockImplementation(() => Promise.resolve({ ...row }));
+    prisma.supportThread.updateMany = jest.fn().mockImplementation(({ where, data }: { where: { OR?: unknown[]; handlerId?: string }; data: { handlerId: string | null; handlerSeenAt: Date | null } }) => {
+      if (where.handlerId !== undefined && where.handlerId !== row.handlerId) return Promise.resolve({ count: 0 });
+      const lapsed = !row.handlerSeenAt || Date.now() - row.handlerSeenAt.getTime() >= SUPPORT_LOCK_IDLE_MS;
+      const free = !where.OR || !row.handlerId || lapsed || row.handlerId === (data.handlerId ?? '');
+      if (!free) return Promise.resolve({ count: 0 });
+      Object.assign(row, data);
+      return Promise.resolve({ count: 1 });
+    });
+    prisma.user.findUnique = jest.fn().mockImplementation(({ where }: { where: { id: string } }) => Promise.resolve({ name: `name-${where.id}` }));
+    return { service, row };
+  }
+
+  it('gives a free thread to the first staff member who opens it', async () => {
+    const { service, row } = lockSetup(null);
+    await expect(service.claimLock({ id: 'c1', role: 'SUPPORT' }, 't1')).resolves.toEqual({ handler: { id: 'c1', name: 'name-c1' }, isMine: true });
+    expect(row.handlerId).toBe('c1');
+  });
+
+  it('keeps it from other staff: they read, but cannot write', async () => {
+    const { service, row } = lockSetup('c1', 60_000);
+    await expect(service.claimLock({ id: 'c2', role: 'SUPPORT' }, 't1')).resolves.toEqual({ handler: { id: 'c1', name: 'name-c1' }, isMine: false });
+    await expect(service.sendMessage({ id: 'c2', role: 'SUPPORT' }, 't1', 'hi')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.getMessages({ id: 'c2', role: 'SUPPORT' }, 't1')).resolves.toHaveLength(2);
+    expect(row.handlerId).toBe('c1');
+  });
+
+  it('lapses after 5 minutes without an action, so another can take it', async () => {
+    const { service, row } = lockSetup('c1', SUPPORT_LOCK_IDLE_MS + 1000);
+    await expect(service.claimLock({ id: 'c2', role: 'SUPPORT' }, 't1')).resolves.toMatchObject({ isMine: true });
+    expect(row.handlerId).toBe('c2');
+  });
+
+  it('lets admin and manager take it over, not other staff', async () => {
+    const held = lockSetup('c1', 1000);
+    await held.service.claimLock({ id: 's1', role: 'SUPPORT' }, 't1', true);
+    expect(held.row.handlerId).toBe('c1');
+    await held.service.claimLock({ id: 'm1', role: 'MANAGER' }, 't1', true);
+    expect(held.row.handlerId).toBe('m1');
+  });
+
+  it('frees it when the handler leaves; a member writes whatever the lock', async () => {
+    const { service, row } = lockSetup('c1', 1000);
+    await service.releaseLock({ id: 'c2', role: 'SUPPORT' }, 't1');
+    expect(row.handlerId).toBe('c1');
+    await expect(service.sendMessage({ id: 'member-1', role: 'CUSTOMER' }, 't1', 'hello')).resolves.toMatchObject({ id: 'm1' });
+    await service.releaseLock({ id: 'c1', role: 'SUPPORT' }, 't1');
+    expect(row.handlerId).toBeNull();
   });
 });

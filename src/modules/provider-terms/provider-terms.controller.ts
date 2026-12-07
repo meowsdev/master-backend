@@ -8,6 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -30,6 +31,7 @@ interface AuthenticatedRequest {
 export class ProviderTermsController {
   constructor(private readonly terms: ProviderTermsService) {}
 
+  @CounselorMay('canReviewKyc')
   @Get('provider-terms/current')
   @Roles(UserRole.PROVIDER, UserRole.CUSTOMER, UserRole.TECHNICIAN, UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
@@ -63,6 +65,7 @@ export class ProviderTermsController {
     return this.terms.accept(req.user.id, dto.version);
   }
 
+  @CounselorMay('canReviewKyc')
   @Get('admin/provider-terms')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
@@ -72,6 +75,7 @@ export class ProviderTermsController {
     return this.terms.versions();
   }
 
+  @CounselorMay('canReviewKyc')
   @Post('admin/provider-terms')
   @Roles(UserRole.ADMIN)
   @ApiOperation({

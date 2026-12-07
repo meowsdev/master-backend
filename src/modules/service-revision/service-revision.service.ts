@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { counselorMay } from '../auth/counselor-permissions';
 import { OrderStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isOrderStaff } from '../auth/role-policy';
@@ -18,7 +19,7 @@ type Actor = { id: string; role: UserRole | string };
 
 /** Who may send a completed order back for revision: its customer, or an admin. */
 const canRequestRevision = (actor: Actor, order: { customer: { userId: string } }) =>
-  actor.role === UserRole.ADMIN || order.customer.userId === actor.id;
+  actor.role === UserRole.ADMIN || counselorMay(actor.role, 'canSendToRevision') || order.customer.userId === actor.id;
 
 @Injectable()
 export class ServiceRevisionService {

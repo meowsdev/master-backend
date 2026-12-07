@@ -12,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -44,6 +45,7 @@ export class ServiceRevisionController {
     return this.serviceRevisionService.create(data, req.user);
   }
 
+  @CounselorMay('canSendToRevision')
   @Get()
   @Roles(UserRole.ADMIN)
   findAll() {
@@ -60,6 +62,7 @@ export class ServiceRevisionController {
     return this.serviceRevisionService.findOne(id, req.user);
   }
 
+  @CounselorMay('canSendToRevision')
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   update(
@@ -69,6 +72,7 @@ export class ServiceRevisionController {
     return this.serviceRevisionService.update(id, data);
   }
 
+  @CounselorMay('canSendToRevision')
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   remove(@Param('id', new ParseUUIDPipe()) id: string) {

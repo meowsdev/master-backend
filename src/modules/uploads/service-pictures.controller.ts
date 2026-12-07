@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
@@ -30,6 +31,7 @@ export function publicUrl(req: Request, path: string): string {
 @Roles(UserRole.ADMIN, UserRole.MANAGER)
 @Controller('uploads')
 export class ServicePicturesController {
+  @CounselorMay('canManageServices', 'canEditCompanyProfile')
   @Post('service-pictures')
   @ApiOperation({ summary: 'ADMIN: upload an image for a service or main service' })
   @ApiConsumes('multipart/form-data')

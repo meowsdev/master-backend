@@ -9,6 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -100,6 +101,7 @@ export class OrderPlacementController {
     return this.placement.placeOrder(dto, req.user);
   }
 
+  @CounselorMay('canCreateOrders')
   @Get('admin/customer')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
@@ -112,6 +114,7 @@ export class OrderPlacementController {
     return this.placement.lookupCustomer(query.phone);
   }
 
+  @CounselorMay('canCreateOrders')
   @Post('admin/custom')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
@@ -131,6 +134,7 @@ export class OrderPlacementController {
     );
   }
 
+  @CounselorMay('canIssueQuotations')
   @Post('admin/quotation')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
@@ -150,6 +154,7 @@ export class OrderPlacementController {
     );
   }
 
+  @CounselorMay('canCreateOrders')
   @Post('admin/cart')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
@@ -169,6 +174,7 @@ export class OrderPlacementController {
     );
   }
 
+  @CounselorMay('canCreateOrders')
   @Post('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)

@@ -75,7 +75,7 @@ export class CompleteProfileDto {
 
 export class SwitchProfileDto {
   @ApiProperty({
-    enum: [UserRole.CUSTOMER, UserRole.PROVIDER, UserRole.COUNSELOR],
+    enum: [UserRole.CUSTOMER, UserRole.PROVIDER, UserRole.TECHNICIAN],
     example: UserRole.PROVIDER,
     description: 'Switch current active profile for this user.',
   })

@@ -11,6 +11,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { CounselorMay } from '../auth/counselor-permissions';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -44,6 +45,7 @@ export class WelcomeBannerController {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
+@CounselorMay('canManageWelcomeBanner')
 @Controller('admin/welcome-banners')
 export class AdminWelcomeBannerController {
   constructor(private readonly banners: WelcomeBannerService) {}
