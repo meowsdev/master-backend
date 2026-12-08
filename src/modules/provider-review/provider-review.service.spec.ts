@@ -15,7 +15,16 @@ function build() {
       aggregate: jest.fn().mockResolvedValue({ _avg: { customerRating: 4 }, _count: 1 }),
     },
     // Three completed orders billed 3000 in all, 300 of it the platform's commission.
-    order: { aggregate: jest.fn().mockResolvedValue({ _count: 3, _sum: { totalPrice: '3000.00', adminCommission: '300.00' } }) },
+    order: {
+      aggregate: jest.fn().mockResolvedValue({ _count: 3, _sum: { totalPrice: '3000.00', adminCommission: '300.00' } }),
+      // A provider's / technician's income (provider-income.ts): two completed jobs and a paid cancel.
+      findMany: jest.fn().mockResolvedValue([
+        { id: 'o1', orderStatus: 'COMPLETED', totalPrice: '1000.00', cancelPaidAmount: null, adminCommission: '400.00', paymentAndTip: { tipAmount: '50.00' } },
+        { id: 'o2', orderStatus: 'COMPLETED', totalPrice: '2000.00', cancelPaidAmount: null, adminCommission: '200.00', paymentAndTip: null },
+        { id: 'o3', orderStatus: 'CANCELLED', totalPrice: '900.00', cancelPaidAmount: '300.00', adminCommission: '30.00', paymentAndTip: { tipAmount: '20.00' } },
+      ]),
+    },
+    orderExpenseClaim: { findMany: jest.fn().mockResolvedValue([{ orderId: 'o1', approvedTotal: '200.00' }]) },
   };
   return { service: new ProviderReviewService(prisma as never, {} as never), prisma };
 }
@@ -42,16 +51,16 @@ describe('ProviderReviewService.receivedBy', () => {
     expect(prisma.providerReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { providerId: 'pp-1', publishedAt: { not: null } } }));
     expect(result.rating).toBe(4.8);
     expect(result.reviews[0]).toMatchObject({ rating: 4, comment: 'ভালো কাজ', fromName: 'Rahim' });
-    // The provider's income leaves out the platform's commission.
-    expect(result).toMatchObject({ completedOrders: 3, totalAmount: 2700 });
+    // The same income as the earnings page: o1 1000-200-400+50 = 450, o2 1800, o3 (paid cancel, no tip) 270.
+    expect(result).toMatchObject({ completedOrders: 2, totalAmount: 2520 });
   });
 
   it('gives a technician the reviews of the orders they did, with the average worked out', async () => {
     const { service, prisma } = build();
     const result = await service.receivedBy({ id: 'u-t', role: 'TECHNICIAN' });
     expect(prisma.providerReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { order: { technician: { userId: 'u-t' } }, publishedAt: { not: null } } }));
-    expect(prisma.order.aggregate).toHaveBeenCalledWith(expect.objectContaining({ where: { technician: { userId: 'u-t' }, orderStatus: 'COMPLETED' } }));
-    expect(result).toMatchObject({ rating: 4, count: 1, completedOrders: 3, totalAmount: 2700 });
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ AND: [{ technician: { userId: 'u-t' } }, expect.anything()] }) }));
+    expect(result).toMatchObject({ rating: 4, count: 1, completedOrders: 2, totalAmount: 2520 });
   });
 
   it('refuses staff accounts', async () => {

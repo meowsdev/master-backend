@@ -7,8 +7,10 @@ function order(id: string, completedAt: Date, totalPrice: number, adminCommissio
   return { id, referenceCode: id.toUpperCase(), totalPrice, adminCommission, commissionRate: 10, completedAt, updatedAt: completedAt, service: { name: 'AC servicing' }, paymentAndTip: payment };
 }
 
-function build(walletBalance = -150) {
+function build(walletBalance = -150, approvedClaims: Array<{ orderId: string; approvedTotal: number }> = []) {
   const prisma = {
+    // Approved parts / costs: not income (provider-income.ts).
+    orderExpenseClaim: { findMany: jest.fn().mockResolvedValue(approvedClaims) },
     providerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', walletBalance }) },
     order: {
       findMany: jest.fn().mockResolvedValue([
@@ -43,6 +45,19 @@ describe('ProviderEarningsService', () => {
     expect(summary.expectedEarnings).toBe(2700);
     expect(summary.activeOrders).toBe(2);
     expect(summary.dueAmount).toBe(150);
+  });
+
+  it("takes the approved parts / costs out of the income (owner's example: ৳1000 bill, ৳200 parts, 50%)", async () => {
+    const { service, prisma } = build(-150);
+    prisma.order.findMany.mockResolvedValue([{ ...order('x', new Date(2026, 10, 5), 1000, 400, { paymentMode: 'CASH', tipAmount: 0 }), orderStatus: 'COMPLETED' }]);
+    // Two approved claims on the job (the job, then a revision) add up.
+    prisma.orderExpenseClaim.findMany.mockResolvedValue([{ orderId: 'x', approvedTotal: 150 }, { orderId: 'x', approvedTotal: 50 }]);
+    const { summary, transactions, monthly } = await service.earnings('user-1', NOW);
+    // 1000 - 200 parts - 400 commission = 400, not 600.
+    expect(summary.netIncome).toBe(400);
+    expect(summary.costsTotal).toBe(200);
+    expect(transactions[0]).toMatchObject({ billed: 1000, costs: 200, commission: 400, net: 400 });
+    expect(monthly[5]).toMatchObject({ costs: 200, net: 400 });
   });
 
   it('adds the withdraw card from the wallet', async () => {

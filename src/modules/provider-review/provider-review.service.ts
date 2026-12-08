@@ -1,3 +1,4 @@
+import { incomeTotals } from '../provider-wallet/provider-income';
 import {
   BadRequestException,
   ConflictException,
@@ -128,30 +129,30 @@ export class ProviderReviewService {
     if (user.role === UserRole.PROVIDER) {
       const profile = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true, rating: true } });
       if (!profile) return empty;
-      const [count, reviews, orders] = await Promise.all([
+      const [count, reviews, income] = await Promise.all([
         this.prisma.providerReview.count({ where: { providerId: profile.id, ...PUBLISHED } }),
         reviewsFromCustomers(this.prisma, { providerId: profile.id, ...PUBLISHED }),
-        this.completedTotals({ providerId: profile.id }),
+        incomeTotals(this.prisma, { providerId: profile.id }),
       ]);
-      // A provider's amount is their income: the bills minus the platform's commission.
-      return { rating: Number(profile.rating), count, reviews, completedOrders: orders.count, totalAmount: orders.billed - orders.commission };
+      // A provider's amount is their income, the same as their earnings page (provider-income.ts).
+      return { rating: Number(profile.rating), count, reviews, completedOrders: income.completedOrders, totalAmount: income.income };
     }
 
     if (user.role === UserRole.TECHNICIAN) {
       // A technician has no stored average, so it is worked out from the reviews of the orders they did.
       const where = { order: { technician: { userId: user.id } }, ...PUBLISHED };
-      const [summary, reviews, orders] = await Promise.all([
+      const [summary, reviews, income] = await Promise.all([
         this.prisma.providerReview.aggregate({ where, _avg: { customerRating: true }, _count: true }),
         reviewsFromCustomers(this.prisma, where),
-        this.completedTotals({ technician: { userId: user.id } }),
+        incomeTotals(this.prisma, { technician: { userId: user.id } }),
       ]);
       return {
         rating: Number((summary._avg.customerRating ?? 0).toFixed(2)),
         count: summary._count,
         reviews,
-        completedOrders: orders.count,
-        // The work they did, after the platform's commission (the provider pays the technician from it).
-        totalAmount: orders.billed - orders.commission,
+        completedOrders: income.completedOrders,
+        // The work they did, as income (provider-income.ts: after parts and commission; the provider pays them from it).
+        totalAmount: income.income,
       };
     }
 

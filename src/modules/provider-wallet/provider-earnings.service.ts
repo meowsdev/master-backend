@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { OrderStatus, PaymentMode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ProviderWithdrawalService } from './provider-withdrawal.service';
+import { approvedCostsByOrder, providerIncome } from './provider-income';
 
 /** Months shown in the monthly breakdown, this month included. */
 const MONTHS_SHOWN = 6;
@@ -13,7 +14,8 @@ const ACTIVE_STATUSES: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.IN_PRO
 const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
 /**
- * The provider's earnings page. A job's income is its bill minus the platform's commission, plus the tip.
+ * The provider's earnings page. A job's income is its bill minus the approved parts / costs and the platform's
+ * commission, plus the tip (provider-income.ts: the parts money only comes back to them, it is not income).
  * Cash jobs: the provider collected the money and owes the commission (the wallet due). Online jobs: the
  * platform received the money and the provider's share went into the wallet (see wallet-ledger.ts).
  */
@@ -58,12 +60,14 @@ export class ProviderEarningsService {
       this.withdrawals.balance(provider.id, Number(provider.walletBalance), now),
     ]);
 
+    const costsOf = await approvedCostsByOrder(this.prisma, completed.map((order) => order.id));
     const rows = completed
       .map((order) => {
         const isCancelled = order.orderStatus === OrderStatus.CANCELLED;
         const billed = isCancelled ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice);
         const commission = Number(order.adminCommission);
         const tip = isCancelled ? 0 : Number(order.paymentAndTip?.tipAmount ?? 0);
+        const costs = costsOf.get(order.id) ?? 0;
         // A cancelled order's money is the cash the provider took.
         const paymentMode = isCancelled ? PaymentMode.CASH : (order.paymentAndTip?.paymentMode ?? PaymentMode.CASH);
         return {
@@ -77,7 +81,8 @@ export class ProviderEarningsService {
           commission,
           commissionRate: Number(order.commissionRate),
           tip,
-          net: billed - commission + tip,
+          costs,
+          net: providerIncome({ billed, costs, commission, tip }),
           isCash: paymentMode === PaymentMode.CASH,
         };
       })
@@ -95,6 +100,7 @@ export class ProviderEarningsService {
         billed: sum(inMonth, (row) => row.billed),
         commission: sum(inMonth, (row) => row.commission),
         tips: sum(inMonth, (row) => row.tip),
+        costs: sum(inMonth, (row) => row.costs),
         net: sum(inMonth, (row) => row.net),
       };
     });
@@ -114,6 +120,8 @@ export class ProviderEarningsService {
         averageOrderValue: completedRows.length > 0 ? Math.round(billedTotal / completedRows.length) : 0,
         tips: sum(rows, (row) => row.tip),
         commissionPaid: sum(rows, (row) => row.commission),
+        // Parts / costs approved on these jobs: spent on the work and paid back, so not part of the income.
+        costsTotal: sum(rows, (row) => row.costs),
         cashIncome: sum(cashRows, (row) => row.net),
         onlineIncome: sum(onlineRows, (row) => row.net),
         // Jobs taken and priced but not finished: what they should bring in after commission.

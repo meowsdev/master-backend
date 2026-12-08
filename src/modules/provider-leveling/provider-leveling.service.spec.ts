@@ -81,3 +81,23 @@ describe('ProviderLevelingService: who has a level', () => {
     expect(where.AND).toHaveLength(2);
   });
 });
+
+describe('ProviderLevelingService.metricsFor: earnings', () => {
+  it('counts net earnings as on the earnings page: approved parts / costs are not income', async () => {
+    const completed = [
+      // ৳1000 bill, ৳200 parts, ৳400 commission, ৳50 tip: 450.
+      { customerId: 'c1', totalPrice: '1000', adminCommission: '400', paymentAndTip: { tipAmount: '50' }, expenseClaims: [{ approvedTotal: '150' }, { approvedTotal: '50' }] },
+      // No parts: 2000 - 200 = 1800.
+      { customerId: 'c2', totalPrice: '2000', adminCommission: '200', paymentAndTip: null, expenseClaims: [] },
+    ];
+    const prisma = {
+      order: { findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(completed) },
+      orderOffer: { groupBy: jest.fn().mockResolvedValue([]) },
+      providerReview: { aggregate: jest.fn().mockResolvedValue({ _avg: { customerRating: null }, _count: 0 }) },
+    };
+    const service = new ProviderLevelingService(prisma as unknown as PrismaService);
+    const metrics = await service.metricsFor({ id: 'p1', rating: 0 });
+    expect(metrics.earnings).toBe(2250);
+    expect(metrics.orders).toBe(2);
+  });
+});

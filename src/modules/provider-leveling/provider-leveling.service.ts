@@ -1,7 +1,8 @@
+import { providerIncome } from '../provider-wallet/provider-income';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
-import { KycStatus, OfferStatus, OrderStatus, Prisma, ProviderLevel } from '@prisma/client';
+import { ExpenseClaimStatus, KycStatus, OfferStatus, OrderStatus, Prisma, ProviderLevel } from '@prisma/client';
 import { kycAllowsOrdersWhere, providerAccountWhere } from '../provider-kyc/kyc-rules';
 import {
   DEFAULT_LEVEL_TARGETS,
@@ -101,7 +102,13 @@ export class ProviderLevelingService {
       this.prisma.providerReview.aggregate({ where: { providerId: provider.id, isPublic: true, publishedAt: { not: null } }, _avg: { customerRating: true }, _count: true }),
       this.prisma.order.findMany({
         where: { providerId: provider.id, orderStatus: OrderStatus.COMPLETED },
-        select: { customerId: true, totalPrice: true, adminCommission: true, paymentAndTip: { select: { tipAmount: true } } },
+        select: {
+          customerId: true,
+          totalPrice: true,
+          adminCommission: true,
+          paymentAndTip: { select: { tipAmount: true } },
+          expenseClaims: { where: { status: ExpenseClaimStatus.APPROVED }, select: { approvedTotal: true } },
+        },
       }),
     ]);
 
@@ -128,7 +135,18 @@ export class ProviderLevelingService {
       orders: completed.length,
       uniqueClients: new Set(completed.map((order) => order.customerId)).size,
       earnings: Math.round(
-        completed.reduce((sum, order) => sum + Number(order.totalPrice) - Number(order.adminCommission) + Number(order.paymentAndTip?.tipAmount ?? 0), 0),
+        // Net earnings as on the earnings page (provider-income.ts): parts / costs are not income.
+        completed.reduce(
+          (sum, order) =>
+            sum +
+            providerIncome({
+              billed: Number(order.totalPrice),
+              costs: (order.expenseClaims ?? []).reduce((total, claim) => total + Number(claim.approvedTotal ?? 0), 0),
+              commission: Number(order.adminCommission),
+              tip: Number(order.paymentAndTip?.tipAmount ?? 0),
+            }),
+          0,
+        ),
       ),
     };
   }
