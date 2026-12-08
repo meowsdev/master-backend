@@ -25,6 +25,22 @@ interface AuthenticatedRequest {
 }
 
 @ApiTags('Provider terms')
+/**
+ * Public (owner, 2026-12-08): the provider terms in force, read-only, for anyone opening Company Info in Support, a
+ * visitor who may join as a provider included. The same text a provider reads before sending a KYC.
+ */
+@ApiTags('Provider terms')
+@Controller('provider-terms')
+export class ProviderTermsPublicController {
+  constructor(private readonly terms: ProviderTermsService) {}
+
+  @Get('public')
+  @ApiOperation({ summary: 'Public: the provider terms in force now (read-only)' })
+  current() {
+    return this.terms.current();
+  }
+}
+
 @ApiBearerAuth('JWT-auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()

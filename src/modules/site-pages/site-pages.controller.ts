@@ -24,7 +24,7 @@ export class SitePagesController {
   @Get(':key')
   @ApiOperation({
     summary:
-      'Public: one information page (ABOUT, CONTACT, TERMS, PRIVACY, REFUND, DELIVERY); null if not written yet',
+      'Public: one information page (ABOUT, CONTACT, TERMS, PRIVACY, REFUND, DELIVERY, DELETE_ACCOUNT); null if not written yet',
   })
   get(@Param('key') key: string) {
     return this.pages.get(key);

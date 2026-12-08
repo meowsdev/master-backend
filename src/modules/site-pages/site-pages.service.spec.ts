@@ -26,7 +26,7 @@ function build() {
 }
 
 describe('SitePagesService', () => {
-  it('lists the six pages in Settings order, saved or not', async () => {
+  it('lists the pages in Settings order, saved or not', async () => {
     const { service } = build();
     const pages = await service.list();
     expect(pages.map((page) => page.key)).toEqual([
@@ -36,6 +36,7 @@ describe('SitePagesService', () => {
       'PRIVACY',
       'REFUND',
       'DELIVERY',
+      'DELETE_ACCOUNT',
     ]);
     expect(pages[0].title).toBe('About Us');
     expect(pages[1].updatedAt).toBeNull();

@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
-import { ProviderTermsController } from './provider-terms.controller';
+import { ProviderTermsController, ProviderTermsPublicController } from './provider-terms.controller';
 import { ProviderTermsService } from './provider-terms.service';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [ProviderTermsController],
+  controllers: [ProviderTermsPublicController, ProviderTermsController],
   providers: [ProviderTermsService],
   exports: [ProviderTermsService],
 })
