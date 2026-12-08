@@ -7,8 +7,8 @@ const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
 
 interface Offer { providerId: string; wave: number; status: string; expiresAt: Date }
 
-function build(options: { orderStatus?: string; offers?: Offer[]; eligible?: string[]; location?: { districtId: number; upazilaId: number } | null; isCustomService?: boolean } = {}) {
-  const order = { orderStatus: options.orderStatus ?? 'PENDING', serviceId: 's1', customer: { userId: 'customer-user' }, bookingDetail: options.location ?? null, offers: options.offers ?? [] };
+function build(options: { orderStatus?: string; isOnHold?: boolean; offers?: Offer[]; eligible?: string[]; location?: { districtId: number; upazilaId: number } | null; isCustomService?: boolean } = {}) {
+  const order = { orderStatus: options.orderStatus ?? 'PENDING', isOnHold: options.isOnHold ?? false, serviceId: 's1', customer: { userId: 'customer-user' }, bookingDetail: options.location ?? null, offers: options.offers ?? [] };
   const tx = {
     $queryRaw: jest.fn(),
     order: { findUnique: jest.fn().mockResolvedValue({ ...order, totalPrice: 2000 }), update: jest.fn() },
@@ -131,6 +131,20 @@ describe('OrderDispatchService', () => {
       const { service, tx } = build({ orderStatus: 'IN_PROGRESS' });
       expect(await service.dispatchNextWave('o1')).toBe(0);
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
+    });
+
+    it("never offers staff's Hold order by itself (only staff send it to a provider)", async () => {
+      const { service, tx } = build({ isOnHold: true });
+      expect(await service.dispatchNextWave('o1')).toBe(0);
+      expect(tx.providerProfile.findMany).not.toHaveBeenCalled();
+      expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves held orders out of the next-group sweep', async () => {
+      const { service, prisma } = build();
+      (prisma as unknown as { order: { findMany: jest.Mock } }).order.findMany = jest.fn().mockResolvedValue([]);
+      await service.advanceExpiredWaves();
+      expect((prisma as unknown as { order: { findMany: jest.Mock } }).order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ orderStatus: 'PENDING', isOnHold: false }) }));
     });
 
     it('offers nothing when no eligible provider is left', async () => {

@@ -93,7 +93,7 @@ export class OrdersService {
    * `options.serviceIds`: every sub-service of a cart order (providers must offer all of them).
    * `options.isPricePending`: a customer's custom order, priced later by the provider's accepted quote.
    */
-  async create(data: CreateCustomOrderDto, user?: { id: string; role: UserRole }, serviceLocation?: ServiceLocation, options: { serviceIds?: string[]; isPricePending?: boolean; origin?: OrderOrigin } = {}) {
+  async create(data: CreateCustomOrderDto, user?: { id: string; role: UserRole }, serviceLocation?: ServiceLocation, options: { serviceIds?: string[]; isPricePending?: boolean; origin?: OrderOrigin; hold?: { reason: string } } = {}) {
     // A customer (or anyone else) can't choose the technician; only an admin assigns one.
     if (data.technicianId !== undefined) assertCanManageTechnicians(user?.role);
 
@@ -133,7 +133,17 @@ export class OrdersService {
     const ownProviderId = options.origin?.ownProviderId;
     let providerId = ownProviderId ?? data.providerId;
     let isOfferedToGroup = false;
-    if (!providerId) {
+    // Staff's Hold order (owner, 2026-12-08): kept on hold with nobody asked. The row still needs a provider, so a
+    // stand-in fills it (an eligible one if any, else any provider, even where nobody serves the area yet); providers
+    // see a pending order only while they hold a live offer, so the stand-in never sees it. Staff send it on later.
+    const isHeldForStaff = Boolean(options.hold) && !ownProviderId && !data.providerId;
+    if (!providerId && isHeldForStaff) {
+      const customerRow = await this.prisma.customerProfile.findUnique({ where: { id: customerId }, select: { userId: true } });
+      const eligibleIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
+      const standIn = eligibleIds[0] ?? (await this.prisma.providerProfile.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id;
+      if (!standIn) throw new BadRequestException('There is no provider account yet, so the order cannot be kept');
+      providerId = standIn;
+    } else if (!providerId) {
       const customerRow = await this.prisma.customerProfile.findUnique({ where: { id: customerId }, select: { userId: true } });
       const eligibleIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
       if (eligibleIds.length === 0) {
@@ -148,7 +158,7 @@ export class OrdersService {
 
     // A provider named directly must be able to take work now. An order offered to a group only has a stand-in
     // here (it may owe a due: a negative wallet still gets offers), and the wallet is checked when someone accepts.
-    if (!isOfferedToGroup) await assertProvider(this.prisma, providerId);
+    if (!isOfferedToGroup && !isHeldForStaff) await assertProvider(this.prisma, providerId);
     // A technician's own order (for their provider) is theirs to work on; only that origin sets it, never the request.
     const technicianId = data.technicianId ?? options.origin?.technicianId;
     await assertTechnician(this.prisma, technicianId);
@@ -177,6 +187,7 @@ export class OrdersService {
           serviceId: data.serviceId,
           categoryId: serviceRow?.categoryId ?? null,
           isPricePending: options.isPricePending ?? false,
+          ...(isHeldForStaff ? { isOnHold: true, holdReason: options.hold!.reason, heldAt: new Date() } : {}),
           createdByRole: options.origin?.createdByRole ?? (user && isOrderStaff(user.role) ? OrderCreator.ADMIN : OrderCreator.CUSTOMER),
           createdById: options.origin?.createdById ?? user?.id ?? null,
           // The provider made it, so it is theirs and taken from the start: nothing to accept. IN_PROGRESS, as a
@@ -605,7 +616,8 @@ export class OrdersService {
       return this.prisma.$transaction(async (tx) => {
         const claimed = await tx.order.updateMany({
           where: { id, orderStatus: OrderStatus.PENDING },
-          data: { providerId: provider.id, orderStatus: data.orderStatus, ...acceptanceStamp(order.orderStatus, data.orderStatus) },
+          // A pending order is held only as staff's Hold order; taking it (an admin's offer) starts it.
+          data: { providerId: provider.id, orderStatus: data.orderStatus, ...acceptanceStamp(order.orderStatus, data.orderStatus), isOnHold: false, holdReason: null, heldAt: null },
         });
         if (claimed.count === 0) throw new ConflictException('Another provider has already accepted this order');
 
@@ -655,6 +667,10 @@ export class OrdersService {
       throw new ForbiddenException('A hold needs approval from an admin: ask for it from the order status box');
     }
 
+    // Staff's Hold order waits for a provider: only sending it to one starts it (never offered by itself).
+    if (order.orderStatus === OrderStatus.PENDING && order.isOnHold && !data.onHold) {
+      throw new BadRequestException('This order has no provider yet: send it to a provider to start it');
+    }
     // PENDING is still only offered to providers; finished orders have nothing left to pause.
     const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
     if (!isRunning) throw new BadRequestException('Only an accepted or in-progress order can be held or resumed');

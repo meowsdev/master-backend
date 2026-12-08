@@ -32,6 +32,7 @@ function build(
       findUnique: jest
         .fn()
         .mockResolvedValue({ id: 'p1', walletBalance, commissionRate: 15 }),
+      findFirst: jest.fn().mockResolvedValue({ id: 'p-any' }),
     },
     platformSetting: { findUnique: jest.fn().mockResolvedValue(setting) },
     order: {
@@ -241,5 +242,32 @@ describe("a technician's own order (for their provider)", () => {
       origin: providerOrigin,
     });
     expect(created(prisma).technicianId).toBeUndefined();
+  });
+});
+
+describe("OrdersService.create: staff's Hold order (kept with no provider)", () => {
+  const staff = { id: 'u-staff', role: 'COUNSELOR' } as never;
+  const hold = { hold: { reason: 'Provider পরে ঠিক হবে' } };
+
+  it('keeps it on hold, offered to nobody, with an eligible provider only standing in', async () => {
+    const { service, prisma, dispatch } = build(null);
+    await service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
+    expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
+    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ providerId: 'p2', isOnHold: true, holdReason: 'Provider পরে ঠিক হবে' }) }));
+  });
+
+  it('is kept even where no provider serves the area yet', async () => {
+    const { service, prisma, dispatch } = build(null);
+    dispatch.findEligibleProviderIds.mockResolvedValue([]);
+    await service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
+    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ providerId: 'p-any', isOnHold: true }) }));
+    expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
+  });
+
+  it('refuses when there is no provider account at all', async () => {
+    const { service, prisma, dispatch } = build(null);
+    dispatch.findEligibleProviderIds.mockResolvedValue([]);
+    prisma.providerProfile.findFirst.mockResolvedValue(null);
+    await expect(service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold)).rejects.toBeInstanceOf(BadRequestException);
   });
 });

@@ -14,6 +14,7 @@ import {
   Matches,
   Max,
   MaxLength,
+  MinLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -177,6 +178,17 @@ export class AdminCustomOrderDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 300,
+    description:
+      "Staff only (the + menu's Hold order): keep the order on hold with no provider. It is offered to nobody and no provider hears of it; it starts only when staff send it to a provider (order-assignment). The text is the hold's reason",
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  holdReason?: string;
 
   @ApiPropertyOptional({
     example: 2500,
@@ -368,6 +380,7 @@ export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
 export class QuotationOrderDto extends OmitType(AdminCustomOrderDto, [
   'price',
   'categoryId',
+  'holdReason',
 ] as const) {
   @ApiProperty({ type: [OrderQuoteItemDto] })
   @IsArray()

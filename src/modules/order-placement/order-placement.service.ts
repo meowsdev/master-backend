@@ -179,6 +179,9 @@ export class OrderPlacementService {
       throw new BadRequestException('Please choose a valid district and upazila');
     }
     assertValidSchedule(dto.scheduledDate, dto.timeSlot);
+    // A Hold order is the office's: a provider's own order always has its provider.
+    const holdReason = dto.holdReason?.trim();
+    if (holdReason && origin.ownProviderId) throw new BadRequestException('Only staff can keep an order on hold without a provider');
 
     // A catalog main service (the Services tab's Custom card): the order is that service's custom request, like a
     // customer's own (its chat tab, its providers). Without one: the hidden custom service, offered to everyone.
@@ -196,7 +199,7 @@ export class OrderPlacementService {
     const isPricePending = dto.price === undefined;
     const price = dto.price ?? 0;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}) }),
+      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(holdReason ? { hold: { reason: holdReason } } : {}) }),
       () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 

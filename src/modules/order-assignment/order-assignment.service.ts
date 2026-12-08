@@ -136,7 +136,8 @@ export class OrderAssignmentService {
   private async giveToOne(tx: Prisma.TransactionClient, orderId: string, providerId: string) {
     await tx.order.update({
       where: { id: orderId },
-      data: { providerId, orderStatus: OrderStatus.IN_PROGRESS, ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS) },
+      // Given at once, a Hold order starts running: its hold is lifted with it.
+      data: { providerId, orderStatus: OrderStatus.IN_PROGRESS, ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS), isOnHold: false, holdReason: null, heldAt: null },
     });
     await this.dispatch.closeOffersAfterAcceptance(tx, orderId, providerId);
   }

@@ -180,9 +180,10 @@ export class OrderDispatchService {
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`);
       const order = await tx.order.findUnique({
         where: { id: orderId },
-        select: { orderStatus: true, serviceId: true, items: { select: { subServiceId: true } }, customer: { select: { userId: true } }, bookingDetail: { select: { districtId: true, upazilaId: true } }, offers: { select: { providerId: true, wave: true, status: true, expiresAt: true } } },
+        select: { orderStatus: true, isOnHold: true, serviceId: true, items: { select: { subServiceId: true } }, customer: { select: { userId: true } }, bookingDetail: { select: { districtId: true, upazilaId: true } }, offers: { select: { providerId: true, wave: true, status: true, expiresAt: true } } },
       });
-      if (!order || order.orderStatus !== OrderStatus.PENDING) return null;
+      // Staff's Hold order is never offered by itself: only staff send it to a provider (order-assignment).
+      if (!order || order.orderStatus !== OrderStatus.PENDING || order.isOnHold) return null;
 
       const now = new Date();
       const isWaveStillOpen = order.offers.some((offer) => offer.status === OfferStatus.OFFERED && offer.expiresAt > now);
@@ -246,7 +247,8 @@ export class OrderDispatchService {
 
     // Pending orders that were offered at least once and have nobody deciding right now.
     const waiting = await this.prisma.order.findMany({
-      where: { orderStatus: OrderStatus.PENDING, offers: { some: {}, none: { status: OfferStatus.OFFERED } } },
+      // Held ones (staff's Hold order) wait for staff, so they are left out here rather than skipped one by one.
+      where: { orderStatus: OrderStatus.PENDING, isOnHold: false, offers: { some: {}, none: { status: OfferStatus.OFFERED } } },
       select: { id: true },
       take: 100,
     });

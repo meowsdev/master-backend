@@ -151,6 +151,19 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
     expect(orders.create).toHaveBeenCalledWith({ serviceId: 'ac-custom', originalPrice: 0 }, { id: 'c1', role: 'CUSTOMER' }, { districtId: 1, upazilaId: 9 }, { origin: adminOrigin, serviceIds: ['ac-custom'], isPricePending: true });
   });
 
+  it("staff's Hold order: passes the hold on, so nobody is offered it", async () => {
+    const { service, orders } = buildCustom();
+    const { price: _price, ...noPrice } = customDto;
+    await service.placeCustomOrderForCustomer({ ...noPrice, holdReason: ' Provider পরে ' }, adminOrigin);
+    expect(orders.create).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.objectContaining({ hold: { reason: 'Provider পরে' } }));
+  });
+
+  it("refuses a hold on a provider's own order", async () => {
+    const { service, orders } = buildCustom();
+    await expect(service.placeCustomOrderForCustomer({ ...customDto, holdReason: 'later' }, { createdByRole: 'PROVIDER', createdById: 'u-p', ownProviderId: 'p1' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(orders.create).not.toHaveBeenCalled();
+  });
+
   it('refuses a main service that is gone or hidden', async () => {
     const { service, prisma, orders } = buildCustom();
     prisma.serviceCategory.findFirst.mockResolvedValue(null);
