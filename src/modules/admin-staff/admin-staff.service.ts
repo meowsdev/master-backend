@@ -10,12 +10,11 @@ const STAFF_SELECT = { id: true, name: true, mobileNumber: true, role: true, sta
 /** Office accounts shown on the Staff screen: the positions an admin gives, plus the admins themselves (read only). */
 const LISTED_ROLES: UserRole[] = [UserRole.ADMIN, ...GRANTABLE_STAFF_ROLES];
 
-const isGrantable = (role: UserRole) => (GRANTABLE_STAFF_ROLES as readonly UserRole[]).includes(role);
-
 /*
- * Office staff (Manager, Support, HR, Counselor), managed by an admin from the website. A number has one
- * role only, so a customer's or provider's number can never become staff. Admin accounts are listed but
- * never created, changed or turned off here.
+ * Office staff (Manager, Support, HR, Counselor) and admins, managed by an admin from the website. A number has
+ * one role only, so a customer's or provider's number can never become staff. Adding a number gives a staff
+ * position only; an existing office account (another admin too) can be moved to any office position, ADMIN
+ * included, or turned off. The one account an admin can never change here is their own (owner, 2026-12-08).
  */
 @Injectable()
 export class AdminStaffService {
@@ -57,7 +56,6 @@ export class AdminStaffService {
 
     const staff = await this.prisma.user.findUnique({ where: { id: staffId }, select: { id: true, role: true, status: true } });
     if (!staff || !LISTED_ROLES.includes(staff.role)) throw new NotFoundException('Staff member not found');
-    if (!isGrantable(staff.role)) throw new ForbiddenException('Admin accounts cannot be changed here');
     if (staff.status === UserStatus.BANNED) throw new BadRequestException('This account is banned');
 
     const newRole = data.role as UserRole | undefined;
@@ -69,6 +67,11 @@ export class AdminStaffService {
       });
       if (newRole === UserRole.COUNSELOR) {
         await tx.counselorProfile.upsert({ where: { userId: staffId }, update: {}, create: { userId: staffId } });
+      }
+      // Never leave the app without a working admin (two admins demoting each other at the same moment).
+      const losesAdmin = staff.role === UserRole.ADMIN && ((newRole && newRole !== UserRole.ADMIN) || data.status === UserStatus.SUSPENDED);
+      if (losesAdmin && (await tx.user.count({ where: { role: UserRole.ADMIN, status: UserStatus.ACTIVE } })) === 0) {
+        throw new BadRequestException('At least one active admin must remain');
       }
       // A new position or a turned-off account takes effect at once: their sessions end and they sign in again.
       if ((newRole && newRole !== staff.role) || data.status === UserStatus.SUSPENDED) {

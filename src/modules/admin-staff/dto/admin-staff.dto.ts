@@ -4,6 +4,10 @@ import { IsIn, IsNotEmpty, IsOptional, IsPhoneNumber, IsString, MaxLength } from
 const STAFF_ROLES = ['MANAGER', 'SUPPORT', 'HR', 'COUNSELOR'] as const;
 export type GrantableStaffRole = (typeof STAFF_ROLES)[number];
 
+/** A position change may also make someone an admin (owner, 2026-12-08). Adding a new number still gives staff only. */
+const ASSIGNABLE_ROLES = ['ADMIN', ...STAFF_ROLES] as const;
+export type AssignableStaffRole = (typeof ASSIGNABLE_ROLES)[number];
+
 /** Admin adds an office staff member: their number (they sign in with OTP on it), name and position. */
 export class CreateStaffDto {
   @ApiProperty({ example: '+8801712345678' })
@@ -22,12 +26,12 @@ export class CreateStaffDto {
   role!: GrantableStaffRole;
 }
 
-/** Admin changes a staff member's position, or turns their account off / on. */
+/** Admin changes another office account's position (admin included), or turns it off / on. */
 export class UpdateStaffDto {
-  @ApiPropertyOptional({ enum: STAFF_ROLES })
+  @ApiPropertyOptional({ enum: ASSIGNABLE_ROLES })
   @IsOptional()
-  @IsIn(STAFF_ROLES)
-  role?: GrantableStaffRole;
+  @IsIn(ASSIGNABLE_ROLES)
+  role?: AssignableStaffRole;
 
   @ApiPropertyOptional({ enum: ['ACTIVE', 'SUSPENDED'], description: 'SUSPENDED signs them out and keeps them out' })
   @IsOptional()
