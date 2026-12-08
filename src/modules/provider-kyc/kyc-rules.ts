@@ -1,14 +1,19 @@
-import { KycStatus, Prisma } from '@prisma/client';
+import { KycStatus, Prisma, UserStatus } from '@prisma/client';
 import { join } from 'path';
 
 /**
- * Who may get orders: a provider whose KYC is approved, or one who was working before KYC was required and is still
- * inside their grace period (kycGraceUntil). New providers have no grace: no orders until an admin approves them.
+ * Who may get orders: a provider whose KYC is approved, one an admin marked auto-verified (isAutoVerified, mainly
+ * company employees: owner 2026-12-09), or one who was working before KYC was required and is still inside their grace
+ * period (kycGraceUntil). New providers have no grace: no orders until an admin approves them. A caller that does not
+ * read isAutoVerified gets the old rule. A provider side that staff blocked or banned (providerStatus, owner
+ * 2026-12-09) never may; a caller that does not read providerStatus gets the old rule.
  */
 export function kycAllowsOrders(
-  provider: { kycGraceUntil: Date | null; kyc: { status: KycStatus } | null },
+  provider: { kycGraceUntil: Date | null; kyc: { status: KycStatus } | null; isAutoVerified?: boolean; providerStatus?: UserStatus },
   now = new Date(),
 ): boolean {
+  if (provider.providerStatus !== undefined && provider.providerStatus !== UserStatus.ACTIVE) return false;
+  if (provider.isAutoVerified === true) return true;
   if (provider.kyc?.status === KycStatus.APPROVED) return true;
   return provider.kycGraceUntil !== null && provider.kycGraceUntil > now;
 }
@@ -17,7 +22,8 @@ export function kycAllowsOrders(
 export const kycAllowsOrdersWhere = (
   now = new Date(),
 ): Prisma.ProviderProfileWhereInput => ({
-  OR: [{ kyc: { status: KycStatus.APPROVED } }, { kycGraceUntil: { gt: now } }],
+  providerStatus: UserStatus.ACTIVE,
+  OR: [{ isAutoVerified: true }, { kyc: { status: KycStatus.APPROVED } }, { kycGraceUntil: { gt: now } }],
 });
 
 /**
@@ -30,7 +36,8 @@ export const providerAccountWhere = (): Prisma.ProviderProfileWhereInput => ({
     { user: { role: 'PROVIDER' } },
     {
       user: { role: 'CUSTOMER' },
-      OR: [{ kyc: { isNot: null } }, { kycGraceUntil: { not: null } }],
+      // A provider whose provider side was blocked / banned is moved to the customer side, and is still one.
+      OR: [{ kyc: { isNot: null } }, { kycGraceUntil: { not: null } }, { isAutoVerified: true }, { providerStatus: { not: UserStatus.ACTIVE } }],
     },
   ],
 });

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -105,6 +106,8 @@ export class TechnicianProfileService {
    */
   async addToMyTeam(providerUserId: string, data: ProviderAddTechnicianDto) {
     const provider = await this.loadProvider(providerUserId);
+    // A company employee ("Permanent") works alone (owner, 2026-12-09).
+    if (provider.isCompanyEmployee) throw new ForbiddenException('A permanent (company) provider cannot have technicians');
     const name = data.name.trim();
 
     const existingUser = await this.prisma.user.findFirst({
@@ -152,8 +155,29 @@ export class TechnicianProfileService {
     return { id: created.id, name, mobileNumber: data.mobileNumber };
   }
 
+  /**
+   * A provider removes a technician from their own team (owner, 2026-12-09). The technician's account stays; they
+   * only stop working under this provider (no provider, as after an admin detaches them). Refused while they have a
+   * job running, so no order is left with a technician from outside the team. Their finished jobs keep their name.
+   */
+  async removeFromMyTeam(providerUserId: string, technicianProfileId: string) {
+    const provider = await this.loadProvider(providerUserId);
+    const technician = await this.prisma.technicianProfile.findUnique({ where: { id: technicianProfileId }, select: { id: true, providerAgencyId: true } });
+    if (!technician || technician.providerAgencyId !== provider.id) throw new NotFoundException('This technician is not in your team');
+
+    const activeJobs = await this.prisma.order.count({
+      where: { technicianId: technician.id, orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } },
+    });
+    if (activeJobs > 0) {
+      throw new ConflictException(`This technician has ${activeJobs} running job(s). Assign those jobs to someone else or finish them first.`);
+    }
+
+    await this.prisma.technicianProfile.update({ where: { id: technician.id }, data: { providerAgencyId: null } });
+    return { id: technician.id, removed: true };
+  }
+
   private async loadProvider(providerUserId: string) {
-    const provider = await this.prisma.providerProfile.findUnique({ where: { userId: providerUserId }, select: { id: true } });
+    const provider = await this.prisma.providerProfile.findUnique({ where: { userId: providerUserId }, select: { id: true, isCompanyEmployee: true } });
     if (!provider) throw new NotFoundException('Provider profile not found');
     return provider;
   }
@@ -240,9 +264,11 @@ export class TechnicianProfileService {
 
     const provider = await this.prisma.providerProfile.findUnique({
       where: { id: providerAgencyId },
-      select: { id: true, user: { select: { role: true } } },
+      select: { id: true, isCompanyEmployee: true, user: { select: { role: true } } },
     });
 
     if (!provider || provider.user.role !== UserRole.PROVIDER) throw new BadRequestException('Provider agency not found');
+    // A company employee ("Permanent") works alone (owner, 2026-12-09).
+    if (provider.isCompanyEmployee) throw new BadRequestException('A permanent (company) provider cannot have technicians');
   }
 }

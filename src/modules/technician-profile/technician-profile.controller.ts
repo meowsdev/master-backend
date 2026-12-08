@@ -19,7 +19,7 @@ import type { Request } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { TECHNICIAN_MANAGER_ROLES } from '../auth/role-policy';
+import { ORDER_STAFF_ROLES, TECHNICIAN_MANAGER_ROLES } from '../auth/role-policy';
 import {
   AdminCreateTechnicianDto,
   AssignTechnicianAgencyDto,
@@ -80,6 +80,27 @@ export class TechnicianProfileController {
     return this.technicianProfileService.removeByAdmin(id);
   }
 
+  // ---- Any office staff, on a provider's team (owner, 2026-12-09): add or remove; moving and deleting stay ADMIN ----
+
+  @Post('provider/:providerUserId/team')
+  @Roles(...ORDER_STAFF_ROLES)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: "STAFF: add a technician to a provider's team (same rules as the provider adding one)" })
+  addToProviderTeam(@Param('providerUserId', new ParseUUIDPipe()) providerUserId: string, @Body() data: ProviderAddTechnicianDto) {
+    return this.technicianProfileService.addToMyTeam(providerUserId, data);
+  }
+
+  @Delete('provider/:providerUserId/team/:id')
+  @Roles(...ORDER_STAFF_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "STAFF: remove a technician from a provider's team (refused while they have a job running)" })
+  removeFromProviderTeam(
+    @Param('providerUserId', new ParseUUIDPipe()) providerUserId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.technicianProfileService.removeFromMyTeam(providerUserId, id);
+  }
+
   // ---- A provider's own team ----
 
   @Get('my-team')
@@ -96,6 +117,14 @@ export class TechnicianProfileController {
   @ApiOperation({ summary: 'PROVIDER: add a technician to my own team' })
   addToMyTeam(@Req() req: AuthenticatedRequest, @Body() data: ProviderAddTechnicianDto) {
     return this.technicianProfileService.addToMyTeam(req.user.id, data);
+  }
+
+  @Delete('my-team/:id')
+  @Roles(UserRole.PROVIDER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'PROVIDER: remove a technician from my own team (refused while they have a job running)' })
+  removeFromMyTeam(@Req() req: AuthenticatedRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.technicianProfileService.removeFromMyTeam(req.user.id, id);
   }
 
   // ---- A technician looking at / updating themselves ----

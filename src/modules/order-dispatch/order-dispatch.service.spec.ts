@@ -32,7 +32,10 @@ function build(options: { orderStatus?: string; isOnHold?: boolean; offers?: Off
   const gateway = { publishToUser: jest.fn() };
   // Ranking off (the default): the old order, rating then completed orders.
   const ranking = { getSettings: jest.fn().mockResolvedValue({ isEnabled: false, weights: {} }), statsFor: jest.fn() };
-  return { service: new OrderDispatchService(prisma as never, gateway as never, ranking as never), tx, prisma, gateway, ranking };
+  const service = new OrderDispatchService(prisma as never, gateway as never, ranking as never);
+  // No Permanent provider (company employee) in the area unless a test says so; picking one is tested on its own.
+  const pickEmployee = jest.spyOn(service, 'pickCompanyEmployee').mockResolvedValue(null);
+  return { service, tx, prisma, gateway, ranking, pickEmployee };
 }
 
 describe('OrderDispatchService', () => {
@@ -66,7 +69,7 @@ describe('OrderDispatchService', () => {
       const { service, tx } = build();
       await service.dispatchNextWave('o1');
       const where = tx.providerProfile.findMany.mock.calls[0][0].where;
-      expect(where.AND).toEqual([{ OR: [{ kyc: { status: 'APPROVED' } }, { kycGraceUntil: { gt: NOW } }] }]);
+      expect(where.AND).toEqual([{ providerStatus: 'ACTIVE', OR: [{ isAutoVerified: true }, { kyc: { status: 'APPROVED' } }, { kycGraceUntil: { gt: NOW } }] }]);
     });
 
     it('takes at most five providers per group', async () => {
@@ -295,6 +298,47 @@ describe('OrderDispatchService', () => {
       await service.dispatchNextWave('o1');
       expect(gateway.publishToUser).toHaveBeenCalledWith('u1', 'orderOffer', expect.objectContaining({ orderId: 'o1', serviceName: 'AC Repair' }));
       expect(gateway.publishToUser).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('Permanent providers (company employees; owner, 2026-12-09)', () => {
+    const location = { districtId: 7, upazilaId: 70 };
+
+    it('gives the order straight to the employee of the upazila: running at once, no offers made', async () => {
+      const { service, tx, pickEmployee, gateway, prisma } = build({ location });
+      pickEmployee.mockResolvedValue('emp1');
+      // The same mock serves the order's load in the transaction, its commission, then the notice.
+      prisma.order.findUnique = jest.fn().mockResolvedValueOnce({ orderStatus: 'PENDING', serviceId: 's1', customer: { userId: 'c' }, bookingDetail: location, offers: [] }).mockResolvedValueOnce({ totalPrice: 2000 }).mockResolvedValue({ referenceCode: 'ORD-1', service: { name: 'AC' } });
+      prisma.providerProfile.findUnique.mockResolvedValue({ userId: 'emp-user' });
+      expect(await service.dispatchNextWave('o1')).toBe(1);
+      expect(tx.order.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'o1' }, data: expect.objectContaining({ providerId: 'emp1', orderStatus: 'IN_PROGRESS' }) }));
+      expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
+      expect(gateway.publishToUser).toHaveBeenCalledWith('emp-user', 'orderAssigned', expect.objectContaining({ orderId: 'o1' }));
+    });
+
+    it('never offers an order to an employee in the waves', async () => {
+      const { service, tx } = build({ location });
+      await service.dispatchNextWave('o1');
+      expect(tx.providerProfile.findMany.mock.calls[0][0].where.isCompanyEmployee).toBe(false);
+    });
+
+    it('picks only employees of the order upazila, and the one with the fewest running orders', async () => {
+      const service = new OrderDispatchService({} as never, {} as never, {} as never);
+      const findMany = jest.fn().mockResolvedValue([
+        { id: 'busy', _count: { orders: 3 } },
+        { id: 'free', _count: { orders: 1 } },
+        { id: 'also-free', _count: { orders: 1 } },
+      ]);
+      const client = { providerProfile: { findMany }, service: { findUnique: jest.fn().mockResolvedValue({ slug: CUSTOM_SERVICE_SLUG }) } };
+      expect(await service.pickCompanyEmployee({ serviceId: 's1', location }, client as never)).toBe('free');
+      const where = findMany.mock.calls[0][0].where;
+      expect(where.isCompanyEmployee).toBe(true);
+      expect(where.serviceAreas).toEqual({ some: { upazilaId: 70 } });
+    });
+
+    it('gives nothing without a place: an employee works only inside their own upazilas', async () => {
+      const service = new OrderDispatchService({} as never, {} as never, {} as never);
+      expect(await service.pickCompanyEmployee({ serviceId: 's1', location: null }, {} as never)).toBeNull();
     });
   });
 });

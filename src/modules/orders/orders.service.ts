@@ -154,7 +154,11 @@ export class OrdersService {
       providerId = standIn;
     } else if (!providerId) {
       const customerRow = await this.prisma.customerProfile.findUnique({ where: { id: customerId }, select: { userId: true } });
-      const eligibleIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
+      const offerIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
+      // A Permanent provider (company employee) covering the upazila counts too: offers never reach them, the first
+      // dispatch below gives them the order straight away (owner, 2026-12-09).
+      const employeeId = offerIds.length > 0 ? null : await this.dispatch.pickCompanyEmployee({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
+      const eligibleIds = employeeId ? [employeeId] : offerIds;
       if (eligibleIds.length === 0) {
         if (!serviceLocation) throw new BadRequestException('No service provider offers this service right now. Please try again shortly.');
         // In an area nobody serves yet: a Hold order for staff. Only when there is no provider account at all is it

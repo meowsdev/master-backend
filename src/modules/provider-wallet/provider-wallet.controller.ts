@@ -9,6 +9,8 @@ import { ProviderEarningsService } from './provider-earnings.service';
 import { ProviderWithdrawalService } from './provider-withdrawal.service';
 import { AdminEarningsService } from './admin-earnings.service';
 import { DueReminderService } from './due-reminder.service';
+import { DueCashService } from './due-cash.service';
+import { DecideDueCashDto, PayDueCashDto } from './dto/due-cash.dto';
 import { ListWithdrawalsQuery, MarkWithdrawalPaidDto, RejectWithdrawalDto, RequestWithdrawalDto, SendDueReminderDto } from './dto/withdrawal.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -26,6 +28,7 @@ export class ProviderWalletController {
     private readonly wallet: ProviderWalletService,
     private readonly earningsService: ProviderEarningsService,
     private readonly withdrawals: ProviderWithdrawalService,
+    private readonly dueCash: DueCashService,
   ) {}
 
   @Get('me/earnings')
@@ -47,6 +50,31 @@ export class ProviderWalletController {
   @ApiOperation({ summary: 'Pay the whole outstanding due online' })
   payDue(@Body() dto: PayDueDto, @Req() req: AuthenticatedRequest) {
     return this.wallet.payDue(req.user.id, dto.method);
+  }
+
+  @Get('me/due-cash')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.PROVIDER)
+  @ApiOperation({ summary: 'PROVIDER: the most they can pay in cash now, who it goes to, and cash payments waiting' })
+  myDueCash(@Req() req: AuthenticatedRequest) {
+    return this.dueCash.myCash(req.user.id);
+  }
+
+  @Get('me/due-payments')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.PROVIDER)
+  @ApiOperation({ summary: 'PROVIDER: pay history: every due payment, cash and online, newest first' })
+  myDuePayments(@Req() req: AuthenticatedRequest) {
+    return this.dueCash.myHistory(req.user.id);
+  }
+
+  @Post('me/pay-due-cash')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.PROVIDER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'PROVIDER: paid this much of the due in cash; it waits for the counselor of their latest cash order to accept' })
+  payDueCash(@Body() dto: PayDueCashDto, @Req() req: AuthenticatedRequest) {
+    return this.dueCash.pay(req.user.id, dto.amount);
   }
 
   @Get('me/withdrawals')
@@ -150,5 +178,34 @@ export class AdminWithdrawalsController {
   @ApiOperation({ summary: 'Reject a withdrawal; the amount returns to the wallet' })
   reject(@Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string, @Body() dto: RejectWithdrawalDto, @Req() req: AuthenticatedRequest) {
     return this.withdrawals.reject(withdrawalId, req.user.id, dto.reason);
+  }
+}
+
+/** Staff: providers' cash due payments; the order's counselor (or any admin) accepts or rejects them. */
+@ApiTags('Admin due cash')
+@ApiBearerAuth('JWT-auth')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.COUNSELOR)
+@Controller('admin/due-cash')
+export class AdminDueCashController {
+  constructor(private readonly dueCash: DueCashService) {}
+
+  @Get('provider/:providerUserId')
+  @ApiOperation({ summary: "A provider's cash due payments, newest first" })
+  list(@Param('providerUserId', new ParseUUIDPipe()) providerUserId: string, @Req() req: AuthenticatedRequest) {
+    return this.dueCash.listForProvider(req.user, providerUserId);
+  }
+
+  @Get('order/:orderId')
+  @ApiOperation({ summary: "An order's cash due payments (who took the cash), newest first" })
+  listForOrder(@Param('orderId', new ParseUUIDPipe()) orderId: string, @Req() req: AuthenticatedRequest) {
+    return this.dueCash.listForOrder(req.user, orderId);
+  }
+
+  @Post(':id/decide')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "The order's counselor or an admin: the cash came (the due goes down) or it did not" })
+  decide(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: DecideDueCashDto, @Req() req: AuthenticatedRequest) {
+    return this.dueCash.decide(req.user, id, dto.isReceived, dto.note);
   }
 }

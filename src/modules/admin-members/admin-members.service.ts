@@ -26,6 +26,13 @@ import {
   reviewsFromCustomers,
 } from '../provider-review/received-reviews';
 import { CreateMemberDto } from './dto/create-member.dto';
+import { AdminProviderProfileDto } from './dto/permanent-provider.dto';
+import { ProviderServiceAreasService } from '../provider-service-areas/provider-service-areas.service';
+import { ServiceAreaDto } from '../provider-service-areas/dto/set-service-areas.dto';
+import { ServiceAssigneeService } from '../service-assignee/service-assignee.service';
+
+/** A company employee's share for the platform: the company keeps the whole job (tips stay theirs). */
+export const COMPANY_EMPLOYEE_COMMISSION = 100;
 import { ModerationAction } from './dto/moderate-member.dto';
 
 /** The people staff manage here. Staff accounts are never moderated through this screen. */
@@ -71,6 +78,8 @@ export class AdminMembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly locations: LocationsService,
+    private readonly areas: ProviderServiceAreasService,
+    private readonly skills: ServiceAssigneeService,
   ) {}
 
   /**
@@ -189,6 +198,80 @@ export class AdminMembersService {
   }
 
   /**
+   * Marks a provider as a company employee ("Permanent", owner 2026-12-09) or back. On: commission 100% (the company
+   * keeps the job; tips stay theirs) and they may have no technicians. Off: back to the global commission. Orders
+   * they already have keep their percent, as with any commission change.
+   */
+  async setCompanyEmployee(memberId: string, enabled: boolean) {
+    const profile = await this.prisma.providerProfile.findUnique({
+      where: { userId: memberId },
+      select: { id: true, _count: { select: { technicianProfiles: true } } },
+    });
+    if (!profile) throw new NotFoundException('Provider not found');
+    if (enabled && profile._count.technicianProfiles > 0)
+      throw new ConflictException(
+        `This provider has ${profile._count.technicianProfiles} technician(s). Move them to another provider first: a permanent provider works alone.`,
+      );
+    await this.prisma.providerProfile.update({
+      where: { id: profile.id },
+      data: enabled
+        ? { isCompanyEmployee: true, commissionRate: COMPANY_EMPLOYEE_COMMISSION }
+        : { isCompanyEmployee: false, commissionRate: null },
+    });
+    return this.getDetails(memberId);
+  }
+
+  /** Auto-verified: the provider may get orders without an approved KYC, and shows as verified. */
+  async setAutoVerified(memberId: string, enabled: boolean) {
+    const updated = await this.prisma.providerProfile.updateMany({
+      where: { userId: memberId },
+      data: { isAutoVerified: enabled },
+    });
+    if (updated.count === 0) throw new NotFoundException('Provider not found');
+    return this.getDetails(memberId);
+  }
+
+  /** An admin edits a provider's name, shop / company name and home area. */
+  async setProviderProfile(memberId: string, dto: AdminProviderProfileDto) {
+    const member = await this.prisma.user.findUnique({
+      where: { id: memberId },
+      select: { districtId: true, upazilaId: true, providerProfile: { select: { id: true } } },
+    });
+    if (!member?.providerProfile) throw new NotFoundException('Provider not found');
+    const districtId = dto.districtId ?? member.districtId;
+    const upazilaId = dto.upazilaId ?? member.upazilaId;
+    if ((dto.districtId !== undefined || dto.upazilaId !== undefined) && !(districtId && upazilaId && this.locations.isValidLocation(districtId, upazilaId)))
+      throw new BadRequestException('The upazila does not belong to its district');
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: memberId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.districtId !== undefined || dto.upazilaId !== undefined ? { districtId, upazilaId } : {}),
+        },
+      }),
+      ...(dto.companyName !== undefined
+        ? [this.prisma.providerProfile.update({ where: { id: member.providerProfile.id }, data: { companyName: dto.companyName?.trim() || null } })]
+        : []),
+    ]);
+    return this.getDetails(memberId);
+  }
+
+  /** An admin replaces the upazilas a provider takes orders in (the same rule as the provider's own screen). */
+  async setProviderAreas(memberId: string, areas: ServiceAreaDto[]) {
+    await this.areas.replace(memberId, areas);
+    return this.getDetails(memberId);
+  }
+
+  /** An admin replaces the services (skills) a provider works in (the same rule as the provider's own screen). */
+  async setProviderSkills(memberId: string, serviceIds: string[]) {
+    const profile = await this.prisma.providerProfile.findUnique({ where: { userId: memberId }, select: { id: true } });
+    if (!profile) throw new NotFoundException('Provider not found');
+    await this.skills.syncMySkills(memberId, serviceIds);
+    return this.getDetails(memberId);
+  }
+
+  /**
    * Sets a provider's own commission percent. New orders, and orders they accept from now on, use it; an order
    * they already have keeps the percent it was given (Order.commissionRate).
    */
@@ -229,10 +312,17 @@ export class AdminMembersService {
 
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
-      select: { id: true, role: true, status: true, isRestricted: true },
+      select: { id: true, role: true, status: true, isRestricted: true, providerProfile: { select: { id: true, providerStatus: true } } },
     });
     if (!member || !MANAGEABLE_ROLES.includes(member.role))
       throw new NotFoundException('Member not found');
+
+    // Block / Ban of a provider closes their provider side only; the number stays a customer (owner, 2026-12-09).
+    const providerSide = this.providerSideStatus(action, member);
+    if (providerSide) {
+      await this.moderateProviderSide(actor, member, action, providerSide, reason);
+      return this.getDetails(memberId);
+    }
 
     const change = this.planChange(action, member);
 
@@ -270,6 +360,61 @@ export class AdminMembersService {
     });
 
     return this.getDetails(memberId);
+  }
+
+  /**
+   * Whether Block / Ban (and their lifting) act on the provider side only, and the provider status it sets:
+   * - BLOCK / BAN of someone on the provider side now: their provider side (they become a customer);
+   * - UNBLOCK / UNBAN of an account whose own status is fine but whose provider side is blocked / banned: that side;
+   * - everything else (a customer, a technician, an account-wide block from before): the whole account, as before.
+   * So a whole-account ban is still possible: ban the provider side, then ban the customer that remains.
+   */
+  private providerSideStatus(
+    action: ModerationAction,
+    member: { role: UserRole; status: UserStatus; providerProfile: { providerStatus: UserStatus } | null },
+  ): UserStatus | null {
+    const side = member.providerProfile?.providerStatus;
+    if (!member.providerProfile || side === undefined) return null;
+    if ((action === 'BLOCK' || action === 'BAN') && member.role === UserRole.PROVIDER && member.status === UserStatus.ACTIVE) {
+      if (action === 'BLOCK' && side === UserStatus.BANNED) throw new BadRequestException('This provider is banned');
+      return action === 'BAN' ? UserStatus.BANNED : UserStatus.SUSPENDED;
+    }
+    if (member.status !== UserStatus.ACTIVE) return null;
+    if (action === 'UNBLOCK' && side === UserStatus.SUSPENDED) return UserStatus.ACTIVE;
+    if (action === 'UNBAN' && side === UserStatus.BANNED) return UserStatus.ACTIVE;
+    return null;
+  }
+
+  /**
+   * Closes or reopens the provider side. Closing moves them to the customer side at once (every request reads the
+   * role fresh) and withdraws their open offers; they stay signed in. Their running orders stay as they are for staff
+   * to move with Send to a provider, and their technicians stay in the team. Reopening lets them switch back.
+   */
+  private async moderateProviderSide(
+    actor: Actor,
+    member: { id: string; role: UserRole; providerProfile: { id: string } | null },
+    action: ModerationAction,
+    providerStatus: UserStatus,
+    reason?: string,
+  ) {
+    const profileId = member.providerProfile!.id;
+    const isClosing = providerStatus !== UserStatus.ACTIVE;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.providerProfile.update({ where: { id: profileId }, data: { providerStatus } });
+      if (isClosing && member.role === UserRole.PROVIDER) {
+        await tx.customerProfile.upsert({ where: { userId: member.id }, update: {}, create: { userId: member.id } });
+        await tx.user.update({ where: { id: member.id }, data: { role: UserRole.CUSTOMER } });
+      }
+      if (isClosing) {
+        await tx.orderOffer.updateMany({
+          where: { providerId: profileId, status: OfferStatus.OFFERED },
+          data: { status: OfferStatus.WITHDRAWN, respondedAt: new Date() },
+        });
+      }
+      await tx.userModerationLog.create({
+        data: { userId: member.id, actorId: actor.id, action: `PROVIDER_${action}`, reason: reason?.trim() || null },
+      });
+    });
   }
 
   /** What each action changes, and which state it is allowed to start from. */
@@ -330,11 +475,15 @@ export class AdminMembersService {
         commissionRate: true,
         ownOrderChargeRate: true,
         autoApproveRequests: true,
+        isCompanyEmployee: true,
+        isAutoVerified: true,
+        providerStatus: true,
         totalCompletedOrders: true,
         kyc: { select: { status: true } },
         serviceAreas: { select: { districtId: true, upazilaId: true } },
         technicianProfiles: {
           select: {
+            id: true,
             lastLoginAt: true,
             user: {
               select: {
@@ -371,6 +520,11 @@ export class AdminMembersService {
         readPlatformOrderCommission(this.prisma),
       ]);
 
+    // The services they work in, for the admin's skills editor.
+    const skillIds = (
+      await this.prisma.serviceAssignee.findMany({ where: { userId, isActive: true }, select: { serviceId: true } })
+    ).map((skill) => skill.serviceId);
+
     const { walletBalance, serviceAreas, technicianProfiles, ...rest } =
       profile;
     return {
@@ -390,6 +544,7 @@ export class AdminMembersService {
       // A negative wallet is what the provider owes the platform.
       dueAmount: Number(walletBalance) < 0 ? -Number(walletBalance) : 0,
       skillCount: skills,
+      skillIds,
       areas: serviceAreas.map((area) => ({
         ...area,
         name: this.areaName(area.districtId, area.upazilaId),
@@ -397,6 +552,8 @@ export class AdminMembersService {
       technicians: technicianProfiles.map((technician) => ({
         ...technician.user,
         lastLoginAt: technician.lastLoginAt,
+        // The technician profile id, for staff's "remove from this provider".
+        profileId: technician.id,
       })),
       ordersByStatus: Object.fromEntries(
         ordersByStatus.map((row) => [row.orderStatus, row._count]),

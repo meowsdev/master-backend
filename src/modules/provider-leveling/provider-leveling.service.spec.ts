@@ -17,10 +17,10 @@ describe('ProviderLevelingService: who has a level', () => {
         {
           OR: [
             { user: { role: 'PROVIDER' } },
-            { user: { role: 'CUSTOMER' }, OR: [{ kyc: { isNot: null } }, { kycGraceUntil: { not: null } }] },
+            { user: { role: 'CUSTOMER' }, OR: [{ kyc: { isNot: null } }, { kycGraceUntil: { not: null } }, { isAutoVerified: true }, { providerStatus: { not: 'ACTIVE' } }] },
           ],
         },
-        { OR: [{ kyc: { status: KycStatus.APPROVED } }, { kycGraceUntil: { gt: NOW } }] },
+        { providerStatus: 'ACTIVE', OR: [{ isAutoVerified: true }, { kyc: { status: KycStatus.APPROVED } }, { kycGraceUntil: { gt: NOW } }] },
       ],
     });
   });

@@ -47,6 +47,7 @@ function build(
   };
   const dispatch = {
     findEligibleProviderIds: jest.fn().mockResolvedValue(['p2']),
+    pickCompanyEmployee: jest.fn().mockResolvedValue(null),
     dispatchNextWave: jest.fn().mockResolvedValue(1),
   };
   return {

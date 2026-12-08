@@ -15,7 +15,7 @@ import { getOtpConfig } from './otp.config';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { CompleteProfileDto } from './dto/complete-profile.dto';
 import { TechnicianLoginDto } from './dto/technician-login.dto';
-import { OrderStatus, Prisma, RevisionStatus, UserRole } from '@prisma/client';
+import { OrderStatus, Prisma, RevisionStatus, UserRole, UserStatus } from '@prisma/client';
 import { SessionContext, SessionsService } from './sessions.service';
 import { LocationsService } from '../locations/locations.service';
 import { SELF_SERVICE_SIGNUP_ROLES } from './role-policy';
@@ -370,7 +370,7 @@ export class AuthService {
       select: {
         id: true,
         role: true,
-        providerProfile: { select: { kycGraceUntil: true, kyc: { select: { status: true } } } },
+        providerProfile: { select: { kycGraceUntil: true, isAutoVerified: true, providerStatus: true, kyc: { select: { status: true } } } },
         technicianProfile: { select: { id: true, providerAgencyId: true } },
       },
     });
@@ -399,6 +399,14 @@ export class AuthService {
       (role === UserRole.TECHNICIAN && (user.role === UserRole.CUSTOMER || user.role === UserRole.PROVIDER) && hasTechnicianSide);
     if (!canSwitch) {
       throw new BadRequestException(`This account is registered as ${user.role} and cannot switch to ${role}.`);
+    }
+    // Staff blocked / banned the provider side (owner, 2026-12-09): the customer side stays, the provider side does not open.
+    if (role === UserRole.PROVIDER && (user.providerProfile?.providerStatus === UserStatus.BANNED || user.providerProfile?.providerStatus === UserStatus.SUSPENDED)) {
+      throw new ForbiddenException(
+        user.providerProfile.providerStatus === UserStatus.BANNED
+          ? 'Your provider account is banned. You can keep using the app as a customer.'
+          : 'Your provider account is blocked for now. You can keep using the app as a customer.',
+      );
     }
     if (role === UserRole.PROVIDER && !(user.providerProfile && kycAllowsOrders(user.providerProfile))) {
       throw new ForbiddenException('Your provider verification (KYC) must be approved before you can switch to provider.');
@@ -459,6 +467,8 @@ export class AuthService {
             monthlyEarnings: true,
             walletBalance: true,
             isBlockedForNegative: true,
+            // Their own "Permanent" tag (company employee, owner 2026-12-09).
+            isCompanyEmployee: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -562,7 +572,7 @@ export class AuthService {
   private async canActAsProvider(userId: string): Promise<boolean> {
     const profile = await this.prisma.providerProfile.findUnique({
       where: { userId },
-      select: { kycGraceUntil: true, kyc: { select: { status: true } } },
+      select: { kycGraceUntil: true, isAutoVerified: true, providerStatus: true, kyc: { select: { status: true } } },
     });
     return Boolean(profile && kycAllowsOrders(profile));
   }

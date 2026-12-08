@@ -80,6 +80,7 @@ export class ProviderKycService {
       select: {
         id: true,
         kycGraceUntil: true,
+        isAutoVerified: true,
         user: { select: { mobileNumber: true, name: true } },
         kyc: { select: KYC_SELECT },
         _count: { select: { serviceAreas: true } },
@@ -97,6 +98,7 @@ export class ProviderKycService {
       canReceiveOrders: kycAllowsOrders({
         kycGraceUntil: provider.kycGraceUntil,
         kyc: provider.kyc,
+        isAutoVerified: provider.isAutoVerified,
       }),
       graceUntil:
         provider.kyc?.status === KycStatus.APPROVED
@@ -374,6 +376,7 @@ export class ProviderKycService {
       where: { userId: memberUserId },
       select: {
         kycGraceUntil: true,
+        isAutoVerified: true,
         user: { select: { name: true, mobileNumber: true } },
         kyc: { select: KYC_SELECT },
       },
@@ -384,6 +387,7 @@ export class ProviderKycService {
       canReceiveOrders: kycAllowsOrders({
         kycGraceUntil: provider.kycGraceUntil,
         kyc: provider.kyc,
+        isAutoVerified: provider.isAutoVerified,
       }),
       graceUntil:
         provider.kyc?.status === KycStatus.APPROVED

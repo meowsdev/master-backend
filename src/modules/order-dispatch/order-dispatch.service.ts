@@ -8,6 +8,7 @@ import type { UserEventPublisher } from './user-events';
 import { ProviderRankingService, offerSeconds } from './provider-ranking.service';
 import { RankingWeights, dispatchScore, rankProviders } from './ranking-rules';
 import { kycAllowsOrdersWhere } from '../provider-kyc/kyc-rules';
+import { acceptanceStamp } from '../orders/order-view';
 
 /** How many providers hear about a new order at once. */
 const providersPerWave = () => Number(process.env.DISPATCH_PROVIDERS_PER_WAVE) || 5;
@@ -136,6 +137,9 @@ export class OrderDispatchService {
     const providers = await client.providerProfile.findMany({
       where: {
         ...areaFilter,
+        // A company employee (Permanent) is never offered an order: theirs are given to them straight away, and only
+        // in their own upazilas (pickCompanyEmployee; owner, 2026-12-09).
+        isCompanyEmployee: false,
         // A negative wallet still gets the offer (and its notification); accepting waits until the due is
         // cleared (assertProvider). Such a provider is marked unavailable only because of the wallet.
         OR: [{ isAvailable: true }, { isBlockedForNegative: true }],
@@ -155,6 +159,42 @@ export class OrderDispatchService {
       select: { id: true },
     });
     return providers.map((provider) => provider.id);
+  }
+
+  /**
+   * The company employee (Permanent provider) who gets this order straight away, if any (owner, 2026-12-09): one who
+   * works in the order's upazila (never outside it) and offers its service, active, verified and taking orders. With
+   * several, the one with the fewest running orders, then the best rated. Null: none, the order is offered as usual.
+   */
+  async pickCompanyEmployee(
+    order: { serviceId: string; serviceIds?: string[]; customerUserId?: string; location?: ServiceLocation | null },
+    client: Tx | PrismaService = this.prisma,
+  ): Promise<string | null> {
+    if (!order.location?.upazilaId) return null;
+    const isCustom = await isCustomServiceId(client, order.serviceId);
+    const skillFilter = isCustom ? {} : await this.skillFilter(client, order.serviceIds?.length ? order.serviceIds : [order.serviceId]);
+    const employees = await client.providerProfile.findMany({
+      where: {
+        isCompanyEmployee: true,
+        serviceAreas: { some: { upazilaId: order.location.upazilaId } },
+        // A due never stops an employee (their cash goes to a counselor), so a negative wallet does not count here.
+        OR: [{ isAvailable: true }, { isBlockedForNegative: true }],
+        AND: [kycAllowsOrdersWhere()],
+        user: {
+          role: UserRole.PROVIDER,
+          status: 'ACTIVE',
+          isRestricted: false,
+          ...(order.customerUserId ? { id: { not: order.customerUserId } } : {}),
+          ...skillFilter,
+        },
+      },
+      orderBy: [{ rating: 'desc' }, { totalCompletedOrders: 'desc' }],
+      take: 50,
+      select: { id: true, _count: { select: { orders: { where: { orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } } } } } },
+    });
+    if (employees.length === 0) return null;
+    // Stable sort: equal counts keep the rating order.
+    return [...employees].sort((a, b) => a._count.orders - b._count.orders)[0].id;
   }
 
   /**
@@ -199,6 +239,26 @@ export class OrderDispatchService {
       const isWaveStillOpen = order.offers.some((offer) => offer.status === OfferStatus.OFFERED && offer.expiresAt > now);
       if (isWaveStillOpen && !isFreshRound) return null;
 
+      // A Permanent provider (company employee) of this upazila gets it straight away: no offer, no Accept. It runs
+      // at once (IN_PROGRESS), exactly as when a provider accepts or staff assign it; all open offers are withdrawn.
+      const employeeId = await this.pickCompanyEmployee(
+        {
+          serviceId: order.serviceId,
+          serviceIds: knownServiceIds ?? (order.items?.length ? order.items.map((item) => item.subServiceId) : undefined),
+          customerUserId: order.customer.userId,
+          location: knownLocation ?? order.bookingDetail,
+        },
+        tx,
+      );
+      if (employeeId) {
+        await tx.order.update({
+          where: { id: orderId },
+          data: { providerId: employeeId, orderStatus: OrderStatus.IN_PROGRESS, ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS), isOnHold: false, holdReason: null, heldAt: null, followUpAt: null },
+        });
+        await this.closeOffersAfterAcceptance(tx, orderId, employeeId);
+        return { assignedTo: employeeId };
+      }
+
       // Who this round has asked already. Without a staff round, everyone ever asked (as before).
       const roundStart = isFreshRound
         ? now
@@ -242,6 +302,11 @@ export class OrderDispatchService {
     });
 
     if (!offered) return 0;
+    if ('assignedTo' in offered && offered.assignedTo) {
+      await this.notifyAssigned(orderId, offered.assignedTo);
+      return 1;
+    }
+    if (!offered.providerIds || !offered.expiresAt) return 0;
     await this.notifyOffered(orderId, offered.providerIds, offered.expiresAt);
     return offered.providerIds.length;
   }
@@ -266,6 +331,19 @@ export class OrderDispatchService {
       }
     } catch (error) {
       this.logger.warn(`Could not notify providers about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Tells the Permanent provider's open app that an order was given to them (the same event as staff's Assign). */
+  private async notifyAssigned(orderId: string, providerId: string) {
+    try {
+      const [order, provider] = await Promise.all([
+        this.prisma.order.findUnique({ where: { id: orderId }, select: { referenceCode: true, service: { select: { name: true } } } }),
+        this.prisma.providerProfile.findUnique({ where: { id: providerId }, select: { userId: true } }),
+      ]);
+      if (provider) this.events.publishToUser(provider.userId, 'orderAssigned', { orderId, referenceCode: order?.referenceCode ?? null, serviceName: order?.service.name ?? null });
+    } catch (error) {
+      this.logger.warn(`Could not notify the provider about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

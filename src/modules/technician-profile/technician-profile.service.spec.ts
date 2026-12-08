@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { TechnicianProfileService } from './technician-profile.service';
 
@@ -139,5 +139,37 @@ describe('TechnicianProfileService.addToMyTeam (provider)', () => {
   it('refuses a number that has another role', async () => {
     const { service } = buildTeam({ id: 'u1', role: UserRole.CUSTOMER, technicianProfile: null });
     await expect(service.addToMyTeam('provider-user', dto)).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('TechnicianProfileService.removeFromMyTeam (provider)', () => {
+  function buildRemove(options: { agency: string | null; activeJobs: number }) {
+    const prisma = {
+      providerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'my-agency', isCompanyEmployee: false }) },
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue({ id: 't1', providerAgencyId: options.agency }),
+        update: jest.fn().mockResolvedValue({ id: 't1' }),
+      },
+      order: { count: jest.fn().mockResolvedValue(options.activeJobs) },
+    };
+    return { service: new TechnicianProfileService(prisma as never), prisma };
+  }
+
+  it('takes an idle technician out of the team without deleting the account', async () => {
+    const { service, prisma } = buildRemove({ agency: 'my-agency', activeJobs: 0 });
+    await service.removeFromMyTeam('provider-user', 't1');
+    expect(prisma.technicianProfile.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { providerAgencyId: null } });
+  });
+
+  it('refuses while the technician has a job running', async () => {
+    const { service, prisma } = buildRemove({ agency: 'my-agency', activeJobs: 1 });
+    await expect(service.removeFromMyTeam('provider-user', 't1')).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.technicianProfile.update).not.toHaveBeenCalled();
+  });
+
+  it("never touches another provider's technician", async () => {
+    const { service, prisma } = buildRemove({ agency: 'other-agency', activeJobs: 0 });
+    await expect(service.removeFromMyTeam('provider-user', 't1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.technicianProfile.update).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@ jest.mock('./sessions.service', () => ({ SessionsService: class {} }));
 type Profile = {
   kycGraceUntil: Date | null;
   kyc: { status: string } | null;
+  providerStatus?: string;
 } | null;
 
 /** One account on `role`, with this provider side (or none). getMe is checked on its own below. */
@@ -50,6 +51,14 @@ const approved = { kycGraceUntil: null, kyc: { status: 'APPROVED' } };
 const pending = { kycGraceUntil: null, kyc: { status: 'PENDING' } };
 
 describe('Switch Account (one number, customer and provider sides)', () => {
+  it('keeps a provider side that staff banned or blocked closed, even with KYC approved (owner, 2026-12-09)', async () => {
+    for (const providerStatus of ['BANNED', 'SUSPENDED']) {
+      const { service, tx } = build('CUSTOMER', { ...approved, providerStatus });
+      await expect(service.switchProfile('u1', 'PROVIDER')).rejects.toBeInstanceOf(ForbiddenException);
+      expect(tx.user.update).not.toHaveBeenCalled();
+    }
+  });
+
   it('takes a verified customer to their provider side', async () => {
     const { service, tx } = build('CUSTOMER', approved);
     await service.switchProfile('u1', 'PROVIDER');

@@ -122,7 +122,7 @@ export class OrderPlacementService {
   async originFor(user: { id: string; role: UserRole }): Promise<OrderOrigin> {
     if (user.role === UserRole.TECHNICIAN) return this.technicianOrigin(user.id);
     if (user.role !== UserRole.PROVIDER) return { createdByRole: OrderCreator.ADMIN, createdById: user.id };
-    const provider = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true, kycGraceUntil: true, kyc: { select: { status: true } } } });
+    const provider = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true, kycGraceUntil: true, isAutoVerified: true, kyc: { select: { status: true } } } });
     if (!provider) throw new BadRequestException('Provider profile not found');
     // Same rule as getting offers: verified, or still in the grace period of a provider from before KYC.
     if (!kycAllowsOrders(provider)) throw new ForbiddenException('Complete your verification (KYC) and wait for approval before creating orders');
@@ -143,6 +143,7 @@ export class OrderPlacementService {
           select: {
             id: true,
             kycGraceUntil: true,
+            isAutoVerified: true,
             kyc: { select: { status: true } },
           },
         },

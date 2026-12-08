@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +25,8 @@ import {
   SetCommissionDto, SetAutoApproveDto,
   SetOwnOrderChargeDto,
 } from './dto/set-commission.dto';
+import { AdminProviderProfileDto, AdminProviderSkillsDto } from './dto/permanent-provider.dto';
+import { SetServiceAreasDto } from '../provider-service-areas/dto/set-service-areas.dto';
 
 @ApiTags('Admin members')
 @ApiBearerAuth('JWT-auth')
@@ -87,6 +90,57 @@ export class AdminMembersController {
     @Body() dto: SetOwnOrderChargeDto,
   ) {
     return this.members.setOwnOrderCharge(memberId, dto.rate);
+  }
+
+  // A provider set up fully by an admin (owner, 2026-12-09: company employees, docs/permanent-providers.md). Admin only.
+  @Patch(':memberId/company-employee')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Mark a provider as a company employee ("Permanent": commission 100%, own upazilas, no technicians) or back (admin only)' })
+  setCompanyEmployee(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: SetAutoApproveDto,
+  ) {
+    return this.members.setCompanyEmployee(memberId, dto.enabled);
+  }
+
+  @Patch(':memberId/auto-verified')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Let a provider get orders without an approved KYC, shown as verified (admin only)' })
+  setAutoVerified(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: SetAutoApproveDto,
+  ) {
+    return this.members.setAutoVerified(memberId, dto.enabled);
+  }
+
+  @Patch(':memberId/provider-profile')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Edit a provider's name, shop / company name and home area (admin only)" })
+  setProviderProfile(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: AdminProviderProfileDto,
+  ) {
+    return this.members.setProviderProfile(memberId, dto);
+  }
+
+  @Put(':memberId/service-areas')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Replace the upazilas a provider takes orders in (admin only)' })
+  setProviderAreas(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: SetServiceAreasDto,
+  ) {
+    return this.members.setProviderAreas(memberId, dto.areas);
+  }
+
+  @Put(':memberId/skills')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Replace the services (skills) a provider works in (admin only)' })
+  setProviderSkills(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: AdminProviderSkillsDto,
+  ) {
+    return this.members.setProviderSkills(memberId, dto.serviceIds);
   }
 
   @CounselorMay('canBanMembers')

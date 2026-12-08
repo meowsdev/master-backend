@@ -5,16 +5,17 @@ function build(walletBalance: number) {
   const tx = { providerProfile: { update: jest.fn().mockResolvedValue({ walletBalance: 0 }) } };
   const prisma = {
     providerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', walletBalance }) },
+    dueCashPayment: { create: jest.fn().mockResolvedValue({ id: 'h1' }) },
     $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
   };
   const gateway = { charge: jest.fn().mockResolvedValue({ success: true, transactionId: 'T' }) };
-  return { service: new ProviderWalletService(prisma as never, gateway as never), gateway, tx };
+  return { service: new ProviderWalletService(prisma as never, gateway as never, { pendingFor: jest.fn().mockResolvedValue(null) } as never), gateway, tx, prisma };
 }
 
 describe('ProviderWalletService', () => {
   it('reports a negative wallet as a due', async () => {
     const { service } = build(-750);
-    expect(await service.summary('u1')).toEqual({ walletBalance: -750, dueAmount: 750 });
+    expect(await service.summary('u1')).toEqual(expect.objectContaining({ walletBalance: -750, dueAmount: 750, pendingCash: null }));
   });
 
   it('reports no due for a positive wallet', async () => {
@@ -33,5 +34,19 @@ describe('ProviderWalletService', () => {
     await service.payDue('u1', 'NAGAD');
     expect(gateway.charge).toHaveBeenCalledWith({ method: 'NAGAD', amount: 750, orderId: 'wallet-p1' });
     expect(tx.providerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: { walletBalance: { increment: 750 } } }));
+  });
+
+  it('adds an online payment to the pay history as accepted', async () => {
+    const { service, prisma } = build(-750);
+    await service.payDue('u1', 'BKASH');
+    expect(prisma.dueCashPayment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ providerId: 'p1', amount: 750, method: 'BKASH', status: 'CONFIRMED' }),
+    });
+  });
+
+  it('still completes the payment when the history cannot be saved', async () => {
+    const { service, prisma } = build(-750);
+    prisma.dueCashPayment.create.mockRejectedValue(new Error('db down'));
+    await expect(service.payDue('u1', 'CARD')).resolves.toEqual({ walletBalance: 0, dueAmount: 0 });
   });
 });

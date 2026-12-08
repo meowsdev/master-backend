@@ -262,6 +262,14 @@ model ProviderProfile {
   /// Admin's toggle (off by default): this provider's (and their technicians') hold / cancel requests and job costs
   /// waiting for an admin are approved on their own after an hour without an answer.
   autoApproveRequests  Boolean       @default(false)
+  /// A company employee ("Permanent", owner 2026-12-09): commission 100% (the company keeps the job's money, tips are
+  /// theirs), gets the orders of their own upazilas straight away (no offer), never has technicians. Set by an admin.
+  isCompanyEmployee    Boolean       @default(false)
+  /// Admin's toggle: may get orders without an approved KYC (and shows as verified). Mainly for company employees.
+  isAutoVerified       Boolean       @default(false)
+  /// The provider side's own Block / Ban (owner, 2026-12-09): SUSPENDED or BANNED closes the provider side only;
+  /// the account (User.status) stays ACTIVE and works as a customer. ACTIVE = may be a provider.
+  providerStatus       UserStatus    @default(ACTIVE)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -277,6 +285,7 @@ model ProviderProfile {
   customerRetentions  CustomerRetention[]
   walletCredits       WalletCredit[]
   withdrawalRequests  WithdrawalRequest[]
+  dueCashPayments     DueCashPayment[]
   dueReminders        DueReminder[]
   dispatchStats       ProviderDispatchStats?
   termsAcceptances    ProviderTermsAcceptance[]
@@ -755,7 +764,7 @@ model Order {
   /// held by its provider / staff (owner, 2026-12-08). Not shown to the customer; cleared on resume or assignment.
   followUpAt              DateTime?
   /// The running order's follow-up was set by its provider / technician (their hold): missing it counts against them.
-  followUpByWorker        Boolean   @default(false)
+  followUpByWorker        Boolean       @default(false)
   /// Placed where no provider serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
   /// nobody, its chat closed, in staff's Unserved list until staff assign a provider. Kept afterwards as a record.
   unservedAt              DateTime?
@@ -812,6 +821,8 @@ model Order {
   assignmentLog   OrderAssignmentLog[]
   reassignments   OrderReassignment[]
   walletCredits   WalletCredit[]
+
+  dueCashPayments DueCashPayment[]
 
   @@index([providerId])
   @@index([customerId])
@@ -1773,4 +1784,33 @@ model OrderFollowUpMiss {
 
   @@unique([orderId, followUpAt])
   @@index([providerId, createdAt])
+}
+
+/// A provider's due paid in cash: any amount up to the due, to the counselor of their latest cash order (owner,
+/// 2026-12-09; docs/permanent-providers.md). PENDING until the counselor (or an admin) accepts; only CONFIRMED lowers
+/// the due (by at most what is still owed).
+model DueCashPayment {
+  id           String    @id @default(uuid())
+  providerId   String
+  /// The provider's latest cash order that still owes when it was paid (its details show who took the cash).
+  orderId      String?
+  amount       Decimal   @db.Decimal(10, 2)
+  /// The order's counselor when it was paid; null = any admin answers it.
+  receiverId   String?
+  /// PENDING, CONFIRMED or REJECTED. An online payment is saved CONFIRMED.
+  status       String    @default("PENDING") @db.VarChar(12)
+  /// CASH, or BKASH / NAGAD / CARD for a due paid online (pay history; migration 20261219120000).
+  method       String    @default("CASH") @db.VarChar(8)
+  reviewNote   String?   @db.VarChar(300)
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  order    Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([providerId, status])
+  @@index([orderId])
+  @@index([receiverId, status])
 }

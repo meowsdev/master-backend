@@ -28,6 +28,10 @@ function build() {
       findUnique: jest.fn(),
       count: jest.fn().mockResolvedValue(1),
     },
+    dueCashPayment: {
+      count: jest.fn().mockResolvedValue(2),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
@@ -46,8 +50,56 @@ describe('AdminRequestAlertsService', () => {
       status: { total: 3, COMPLETED: 1, HOLD: 1, CANCELLED: 1 },
       withdrawals: 2,
       expenses: 1,
-      approvals: 4,
+      dueCash: 2,
+      approvals: 6,
     });
+  });
+
+  it('counts every waiting cash payment for an admin, only their own for a counselor', async () => {
+    const { service, prisma } = build();
+    await service.counts({ id: 'a1', role: 'ADMIN' });
+    expect(prisma.dueCashPayment.count).toHaveBeenLastCalledWith({
+      where: { status: 'PENDING' },
+    });
+    await service.counts({ id: 'c1', role: 'COUNSELOR' });
+    expect(prisma.dueCashPayment.count).toHaveBeenLastCalledWith({
+      where: { status: 'PENDING', receiverId: 'c1' },
+    });
+  });
+
+  it('lists a waiting cash payment as DUE_CASH, with or without an order', async () => {
+    const { service, prisma } = build();
+    prisma.orderStatusRequest.findMany.mockResolvedValue([]);
+    (prisma.orderExpenseClaim as Record<string, jest.Mock>).findMany = jest
+      .fn()
+      .mockResolvedValue([]);
+    prisma.dueCashPayment.findMany.mockResolvedValue([
+      {
+        id: 'p1',
+        orderId: null,
+        amount: '400',
+        createdAt: new Date('2026-12-09T10:00:00Z'),
+        provider: { userId: 'u9', companyName: null, user: { name: 'Karim' } },
+        order: null,
+      },
+    ]);
+    const items = await service.pendingList({ id: 'c1', role: 'COUNSELOR' });
+    expect(prisma.dueCashPayment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: 'PENDING', receiverId: 'c1' },
+      }),
+    );
+    expect(items).toEqual([
+      expect.objectContaining({
+        id: 'p1',
+        type: 'DUE_CASH',
+        orderId: null,
+        referenceCode: null,
+        requestedByName: 'Karim',
+        amount: 400,
+        providerUserId: 'u9',
+      }),
+    ]);
   });
 
   it('alerts every admin of a new Work Complete request', async () => {

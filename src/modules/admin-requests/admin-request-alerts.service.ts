@@ -8,6 +8,13 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
+import { DUE_CASH_STATUS } from '../provider-wallet/due-cash.service';
+
+/** Who asks for the counts or the list. Without one (old callers), everything is counted, as for an admin. */
+export interface RequestViewer {
+  id: string;
+  role: UserRole | string;
+}
 
 /** The kinds of request an admin answers, each with its own count and list. */
 export type AdminRequestKind = 'STATUS' | 'WITHDRAWAL' | 'EXPENSE';
@@ -58,8 +65,19 @@ export class AdminRequestAlertsService {
 
   // ---- Counts and the list (the admin's "অনুমোদন" tab) ----
 
-  async counts() {
-    const [statusRows, withdrawals, expenses] = await Promise.all([
+  /**
+   * Cash a provider paid for their due (owner, 2026-12-09): an admin sees every waiting one, a counselor only those
+   * sent to them (the counselor of the provider's latest cash order).
+   */
+  private dueCashWhere(viewer?: RequestViewer) {
+    return {
+      status: DUE_CASH_STATUS.PENDING,
+      ...(viewer && viewer.role !== UserRole.ADMIN ? { receiverId: viewer.id } : {}),
+    };
+  }
+
+  async counts(viewer?: RequestViewer) {
+    const [statusRows, withdrawals, expenses, dueCash] = await Promise.all([
       this.prisma.orderStatusRequest.findMany({
         where: { state: 'PENDING' },
         select: { toStatus: true, onHold: true },
@@ -70,6 +88,7 @@ export class AdminRequestAlertsService {
       this.prisma.orderExpenseClaim.count({
         where: { status: ExpenseClaimStatus.PENDING },
       }),
+      this.prisma.dueCashPayment.count({ where: this.dueCashWhere(viewer) }),
     ]);
     const status = {
       total: statusRows.length,
@@ -86,18 +105,19 @@ export class AdminRequestAlertsService {
       status,
       withdrawals,
       expenses,
-      approvals: status.total + expenses,
+      dueCash,
+      approvals: status.total + expenses + dueCash,
     };
   }
 
   /** Every waiting Work Complete / Hold / Cancel request and every cost claim waiting for an admin, oldest first. */
-  async pendingList() {
+  async pendingList(viewer?: RequestViewer) {
     const orderSelect = {
       id: true,
       referenceCode: true,
       service: { select: { name: true } },
     } as const;
-    const [requests, claims] = await Promise.all([
+    const [requests, claims, cashPayments] = await Promise.all([
       this.prisma.orderStatusRequest.findMany({
         where: { state: 'PENDING' },
         orderBy: { createdAt: 'asc' },
@@ -126,6 +146,25 @@ export class AdminRequestAlertsService {
           claimedTotal: true,
           createdAt: true,
           submittedBy: { select: { name: true, role: true } },
+          order: { select: orderSelect },
+        },
+      }),
+      this.prisma.dueCashPayment.findMany({
+        where: this.dueCashWhere(viewer),
+        orderBy: { createdAt: 'asc' },
+        take: 200,
+        select: {
+          id: true,
+          orderId: true,
+          amount: true,
+          createdAt: true,
+          provider: {
+            select: {
+              userId: true,
+              companyName: true,
+              user: { select: { name: true } },
+            },
+          },
           order: { select: orderSelect },
         },
       }),
@@ -164,6 +203,21 @@ export class AdminRequestAlertsService {
         reason: 'খরচ অনুমোদন',
         amount: Number(claim.claimedTotal),
         createdAt: claim.createdAt,
+      })),
+      // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"); the order is the provider's latest cash order, if any.
+      ...cashPayments.map((payment) => ({
+        id: payment.id,
+        type: 'DUE_CASH',
+        orderId: payment.orderId,
+        referenceCode: payment.order?.referenceCode ?? null,
+        serviceName: payment.order?.service?.name ?? null,
+        requestedByName:
+          payment.provider.companyName || payment.provider.user.name,
+        requestedByRole: 'PROVIDER',
+        reason: 'ক্যাশ জমা (ডিউ)',
+        amount: Number(payment.amount),
+        createdAt: payment.createdAt,
+        providerUserId: payment.provider.userId,
       })),
     ];
     return items.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());

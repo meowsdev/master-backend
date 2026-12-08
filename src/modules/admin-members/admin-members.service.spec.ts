@@ -11,6 +11,7 @@ function build(
     role?: string;
     status?: string;
     isRestricted?: boolean;
+    providerProfile?: { id: string; providerStatus: string } | null;
   } | null = {},
 ) {
   const tx = {
@@ -18,6 +19,8 @@ function build(
     userModerationLog: { create: jest.fn() },
     refreshToken: { updateMany: jest.fn() },
     orderOffer: { updateMany: jest.fn() },
+    providerProfile: { update: jest.fn() },
+    customerProfile: { upsert: jest.fn() },
   };
   const prisma = {
     user: {
@@ -38,6 +41,8 @@ function build(
   const service = new AdminMembersService(
     prisma as never,
     { getDistricts: () => [], getUpazilas: () => [] } as never,
+    {} as never,
+    {} as never,
   );
   // The real details are covered by the screen; here only the rules around changing a member matter.
   jest.spyOn(service, 'getDetails').mockResolvedValue({} as never);
@@ -122,6 +127,48 @@ describe('AdminMembersService.moderate', () => {
   });
 });
 
+describe('AdminMembersService.moderate on the provider side (owner, 2026-12-09)', () => {
+  const profile = (providerStatus = 'ACTIVE') => ({ id: 'pp1', providerStatus });
+
+  it('banning a provider closes only the provider side and leaves them a signed-in customer', async () => {
+    const { service, tx } = build({ providerProfile: profile() });
+    await service.moderate(admin, 'm1', 'BAN', 'fraud');
+    expect(tx.providerProfile.update).toHaveBeenCalledWith({ where: { id: 'pp1' }, data: { providerStatus: 'BANNED' } });
+    expect(tx.customerProfile.upsert).toHaveBeenCalled();
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { role: 'CUSTOMER' } });
+    expect(tx.user.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: expect.anything() }) }));
+    expect(tx.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.orderOffer.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { providerId: 'pp1', status: 'OFFERED' } }));
+    expect(tx.userModerationLog.create).toHaveBeenCalledWith({ data: { userId: 'm1', actorId: 'admin-1', action: 'PROVIDER_BAN', reason: 'fraud' } });
+  });
+
+  it('blocking a provider is provider-side too, and still needs no admin', async () => {
+    const { service, tx } = build({ providerProfile: profile() });
+    await service.moderate(manager, 'm1', 'BLOCK');
+    expect(tx.providerProfile.update).toHaveBeenCalledWith({ where: { id: 'pp1' }, data: { providerStatus: 'SUSPENDED' } });
+  });
+
+  it('unbanning the customer that remains reopens the provider side without changing the role', async () => {
+    const { service, tx } = build({ role: 'CUSTOMER', providerProfile: profile('BANNED') });
+    await service.moderate(admin, 'm1', 'UNBAN');
+    expect(tx.providerProfile.update).toHaveBeenCalledWith({ where: { id: 'pp1' }, data: { providerStatus: 'ACTIVE' } });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it('banning the customer that remains bans the whole account, as before', async () => {
+    const { service, tx } = build({ role: 'CUSTOMER', providerProfile: profile('BANNED') });
+    await service.moderate(admin, 'm1', 'BAN');
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'BANNED' } });
+    expect(tx.providerProfile.update).not.toHaveBeenCalled();
+  });
+
+  it('a provider-side ban is not turned into a block', async () => {
+    const { service } = build({ role: 'CUSTOMER', providerProfile: profile('BANNED') });
+    // A customer block is account-wide (the customer side), so it goes through the old path.
+    await expect(service.moderate(admin, 'm1', 'BLOCK')).resolves.toBeDefined();
+  });
+});
+
 describe('AdminMembersService.create', () => {
   function buildCreate(existing: { role: string } | null, validPair = true) {
     const tx = {
@@ -146,7 +193,7 @@ describe('AdminMembersService.create', () => {
       getUpazilas: () => [],
     };
     return {
-      service: new AdminMembersService(prisma as never, locations as never),
+      service: new AdminMembersService(prisma as never, locations as never, {} as never, {} as never),
       tx,
     };
   }
@@ -233,6 +280,8 @@ describe('AdminMembersService.getDetails for a technician', () => {
       service: new AdminMembersService(
         prisma as never,
         { getDistricts: () => [], getUpazilas: () => [] } as never,
+        {} as never,
+        {} as never,
       ),
       prisma,
     };
@@ -319,5 +368,37 @@ describe('AdminMembersService.getDetails for a technician', () => {
         fromName: 'Rahim',
       },
     ]);
+  });
+});
+
+describe('AdminMembersService company employee (Permanent)', () => {
+  function buildEmployee(technicians: number) {
+    const prisma = {
+      providerProfile: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'p1', _count: { technicianProfiles: technicians } }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const service = new AdminMembersService(prisma as never, {} as never, {} as never, {} as never);
+    jest.spyOn(service, 'getDetails').mockResolvedValue({} as never);
+    return { service, prisma };
+  }
+
+  it('turning it on sets commission 100%', async () => {
+    const { service, prisma } = buildEmployee(0);
+    await service.setCompanyEmployee('m1', true);
+    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { isCompanyEmployee: true, commissionRate: 100 } });
+  });
+
+  it('turning it off goes back to the global commission', async () => {
+    const { service, prisma } = buildEmployee(0);
+    await service.setCompanyEmployee('m1', false);
+    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { isCompanyEmployee: false, commissionRate: null } });
+  });
+
+  it('refuses while the provider still has technicians', async () => {
+    const { service, prisma } = buildEmployee(2);
+    await expect(service.setCompanyEmployee('m1', true)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.providerProfile.update).not.toHaveBeenCalled();
   });
 });

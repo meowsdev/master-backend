@@ -52,6 +52,15 @@ describe('who may get orders', () => {
       ),
     ).toBe(false);
   });
+  it('a provider an admin marked auto-verified, without any KYC (company employees)', () => {
+    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: null, isAutoVerified: true }, now)).toBe(true);
+    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'REJECTED' }, isAutoVerified: true }, now)).toBe(true);
+    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: null, isAutoVerified: false }, now)).toBe(false);
+    // A provider side staff blocked or banned never gets orders, verified or not (owner, 2026-12-09).
+    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'APPROVED' }, isAutoVerified: true, providerStatus: 'BANNED' }, now)).toBe(false);
+    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'APPROVED' }, providerStatus: 'SUSPENDED' }, now)).toBe(false);
+    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'APPROVED' }, providerStatus: 'ACTIVE' }, now)).toBe(true);
+  });
   it('never a new provider before approval', () => {
     expect(
       kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'PENDING' } }, now),

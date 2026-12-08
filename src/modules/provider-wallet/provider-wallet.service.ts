@@ -1,20 +1,24 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentGateway } from '../order-completion/payment-gateway';
+import { DUE_CASH_STATUS, DueCashService } from './due-cash.service';
 
 type DueMethod = 'BKASH' | 'NAGAD' | 'CARD';
 
 @Injectable()
 export class ProviderWalletService {
+  private readonly logger = new Logger(ProviderWalletService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: PaymentGateway,
+    private readonly dueCash: DueCashService,
   ) {}
 
   private async loadProvider(userId: string) {
     const provider = await this.prisma.providerProfile.findUnique({
       where: { userId },
-      select: { id: true, walletBalance: true },
+      select: { id: true, walletBalance: true, isCompanyEmployee: true },
     });
     if (!provider) throw new NotFoundException('Provider profile not found');
     return provider;
@@ -28,7 +32,13 @@ export class ProviderWalletService {
 
   async summary(userId: string) {
     const provider = await this.loadProvider(userId);
-    return this.toSummary(provider.walletBalance);
+    return {
+      ...this.toSummary(provider.walletBalance),
+      // A company employee is never blocked for a due (owner, 2026-12-09); the app says so instead of "no new orders".
+      isCompanyEmployee: provider.isCompanyEmployee,
+      // Cash paid for orders, waiting for their counselor to accept (any provider may pay a due in cash).
+      pendingCash: await this.dueCash.pendingFor(provider.id),
+    };
   }
 
   /** Pays the whole outstanding due. Nothing due means nothing to charge. */
@@ -40,7 +50,7 @@ export class ProviderWalletService {
     const result = await this.gateway.charge({ method, amount: dueAmount, orderId: `wallet-${provider.id}` });
     if (!result.success) throw new BadRequestException('The payment was not completed');
 
-    return this.prisma.$transaction(async (tx) => {
+    const summary = await this.prisma.$transaction(async (tx) => {
       // Adding the exact due (not "set to 0") keeps this correct if the balance moved during the charge.
       const updated = await tx.providerProfile.update({
         where: { id: provider.id },
@@ -51,5 +61,14 @@ export class ProviderWalletService {
       await tx.providerProfile.update({ where: { id: provider.id }, data: { isBlockedForNegative: isBlocked, isAvailable: !isBlocked } });
       return this.toSummary(updated.walletBalance);
     });
+    // The pay history (provider and staff). Best effort, after the money moved: a failure here never undoes a payment.
+    try {
+      await this.prisma.dueCashPayment.create({
+        data: { providerId: provider.id, amount: dueAmount, method, status: DUE_CASH_STATUS.CONFIRMED, reviewedAt: new Date() },
+      });
+    } catch (error) {
+      this.logger.warn(`Online due payment not added to the history: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return summary;
   }
 }

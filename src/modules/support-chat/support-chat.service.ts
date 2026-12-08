@@ -162,6 +162,7 @@ export class SupportChatService {
         providerProfile: {
           select: {
             kyc: { select: { status: true, submittedAt: true } },
+            isCompanyEmployee: true,
             ...(isProviders ? { serviceAreas: { select: { districtId: true, upazilaId: true } } } : {}),
           },
         },
@@ -204,6 +205,8 @@ export class SupportChatService {
             ? {
                 kycStatus: directoryKycStatus(providerProfile?.kyc),
                 kycSubmittedAt: providerProfile?.kyc?.submittedAt ?? null,
+                // Staff see a "Permanent" tag on company employees (owner, 2026-12-09); customers never get this list.
+                isCompanyEmployee: providerProfile?.isCompanyEmployee ?? false,
                 serviceAreas: (providerProfile as { serviceAreas?: { districtId: number; upazilaId: number }[] } | null)?.serviceAreas ?? [],
               }
             : {}),

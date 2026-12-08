@@ -22,9 +22,9 @@ function routes() {
 describe('TechnicianProfileController access rules', () => {
   it('creating, attaching to a provider and deleting a technician require ADMIN', () => {
     const all = routes();
-    const create = all.find((r) => r.method === RequestMethod.POST && r.path !== 'my-team');
+    const create = all.find((r) => r.method === RequestMethod.POST && r.path === '/');
     const agency = all.find((r) => r.method === RequestMethod.PATCH && r.path === ':id/agency');
-    const remove = all.find((r) => r.method === RequestMethod.DELETE);
+    const remove = all.find((r) => r.method === RequestMethod.DELETE && r.path === ':id');
 
     expect(create?.roles).toEqual([UserRole.ADMIN]);
     expect(agency?.roles).toEqual([UserRole.ADMIN]);
@@ -35,6 +35,19 @@ describe('TechnicianProfileController access rules', () => {
     const team = routes().filter((r) => r.path === 'my-team');
     expect(team.map((r) => r.method).sort()).toEqual([RequestMethod.GET, RequestMethod.POST].sort());
     expect(team.every((r) => r.roles?.length === 1 && r.roles[0] === UserRole.PROVIDER)).toBe(true);
+  });
+
+  it('lets only a PROVIDER remove a technician from their own team', () => {
+    const remove = routes().find((r) => r.method === RequestMethod.DELETE && r.path === 'my-team/:id');
+    expect(remove?.roles).toEqual([UserRole.PROVIDER]);
+  });
+
+  it("lets every office staff role add to and remove from a provider's team", () => {
+    const staffRoutes = routes().filter((r) => r.path.startsWith('provider/:providerUserId/team'));
+    expect(staffRoutes.map((r) => r.method).sort()).toEqual([RequestMethod.POST, RequestMethod.DELETE].sort());
+    for (const route of staffRoutes) {
+      expect([...(route.roles ?? [])].sort()).toEqual([UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT, UserRole.HR, UserRole.COUNSELOR].sort());
+    }
   });
 
   it('has no self-service route that can create or move a technician', () => {

@@ -48,6 +48,8 @@ export class OrderAssignmentService {
       select: {
         id: true,
         companyName: true,
+        // Staff see a "Permanent" tag on company employees (owner, 2026-12-09).
+        isCompanyEmployee: true,
         rating: true,
         isAvailable: true,
         isBlockedForNegative: true,

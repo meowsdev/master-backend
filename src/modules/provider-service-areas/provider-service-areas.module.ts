@@ -8,5 +8,7 @@ import { ProviderServiceAreasService } from './provider-service-areas.service';
   imports: [PrismaModule, LocationsModule],
   controllers: [ProviderServiceAreasController],
   providers: [ProviderServiceAreasService],
+  // Admins set a provider's areas too (admin-members).
+  exports: [ProviderServiceAreasService],
 })
 export class ProviderServiceAreasModule {}
