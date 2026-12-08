@@ -29,6 +29,10 @@ import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import { assertOrderMove, orderMoveContext } from './order-transitions';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { ApproveStatusRequestDto } from './dto/approve-status-request.dto';
+import { followUpDeadline, followUpStartOf, recordMissIfDue } from './hold-follow-up';
+
+/** The order's own workers: a follow-up they set is theirs to keep. */
+const WORKER_ROLES: UserRole[] = [UserRole.PROVIDER, UserRole.TECHNICIAN];
 import { isCustomServiceId } from '../order-placement/custom-service';
 import { ownOrderChargePercentFor } from '../platform-settings/platform-settings.service';
 import {
@@ -697,10 +701,32 @@ export class OrdersService {
       });
     }
 
+    // Resumed after the provider's follow-up time was over: that follow-up was missed.
+    await recordMissIfDue(this.prisma, order);
     return this.prisma.order.update({
       where: { id: order.id },
       // The time on hold moves the arrival / work deadline, so a hold never makes the provider late.
-      data: { isOnHold: false, holdReason: null, heldAt: null, ...(order.isOnHold ? shiftOnResume(order) : {}) },
+      data: { isOnHold: false, holdReason: null, heldAt: null, followUpAt: null, followUpByWorker: false, ...(order.isOnHold ? shiftOnResume(order) : {}) },
+      include: ORDER_RELATIONS_INCLUDE,
+    });
+  }
+
+  /**
+   * Moves a held running order's follow-up with the customer (owner, 2026-12-08): its provider / technician (then it
+   * is theirs to keep) or hold staff (then it is the office's). A provider's follow-up already over is recorded as
+   * missed first, so moving it late does not wipe the miss.
+   */
+  async setHoldFollowUp(id: string, followUp: { date: string; slot: string }, user: { id: string; role: UserRole }) {
+    const order = await this.findOne(id);
+    const isWorker = order.provider?.user?.id === user.id || order.technician?.user?.id === user.id;
+    if (!isWorker && !isHoldStaffRole(user.role)) throw new ForbiddenException('Only the provider, technician or staff of this order can set its follow-up');
+    const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+    if (!isRunning || !order.isOnHold) throw new BadRequestException('Only a running order on hold has a follow-up time');
+    const followUpAt = followUpStartOf(followUp);
+    await recordMissIfDue(this.prisma, order);
+    return this.prisma.order.update({
+      where: { id: order.id },
+      data: { followUpAt, followUpByWorker: isWorker },
       include: ORDER_RELATIONS_INCLUDE,
     });
   }
@@ -730,6 +756,8 @@ export class OrdersService {
     const isStatusStaff = isStatusStaffRole(user.role);
     const isHoldStaff = isHoldStaffRole(user.role);
     const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+    // Hold of a running order: when to follow up with the customer (owner, 2026-12-08). Checked before anything changes.
+    const followUpAt = data.onHold === true && isRunning && data.followUp ? followUpStartOf(data.followUp) : undefined;
 
     if (data.status !== undefined) {
       const status = normalizeOrderStatus(data.status);
@@ -751,9 +779,9 @@ export class OrdersService {
     // Hold: staff straight away; the order's provider / technician ask an admin. Resume: straight away for both.
     if (data.onHold && !isHoldStaff && isAssigned) {
       if (!isRunning) throw new BadRequestException('Only an accepted or in-progress order can be held or resumed');
-      return this.requestStatusChange(order, { onHold: true }, user, reason, answer);
+      return this.requestStatusChange(order, { onHold: true }, user, reason, answer, followUpAt);
     }
-    return this.applyStatusChange(order, { onHold: data.onHold! }, user, reason, undefined, answer);
+    return this.applyStatusChange(order, { onHold: data.onHold! }, user, reason, undefined, answer, followUpAt ? { at: followUpAt, byWorker: false } : undefined);
   }
 
   /** Make the change now and log it. setHold checks who may hold; updateStatus moves the status as before. */
@@ -764,6 +792,8 @@ export class OrdersService {
     reason: string,
     approval?: { actor: { id: string; role: UserRole; name?: string | null } },
     answer: CloseAnswer | null = null,
+    /** A hold's follow-up; byWorker: it is the provider's / technician's to keep (a miss counts against them). */
+    followUp?: { at: Date; byWorker: boolean },
   ) {
     const before = { status: order.orderStatus, isOnHold: Boolean(order.isOnHold) };
     // An approved request is carried out with the admin's rights, and logged as the requester's change.
@@ -773,6 +803,13 @@ export class OrdersService {
 
     if ('onHold' in change) {
       result = await this.setHold(order.id, { onHold: change.onHold, reason }, actor);
+      if (change.onHold && followUp) {
+        result = await this.prisma.order.update({
+          where: { id: order.id },
+          data: { followUpAt: followUp.at, followUpByWorker: followUp.byWorker },
+          include: ORDER_RELATIONS_INCLUDE,
+        });
+      }
       after = { status: order.orderStatus, isOnHold: change.onHold };
     } else {
       // Cancelled after the customer paid cash: the payment and the parts costs are settled with the cancel (same
@@ -824,6 +861,7 @@ export class OrdersService {
     user: { id: string; role: UserRole; name?: string | null },
     reason: string,
     answer: CloseAnswer | null = null,
+    followUpAt?: Date,
   ) {
     const waiting = await this.prisma.orderStatusRequest.findFirst({ where: { orderId: order.id, state: 'PENDING' }, select: { id: true } });
     if (waiting) throw new ConflictException('An earlier request on this order is still waiting for an admin');
@@ -837,6 +875,7 @@ export class OrdersService {
         toStatus: 'status' in change ? change.status : null,
         onHold: 'onHold' in change,
         reason,
+        followUpAt: followUpAt ?? null,
         customerPaid: answer?.customerPaid ?? null,
         customerPaidAmount: answer ? answer.paidAmount : null,
         expenseItems: answer && answer.expenses.length > 0 ? (answer.expenses.map(({ label, amount }) => ({ label, amount })) as Prisma.InputJsonValue) : undefined,
@@ -883,7 +922,12 @@ export class OrdersService {
       const requester = { id: request.requestedById, role: request.requestedByRole, name: request.requestedByName };
       const change = request.toStatus ? { status: request.toStatus } : { onHold: true };
       if (answer && answer.expenses.length > 0) await this.expenses?.checkAtClose(order.id, answer.expenses, answer.paidAmount);
-      return await this.applyStatusChange(order, change, requester, reason, { actor: admin }, answer);
+      // A hold's follow-up goes on the order; the requester's to keep while its time is still ahead.
+      const followUp =
+        request.onHold && request.followUpAt
+          ? { at: request.followUpAt, byWorker: followUpDeadline(request.followUpAt) > new Date() && WORKER_ROLES.includes(request.requestedByRole) }
+          : undefined;
+      return await this.applyStatusChange(order, change, requester, reason, { actor: admin }, answer, followUp);
     } catch (error) {
       // Nothing was changed: the request waits again.
       await this.prisma.orderStatusRequest.update({
@@ -1052,12 +1096,14 @@ export class OrdersService {
   /** The status box history of one order, newest first; anyone who may open the order may read it. */
   async getStatusLog(id: string, user: { id: string; role: UserRole }) {
     const order = await this.findOneForUser(id, user);
-    return this.prisma.orderStatusLog.findMany({
+    const entries = await this.prisma.orderStatusLog.findMany({
       where: { orderId: order.id },
       orderBy: { createdAt: 'desc' },
       take: 50,
-      select: { id: true, changedByRole: true, changedByName: true, fromStatus: true, toStatus: true, wasOnHold: true, isOnHold: true, reason: true, approvedByName: true, customerPaid: true, customerPaidAmount: true, createdAt: true },
+      select: { id: true, changedById: true, changedByRole: true, changedByName: true, fromStatus: true, toStatus: true, wasOnHold: true, isOnHold: true, reason: true, approvedByName: true, customerPaid: true, customerPaidAmount: true, createdAt: true },
     });
+    // isMine: the viewer made this change, so the chat shows it on their side like a sent message (no ids go out).
+    return entries.map(({ changedById, ...entry }) => ({ ...entry, isMine: changedById === user.id }));
   }
 
   /** Hold / cancel requests of one order, newest first: for its provider / technician and staff, not the customer. */
@@ -1068,7 +1114,7 @@ export class OrdersService {
       where: { orderId: order.id },
       orderBy: { createdAt: 'desc' },
       take: 20,
-      select: { id: true, requestedById: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, flaggedWrongInfo: true, state: true, decidedByName: true, decisionNote: true, decidedAt: true, createdAt: true },
+      select: { id: true, requestedById: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, flaggedWrongInfo: true, state: true, followUpAt: true, decidedById: true, decidedByName: true, decisionNote: true, decidedAt: true, createdAt: true },
     });
     // Staff see how often each requester was warned for wrong figures, to act on repeat offenders.
     const isStaff = isStatusStaffRole(user.role);
@@ -1076,7 +1122,8 @@ export class OrdersService {
       ? await this.prisma.user.findMany({ where: { id: { in: [...new Set(requests.map((request) => request.requestedById))] } }, select: { id: true, wrongInfoWarnings: true } })
       : [];
     const warningsOf = new Map(warnings.map((person) => [person.id, person.wrongInfoWarnings]));
-    return requests.map(({ requestedById, ...request }) => ({ ...request, ...(isStaff ? { requesterWarnings: warningsOf.get(requestedById) ?? 0 } : {}) }));
+    // isDecidedByMe: the viewer is the admin who decided it (a turned-down request shows on their side of the chat).
+    return requests.map(({ requestedById, decidedById, ...request }) => ({ ...request, isDecidedByMe: decidedById === user.id, ...(isStaff ? { requesterWarnings: warningsOf.get(requestedById) ?? 0 } : {}) }));
   }
 
   async remove(id: string) {

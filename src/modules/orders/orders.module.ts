@@ -8,11 +8,12 @@ import { OrderCounselorModule } from '../order-counselor/order-counselor.module'
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { OrderAutoApproveScheduler } from './order-auto-approve.scheduler';
+import { HoldFollowUpScheduler } from './hold-follow-up.scheduler';
 
 @Module({
   imports: [PrismaModule, OrderDispatchModule, OrderExpenseClaimModule, OrderCompletionModule, AdminRequestsModule, OrderCounselorModule],
   controllers: [OrdersController],
-  providers: [OrdersService, OrderAutoApproveScheduler],
+  providers: [OrdersService, OrderAutoApproveScheduler, HoldFollowUpScheduler],
   exports: [OrdersService],
 })
 export class OrdersModule {}

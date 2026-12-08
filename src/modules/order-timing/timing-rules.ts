@@ -243,6 +243,8 @@ export interface PunctualityStats {
   finishesCounted: number;
   /** Customer said "did not come" and an admin confirmed it. */
   confirmedNoShows: number;
+  /** Held orders whose follow-up with the customer the provider let pass (OrderFollowUpMiss). */
+  followUpMisses: number;
   avgLateMin: number;
   extensions: number;
   /** 0-100, or null with nothing counted yet. */
@@ -251,6 +253,8 @@ export interface PunctualityStats {
 
 /** Each confirmed no-show takes this much off the score. */
 const NO_SHOW_PENALTY = 15;
+/** Each missed follow-up of a held order takes this much off (owner, 2026-12-08: ranking only, no fine). */
+const FOLLOW_UP_MISS_PENALTY = 5;
 /** Each extension beyond one per order takes a little off: asking for time again and again is a bad sign too. */
 const EXTRA_EXTENSION_PENALTY = 2;
 
@@ -259,7 +263,7 @@ const EXTRA_EXTENSION_PENALTY = 2;
  * minus confirmed no-shows and repeated extensions. Only finished facts count: an arrival once it happened (or a
  * running order already late to arrive), a finish once completed.
  */
-export function punctualityStats(orders: PunctualityOrder[], now = new Date(), removed: RemovedOrder[] = []): PunctualityStats {
+export function punctualityStats(orders: PunctualityOrder[], now = new Date(), removed: RemovedOrder[] = [], followUpMisses = 0): PunctualityStats {
   let onTimeArrivals = 0;
   let arrivalsCounted = 0;
   let onTimeFinishes = 0;
@@ -320,13 +324,12 @@ export function punctualityStats(orders: PunctualityOrder[], now = new Date(), r
   const rates = [arrivalsCounted > 0 ? onTimeArrivals / arrivalsCounted : null, finishesCounted > 0 ? onTimeFinishes / finishesCounted : null].filter(
     (rate): rate is number => rate !== null,
   );
+  // With no timed arrival / finish yet, a missed follow-up still counts: from full marks.
+  const base = rates.length > 0 ? (100 * rates.reduce((sum, rate) => sum + rate, 0)) / rates.length : followUpMisses > 0 ? 100 : null;
   const score =
-    rates.length === 0
+    base === null
       ? null
-      : Math.max(
-          0,
-          Math.round((100 * rates.reduce((sum, rate) => sum + rate, 0)) / rates.length - confirmedNoShows * NO_SHOW_PENALTY - extraExtensions * EXTRA_EXTENSION_PENALTY),
-        );
+      : Math.max(0, Math.round(base - confirmedNoShows * NO_SHOW_PENALTY - extraExtensions * EXTRA_EXTENSION_PENALTY - followUpMisses * FOLLOW_UP_MISS_PENALTY));
 
   return {
     orders: counted,
@@ -335,6 +338,7 @@ export function punctualityStats(orders: PunctualityOrder[], now = new Date(), r
     onTimeFinishes,
     finishesCounted,
     confirmedNoShows,
+    followUpMisses,
     avgLateMin: lateCount > 0 ? Math.round(lateMinutes / lateCount) : 0,
     extensions,
     score,

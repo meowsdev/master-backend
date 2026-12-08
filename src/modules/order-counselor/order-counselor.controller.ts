@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -21,6 +22,7 @@ import {
   SetCounselorPausedDto,
 } from './dto/order-counselor.dto';
 import { OrderCounselorService } from './order-counselor.service';
+import { CounselorReportService } from './counselor-report.service';
 
 type AuthenticatedRequest = { user: { id: string; role: UserRole } };
 
@@ -37,7 +39,30 @@ const ORDER_STAFF = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class OrderCounselorController {
-  constructor(private readonly counselors: OrderCounselorService) {}
+  constructor(
+    private readonly counselors: OrderCounselorService,
+    private readonly reports: CounselorReportService,
+  ) {}
+
+  @Get('counselor/me/report')
+  @Roles(UserRole.COUNSELOR)
+  @ApiOperation({
+    summary:
+      "The signed-in counselor's আয়-ব্যয়ের হিসাব: commission their orders brought, orders by state, their actions, reviews (month = YYYY-MM, or all time)",
+  })
+  myReport(@Req() req: AuthenticatedRequest, @Query('month') month?: string) {
+    return this.reports.report(req.user.id, month || undefined);
+  }
+
+  @Get('admin/order-counselors/:userId/report')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: one counselor's আয়-ব্যয়ের হিসাব, order by order" })
+  counselorReport(
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Query('month') month?: string,
+  ) {
+    return this.reports.report(userId, month || undefined);
+  }
 
   @Get('admin/order-counselors')
   @Roles(...ORDER_STAFF)

@@ -82,7 +82,7 @@ export const ORDER_RELATIONS_INCLUDE = {
     where: { state: 'PENDING' },
     orderBy: { createdAt: 'desc' },
     take: 1,
-    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, createdAt: true },
+    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, followUpAt: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, createdAt: true },
   },
 } satisfies Prisma.OrderInclude;
 

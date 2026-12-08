@@ -164,4 +164,11 @@ describe('punctualityStats', () => {
     const extended = { ...onTime, timeExtensions: [{ status: 'ACCEPTED' }, { status: 'AUTO_ACCEPTED' }] };
     expect(punctualityStats([extended], now).score).toBe(98);
   });
+
+  it('takes 5 off for each missed follow-up of a held order, even with nothing else counted', () => {
+    const onTime = order({ orderStatus: OrderStatus.COMPLETED, arrivedAt: at('06:00'), workMinutes: 60, completedAt: at('06:50') });
+    expect(punctualityStats([onTime], now, [], 2).score).toBe(90);
+    expect(punctualityStats([], now, [], 1)).toMatchObject({ score: 95, followUpMisses: 1 });
+    expect(punctualityStats([], now).score).toBeNull();
+  });
 });

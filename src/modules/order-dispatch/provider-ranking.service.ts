@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { reassignedAway } from '../order-timing/reassigned-away';
+import { followUpMissesSince } from '../order-timing/follow-up-misses';
 import {
   LevelMetrics,
   REVIEW_WINDOW_DAYS,
@@ -247,8 +248,14 @@ export class ProviderRankingService {
       level: provider.level,
       completedOrders: metrics.orders,
       activeOrders,
-      // Orders taken away from them for being late count too (order-timing/reassigned-away.ts).
-      punctuality: punctualityStats(timedOrders, new Date(), (await reassignedAway(this.prisma, since, provider.id)).get(provider.id) ?? []).score,
+      // Orders taken away from them for being late count too (order-timing/reassigned-away.ts), and held orders'
+      // follow-ups they missed (orders/hold-follow-up.ts).
+      punctuality: punctualityStats(
+        timedOrders,
+        new Date(),
+        (await reassignedAway(this.prisma, since, provider.id)).get(provider.id) ?? [],
+        (await followUpMissesSince(this.prisma, since, provider.id)).get(provider.id) ?? 0,
+      ).score,
       refreshedAt: new Date(),
     };
     await this.prisma.providerDispatchStats.upsert({

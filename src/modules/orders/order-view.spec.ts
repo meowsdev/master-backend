@@ -114,3 +114,29 @@ describe("OrderViewInterceptor: an admin's custom order", () => {
     expect(view.service).toEqual({ name: 'AC wash', category: { name: 'AC' } });
   });
 });
+
+describe("OrderViewInterceptor: a hold's follow-up time", () => {
+  const held = {
+    referenceCode: 'A1',
+    orderStatus: 'IN_PROGRESS',
+    isOnHold: true,
+    followUpAt: new Date('2026-12-10T05:00:00Z'),
+    followUpByWorker: true,
+    statusRequests: [{ id: 'r1', onHold: true, followUpAt: new Date('2026-12-10T05:00:00Z') }],
+  };
+  const view = (role: string) =>
+    new Promise<Record<string, unknown>>((resolve) => {
+      const context = { switchToHttp: () => ({ getRequest: () => ({ user: { id: 'u', role } }) }) };
+      new OrderViewInterceptor().intercept(context as never, { handle: () => of(held) } as never).subscribe((value) => resolve(value as Record<string, unknown>));
+    });
+
+  it('goes to staff and the provider, never the customer', async () => {
+    expect((await view('COUNSELOR')).followUpAt).toEqual(held.followUpAt);
+    const provider = await view('PROVIDER');
+    expect(provider.followUpAt).toEqual(held.followUpAt);
+    expect(provider.followUpByWorker).toBeUndefined();
+    const customer = await view('CUSTOMER');
+    expect(customer.followUpAt).toBeUndefined();
+    expect((customer.statusRequests as Array<Record<string, unknown>>)[0].followUpAt).toBeUndefined();
+  });
+});

@@ -751,9 +751,11 @@ model Order {
   /// Paused by its technician, its provider or an admin (parts late, customer away...). A flag, not a status:
   /// orderStatus stays as it was, so payments and completion are untouched and resuming carries on from there.
   isOnHold                Boolean       @default(false)
-  /// Staff's Unassigned (hold) order: when the counselor is to follow up with the customer. Office only; cleared once
-  /// a provider has the order. Null for every other order.
+  /// A held order's next follow-up with the customer (the slot's start): staff's Unassigned hold, or a running order
+  /// held by its provider / staff (owner, 2026-12-08). Not shown to the customer; cleared on resume or assignment.
   followUpAt              DateTime?
+  /// The running order's follow-up was set by its provider / technician (their hold): missing it counts against them.
+  followUpByWorker        Boolean   @default(false)
   /// Placed where no provider serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
   /// nobody, its chat closed, in staff's Unserved list until staff assign a provider. Kept afterwards as a record.
   unservedAt              DateTime?
@@ -796,6 +798,7 @@ model Order {
   revisions       ServiceRevision[]
   statusLogs      OrderStatusLog[]
   statusRequests  OrderStatusRequest[]
+  followUpMisses  OrderFollowUpMiss[]
   timeExtensions  OrderTimeExtension[]
   expenseClaims   OrderExpenseClaim[]
   providerReview  ProviderReview?
@@ -994,6 +997,8 @@ model OrderStatusRequest {
   /// Work Complete (toStatus COMPLETED, cash): the bill the job was finished for and the cash tip. Null otherwise.
   billAmount         Decimal?                @db.Decimal(10, 2)
   tipAmount          Decimal?                @db.Decimal(10, 2)
+  /// Hold: when the requester will follow up with the customer (the slot's start); goes on the order when approved.
+  followUpAt         DateTime?
   /// Set by the admin on approval: the requester gave wrong figures (a warning was sent and counted).
   flaggedWrongInfo   Boolean                 @default(false)
   state              OrderStatusRequestState @default(PENDING)
@@ -1753,4 +1758,19 @@ model SitePage {
   contact     Json?
   updatedAt   DateTime @updatedAt
   updatedById String?
+}
+
+/// A provider's held order whose follow-up time passed with nothing done (still held, time not moved): their
+/// punctuality (dispatch ranking) loses a little for each (owner, 2026-12-08). One row per order and follow-up time.
+model OrderFollowUpMiss {
+  id         String   @id @default(uuid())
+  orderId    String
+  providerId String
+  followUpAt DateTime
+  createdAt  DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, followUpAt])
+  @@index([providerId, createdAt])
 }

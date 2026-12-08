@@ -3,6 +3,7 @@ import { OrderStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { ExpenseItemDto } from '../../order-expense-claim/dto/expense-claim.dto';
+import { OrderFollowUpDto } from '../../order-assignment/dto/assign-order.dto';
 
 /**
  * One change from an order's status box: either a new status, or hold / resume (onHold). Always with the reason.
@@ -46,4 +47,13 @@ export class ChangeOrderStatusDto {
   @ValidateNested({ each: true })
   @Type(() => ExpenseItemDto)
   expenses?: ExpenseItemDto[];
+
+  @ApiPropertyOptional({
+    type: OrderFollowUpDto,
+    description: "Hold of a running order: the day and slot to follow up with the customer (the app requires it; optional here so older apps keep working).",
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrderFollowUpDto)
+  followUp?: OrderFollowUpDto;
 }

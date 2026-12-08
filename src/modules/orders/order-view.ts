@@ -175,10 +175,24 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     timing: safeTiming(order),
     ...customServiceView(order as CustomServiceSource),
     ...reviewView(order as ReviewSource, viewer),
-    // Which counselor looks after the order is office information: staff only.
-    ...(viewer && !isOrderStaff(viewer.role) ? { counselorId: undefined, followUpAt: undefined } : {}),
+    // Which counselor looks after the order is office information: staff only. The follow-up time is for staff and
+    // the order's provider / technician (their hold's follow-up; owner, 2026-12-08), never the customer.
+    ...(viewer && !isOrderStaff(viewer.role) ? { counselorId: undefined, followUpByWorker: undefined } : {}),
+    ...(viewer && !isOrderStaff(viewer.role) && !(isWorkerRole(viewer.role) && isRunningOrder(source))
+      ? { followUpAt: undefined, ...withoutRequestFollowUp(order) }
+      : {}),
   };
 };
+
+/** A waiting hold request's follow-up time is not the customer's to see either. */
+const withoutRequestFollowUp = (order: object) => {
+  const requests = (order as { statusRequests?: unknown }).statusRequests;
+  return Array.isArray(requests) ? { statusRequests: requests.map((request: object) => ({ ...request, followUpAt: undefined })) } : {};
+};
+
+const isWorkerRole = (role?: string | null) => role === UserRole.PROVIDER || role === UserRole.TECHNICIAN;
+/** Running (accepted / in progress): a pending order's follow-up is staff's own (Unassigned), not the provider's. */
+const isRunningOrder = (order: OrderLike) => order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
 
 /** Never lets the timing break an order response: an order loaded without the fields it needs gets null. */
 function safeTiming(order: object) {

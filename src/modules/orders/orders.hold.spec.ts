@@ -74,6 +74,6 @@ describe('holding and resuming an order', () => {
   it('resumes by clearing the hold and its reason', async () => {
     const { service, prisma } = build({ ...ORDER, orderStatus: 'ACCEPTED', isOnHold: true, holdReason: 'late' });
     await service.setHold('o1', { onHold: false }, { id: 'prov', role: 'PROVIDER' } as never);
-    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null });
+    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null, followUpAt: null, followUpByWorker: false });
   });
 });

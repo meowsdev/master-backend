@@ -21,6 +21,7 @@ import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { RejectStatusRequestDto } from './dto/reject-status-request.dto';
 import { ApproveStatusRequestDto } from './dto/approve-status-request.dto';
+import { OrderFollowUpDto } from '../order-assignment/dto/assign-order.dto';
 import {
   UpdateOrderDto,
   UpdateOrderStatusDto,
@@ -127,6 +128,17 @@ export class OrdersController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.ordersService.changeStatus(id, data, req.user);
+  }
+
+  @Patch(':id/follow-up')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Move a held running order's follow-up with the customer: its provider, technician or hold staff" })
+  setFollowUp(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() data: OrderFollowUpDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.ordersService.setHoldFollowUp(id, data, req.user);
   }
 
   @Get(':id/status-log')

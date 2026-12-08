@@ -6,12 +6,14 @@ import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import { OrderCounselorController } from './order-counselor.controller';
 import { OrderCounselorScheduler } from './order-counselor.scheduler';
 import { OrderCounselorService } from './order-counselor.service';
+import { CounselorReportService } from './counselor-report.service';
 
 @Module({
   imports: [PrismaModule, ChatModule],
   controllers: [OrderCounselorController],
   providers: [
     OrderCounselorService,
+    CounselorReportService,
     OrderCounselorScheduler,
     { provide: USER_EVENT_PUBLISHER, useExisting: ChatGateway },
   ],

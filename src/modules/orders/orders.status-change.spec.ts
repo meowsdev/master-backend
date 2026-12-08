@@ -98,7 +98,7 @@ describe("an order's status box", () => {
   it('lets the provider resume straight away', async () => {
     const { service, prisma } = build({ ...ORDER, isOnHold: true, holdReason: 'late' });
     await service.changeStatus('o1', { onHold: false, reason: 'parts arrived' }, provider);
-    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null });
+    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null, followUpAt: null, followUpByWorker: false });
     expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
   });
 
@@ -207,5 +207,17 @@ describe('an admin answering a hold / cancel request', () => {
     const { service } = build();
     await expect(service.getStatusRequests('o1', { id: 'cust', role: 'CUSTOMER' } as never)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.getStatusRequests('o1', provider)).resolves.toEqual([]);
+  });
+
+  it("tells the viewer which history rows are their own, without sending anyone's id", async () => {
+    const { service, prisma } = build();
+    prisma.orderStatusLog.findMany.mockResolvedValue([
+      { id: 'l1', changedById: 'prov', reason: 'পৌঁছেছেন, কাজ শুরু' },
+      { id: 'l2', changedById: 'a', reason: 'পার্টনার বদল: X' },
+    ]);
+    expect(await service.getStatusLog('o1', provider)).toEqual([
+      { id: 'l1', reason: 'পৌঁছেছেন, কাজ শুরু', isMine: true },
+      { id: 'l2', reason: 'পার্টনার বদল: X', isMine: false },
+    ]);
   });
 });
