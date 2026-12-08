@@ -15,6 +15,7 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { assertNotOfficeStaff } from './office-staff';
 import {
   AdminCustomOrderDto,
   QuotationOrderDto,
@@ -72,6 +73,7 @@ export class OrderPlacementController {
     summary: 'Place a cart as one order; the price is computed on the server',
   })
   placeCart(@Body() dto: PlaceCartOrderDto, @Req() req: AuthenticatedRequest) {
+    assertNotOfficeStaff(req.user);
     return this.placement.placeCartOrder(dto, req.user);
   }
 
@@ -87,6 +89,7 @@ export class OrderPlacementController {
     @Body() dto: CustomerCustomOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
+    assertNotOfficeStaff(req.user);
     return this.placement.placeCustomerCustomOrder(dto, req.user);
   }
 
@@ -98,6 +101,7 @@ export class OrderPlacementController {
     summary: 'Place an order; the price is computed on the server',
   })
   place(@Body() dto: PlaceOrderDto, @Req() req: AuthenticatedRequest) {
+    assertNotOfficeStaff(req.user);
     return this.placement.placeOrder(dto, req.user);
   }
 

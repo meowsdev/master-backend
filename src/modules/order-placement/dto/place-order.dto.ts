@@ -170,6 +170,15 @@ export class AdminCustomOrderDto {
   description?: string;
 
   @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      "Optional: the catalog main service the problem belongs to (the Services tab's Custom card). Given, the order is that main service's custom request, like a customer's own: its chat tab and only providers of that service. Left out, the hidden custom service as before",
+  })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+
+  @ApiPropertyOptional({
     example: 2500,
     minimum: MIN_CUSTOM_ORDER_PRICE,
     maximum: MAX_CUSTOM_ORDER_PRICE,
@@ -358,6 +367,7 @@ export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
  */
 export class QuotationOrderDto extends OmitType(AdminCustomOrderDto, [
   'price',
+  'categoryId',
 ] as const) {
   @ApiProperty({ type: [OrderQuoteItemDto] })
   @IsArray()

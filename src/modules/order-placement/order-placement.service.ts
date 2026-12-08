@@ -180,14 +180,23 @@ export class OrderPlacementService {
     }
     assertValidSchedule(dto.scheduledDate, dto.timeSlot);
 
+    // A catalog main service (the Services tab's Custom card): the order is that service's custom request, like a
+    // customer's own (its chat tab, its providers). Without one: the hidden custom service, offered to everyone.
+    let categoryServiceId: string | null = null;
+    if (dto.categoryId) {
+      const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true } });
+      if (!category) throw new NotFoundException('Service not found');
+      categoryServiceId = await ensureCategoryCustomService(this.prisma, category.id);
+    }
+
     const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
-    const serviceId = await ensureCustomService(this.prisma);
+    const serviceId = categoryServiceId ?? (await ensureCustomService(this.prisma));
     const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
     // No price given: like a customer's custom order, it waits for the price the provider sends after the visit.
     const isPricePending = dto.price === undefined;
     const price = dto.price ?? 0;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(isPricePending ? { isPricePending: true } : {}) }),
+      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}) }),
       () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 

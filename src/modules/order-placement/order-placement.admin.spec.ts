@@ -1,6 +1,7 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AdminPlaceOrderDto } from './dto/place-order.dto';
 import { OrderPlacementService } from './order-placement.service';
+import { assertNotOfficeStaff } from './office-staff';
 import { resetCustomServiceCache } from './custom-service';
 
 const adminOrigin = { createdByRole: 'ADMIN', createdById: 'admin-1' } as const;
@@ -101,7 +102,7 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
     resetCustomServiceCache();
     const prisma = {
       user: { findFirst: jest.fn().mockResolvedValue({ id: 'c1', role: 'CUSTOMER', status: 'ACTIVE' }) },
-      serviceCategory: { upsert: jest.fn().mockResolvedValue({ id: 'custom-cat' }) },
+      serviceCategory: { upsert: jest.fn().mockResolvedValue({ id: 'custom-cat' }), findFirst: jest.fn().mockResolvedValue({ id: 'ac' }) },
       service: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'custom-svc' }) },
       orderItem: { create: jest.fn().mockReturnValue('item') },
       orderBookingDetail: { create: jest.fn().mockReturnValue('detail') },
@@ -138,6 +139,23 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
     expect(prisma.orderItem.create).toHaveBeenCalledWith({ data: expect.objectContaining({ unitPriceSnapshot: 0, lineTotal: 0, durationSnapshot: 180 }) });
     expect(prisma.orderBookingDetail.create).toHaveBeenCalledWith({ data: expect.objectContaining({ priceBreakdown: [] }) });
     expect(result.quote).toEqual({ lines: [], total: 0 });
+  });
+
+  it("with a main service (the Services tab's Custom card), is that service's custom request, like a customer's own", async () => {
+    const { service, prisma, orders } = buildCustom();
+    prisma.service.findFirst.mockResolvedValue({ id: 'ac-custom' });
+    const { price: _price, ...noPrice } = customDto;
+    await service.placeCustomOrderForCustomer({ ...noPrice, categoryId: 'ac' }, adminOrigin);
+
+    expect(prisma.serviceCategory.upsert).not.toHaveBeenCalled();
+    expect(orders.create).toHaveBeenCalledWith({ serviceId: 'ac-custom', originalPrice: 0 }, { id: 'c1', role: 'CUSTOMER' }, { districtId: 1, upazilaId: 9 }, { origin: adminOrigin, serviceIds: ['ac-custom'], isPricePending: true });
+  });
+
+  it('refuses a main service that is gone or hidden', async () => {
+    const { service, prisma, orders } = buildCustom();
+    prisma.serviceCategory.findFirst.mockResolvedValue(null);
+    await expect(service.placeCustomOrderForCustomer({ ...customDto, categoryId: 'gone' }, adminOrigin)).rejects.toBeInstanceOf(NotFoundException);
+    expect(orders.create).not.toHaveBeenCalled();
   });
 
   it('refuses a phone number in the typed names (providers read them)', async () => {
@@ -250,5 +268,15 @@ describe('OrderPlacementService.originFor (a technician booking for their provid
         role: 'TECHNICIAN',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe("assertNotOfficeStaff: office staff never own an order (they book for a customer by phone)", () => {
+  it.each(['ADMIN', 'MANAGER', 'SUPPORT', 'HR', 'COUNSELOR'])("refuses %s on the customer's own routes", (role) => {
+    expect(() => assertNotOfficeStaff({ role })).toThrow(ForbiddenException);
+  });
+
+  it.each(['CUSTOMER', 'PROVIDER', 'TECHNICIAN'])('lets %s through as before', (role) => {
+    expect(() => assertNotOfficeStaff({ role })).not.toThrow();
   });
 });
