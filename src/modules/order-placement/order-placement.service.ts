@@ -1,7 +1,7 @@
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { phoneLookupVariants } from '../../common/phone';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { OrderCreator, Prisma, PriceUnit, UserRole } from '@prisma/client';
+import { OrderCreator, OrderStatus, Prisma, PriceUnit, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LocationsService } from '../locations/locations.service';
 import { OrderOrigin, OrdersService } from '../orders/orders.service';
@@ -13,7 +13,8 @@ import { assertQuoteHasNoPhoneNumber, buildQuoteItems } from '../order-quote/ord
 import { kycAllowsOrders } from '../provider-kyc/kyc-rules';
 import { ensureCategoryCustomService } from '../catalog/catalog-custom';
 import { calculateCartQuote, calculateQuote, PriceLine, PricedAnswer } from './order-pricing';
-import { assertValidSchedule, TIME_SLOTS } from './order-schedule';
+import { assertValidSchedule, dhakaToday, TIME_SLOTS } from './order-schedule';
+import { slotWindow } from '../order-timing/timing-rules';
 
 /** Only files this backend stored itself may be attached to an order. */
 const UPLOAD_URL_PATTERN = /^\/uploads\/order-images\/[\w-]+\.(jpg|jpeg|png|webp)$/i;
@@ -178,10 +179,27 @@ export class OrderPlacementService {
     if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
       throw new BadRequestException('Please choose a valid district and upazila');
     }
-    assertValidSchedule(dto.scheduledDate, dto.timeSlot);
-    // A Hold order is the office's: a provider's own order always has its provider.
-    const holdReason = dto.holdReason?.trim();
-    if (holdReason && origin.ownProviderId) throw new BadRequestException('Only staff can keep an order on hold without a provider');
+    // Staff's Unassigned order (owner, 2026-12-08): nobody is asked. HOLD waits for a follow-up with the customer, then
+    // staff send it to a provider (choosing the visit's day there); CANCELLED is kept as a cancelled order.
+    const unassigned = dto.unassignedStatus;
+    if (unassigned && origin.ownProviderId) throw new BadRequestException('Only staff can keep an order without a provider');
+    const reason = dto.unassignedReason?.trim();
+    if (unassigned === 'CANCELLED' && (!reason || reason.length < 3)) throw new BadRequestException('Write why the order is cancelled');
+    // The booking row needs a day and slot. An Unassigned order has no visit yet, so it holds a stand-in (the follow-up,
+    // or today for a cancelled one) until staff choose the real one when sending it to a provider.
+    let schedule: { date: string; slot: string };
+    let followUpAt: Date | undefined;
+    if (unassigned === 'HOLD') {
+      if (!dto.followUpDate || !dto.followUpSlot) throw new BadRequestException('Choose the follow-up day and time');
+      assertValidSchedule(dto.followUpDate, dto.followUpSlot);
+      schedule = { date: dto.followUpDate, slot: dto.followUpSlot };
+      followUpAt = slotWindow(new Date(`${schedule.date}T00:00:00.000Z`), schedule.slot)?.start;
+    } else if (unassigned === 'CANCELLED') {
+      schedule = { date: dhakaToday(), slot: TIME_SLOTS[0] };
+    } else {
+      assertValidSchedule(dto.scheduledDate, dto.timeSlot);
+      schedule = { date: dto.scheduledDate, slot: dto.timeSlot };
+    }
 
     // A catalog main service (the Services tab's Custom card): the order is that service's custom request, like a
     // customer's own (its chat tab, its providers). Without one: the hidden custom service, offered to everyone.
@@ -199,8 +217,8 @@ export class OrderPlacementService {
     const isPricePending = dto.price === undefined;
     const price = dto.price ?? 0;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(holdReason ? { hold: { reason: holdReason } } : {}) }),
-      () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
+      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(unassigned ? { unassigned: { status: unassigned, reason: reason || 'প্রোভাইডার পরে ঠিক করা হবে', followUpAt } } : {}) }),
+      () => ({ ...this.draftPlace({ ...dto, scheduledDate: schedule.date, timeSlot: schedule.slot }, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 
     const priceLine = { label: subServiceName, unitPrice: price, count: 1, amount: price };
@@ -230,8 +248,8 @@ export class OrderPlacementService {
             districtId: dto.districtId,
             upazilaId: dto.upazilaId,
             addressDetail: dto.addressDetail.trim(),
-            scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
-            timeSlot: dto.timeSlot,
+            scheduledDate: new Date(`${schedule.date}T00:00:00.000Z`),
+            timeSlot: schedule.slot,
             imageUrls: [],
             priceBreakdown: priceLines as unknown as Prisma.InputJsonValue,
           },
@@ -241,6 +259,16 @@ export class OrderPlacementService {
       // Never leave a priced order behind without the details the provider needs.
       await this.prisma.order.delete({ where: { id: order.id } });
       throw error;
+    }
+
+    // Created as cancelled: its status history says who cancelled it and why, like any cancel.
+    if (unassigned === 'CANCELLED' && origin.createdById) {
+      const actor = await this.prisma.user.findUnique({ where: { id: origin.createdById }, select: { role: true, name: true } });
+      if (actor) {
+        await this.prisma.orderStatusLog.create({
+          data: { orderId: order.id, changedById: origin.createdById, changedByRole: actor.role, changedByName: actor.name ?? null, fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CANCELLED, wasOnHold: false, isOnHold: false, reason: reason! },
+        });
+      }
     }
 
     await this.rememberAddress(customerId, dto);

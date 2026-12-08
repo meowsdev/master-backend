@@ -5,7 +5,7 @@ import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { AssignOrderDto } from './dto/assign-order.dto';
+import { AssignOrderDto, OrderFollowUpDto } from './dto/assign-order.dto';
 import { ReassignOrderDto } from './dto/reassign-order.dto';
 import { OrderReassignmentService } from '../order-dispatch/order-reassignment.service';
 import { OrderAssignmentService } from './order-assignment.service';
@@ -32,7 +32,14 @@ export class OrderAssignmentController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Offer the order to one provider, or assign it to them at once' })
   assign(@Req() req: { user: { id: string } }, @Param('orderId', new ParseUUIDPipe()) orderId: string, @Body() dto: AssignOrderDto) {
-    return this.assignment.assign(req.user, orderId, dto.providerId, dto.mode);
+    return this.assignment.assign(req.user, orderId, dto.providerId, dto.mode, { scheduledDate: dto.scheduledDate, timeSlot: dto.timeSlot });
+  }
+
+  @Post(':orderId/follow-up')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Change an Unassigned (held) order's follow-up time with the customer" })
+  followUp(@Param('orderId', new ParseUUIDPipe()) orderId: string, @Body() dto: OrderFollowUpDto) {
+    return this.assignment.setFollowUp(orderId, dto.date, dto.slot);
   }
 
   @Post(':orderId/reassign')

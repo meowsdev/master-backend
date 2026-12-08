@@ -15,6 +15,14 @@ describe('isOrderChatOpen', () => {
     expect(isOrderChatOpen(order(OrderStatus.PENDING))).toBe(false);
   });
 
+  it("is open for staff's Unassigned (hold) order, so the office can talk to the customer", () => {
+    expect(isOrderChatOpen({ ...order(OrderStatus.PENDING), isOnHold: true })).toBe(true);
+  });
+
+  it('a cancelled order stays closed, held or not', () => {
+    expect(isOrderChatOpen({ ...order(OrderStatus.CANCELLED), isOnHold: true })).toBe(false);
+  });
+
   it('closes once completed', () => {
     expect(isOrderChatOpen(order(OrderStatus.COMPLETED))).toBe(false);
   });
@@ -43,5 +51,13 @@ describe('mustChatInsideAnOrder', () => {
   it('leaves staff free to write to a conversation', () => {
     expect(mustChatInsideAnOrder('COUNSELOR')).toBe(false);
     expect(mustChatInsideAnOrder('ADMIN')).toBe(false);
+  });
+});
+
+describe('an unserved Hold order (placed where no provider serves the area)', () => {
+  it('keeps its chat closed until staff assign a provider', () => {
+    expect(isOrderChatOpen({ orderStatus: OrderStatus.PENDING, revisions: [], isOnHold: true, unservedAt: new Date() })).toBe(false);
+    expect(isOrderChatOpen({ orderStatus: OrderStatus.PENDING, revisions: [], isOnHold: true, unservedAt: null })).toBe(true);
+    expect(isOrderChatOpen({ orderStatus: OrderStatus.IN_PROGRESS, revisions: [], isOnHold: false, unservedAt: new Date() })).toBe(true);
   });
 });

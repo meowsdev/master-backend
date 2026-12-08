@@ -93,7 +93,7 @@ export class OrdersService {
    * `options.serviceIds`: every sub-service of a cart order (providers must offer all of them).
    * `options.isPricePending`: a customer's custom order, priced later by the provider's accepted quote.
    */
-  async create(data: CreateCustomOrderDto, user?: { id: string; role: UserRole }, serviceLocation?: ServiceLocation, options: { serviceIds?: string[]; isPricePending?: boolean; origin?: OrderOrigin; hold?: { reason: string } } = {}) {
+  async create(data: CreateCustomOrderDto, user?: { id: string; role: UserRole }, serviceLocation?: ServiceLocation, options: { serviceIds?: string[]; isPricePending?: boolean; origin?: OrderOrigin; unassigned?: { status: 'HOLD' | 'CANCELLED'; reason: string; followUpAt?: Date } } = {}) {
     // A customer (or anyone else) can't choose the technician; only an admin assigns one.
     if (data.technicianId !== undefined) assertCanManageTechnicians(user?.role);
 
@@ -133,10 +133,15 @@ export class OrdersService {
     const ownProviderId = options.origin?.ownProviderId;
     let providerId = ownProviderId ?? data.providerId;
     let isOfferedToGroup = false;
-    // Staff's Hold order (owner, 2026-12-08): kept on hold with nobody asked. The row still needs a provider, so a
-    // stand-in fills it (an eligible one if any, else any provider, even where nobody serves the area yet); providers
-    // see a pending order only while they hold a live offer, so the stand-in never sees it. Staff send it on later.
-    const isHeldForStaff = Boolean(options.hold) && !ownProviderId && !data.providerId;
+    // Staff's Unassigned order (owner, 2026-12-08): kept on hold, or as cancelled, with nobody asked. The row still
+    // needs a provider, so a stand-in fills it (an eligible one if any, else any provider, even where nobody serves the
+    // area yet); providers see a pending order only while they hold a live offer (a cancelled one only if they had
+    // taken it), so the stand-in never sees it. Staff send a held one on later.
+    const unassigned = options.unassigned && !ownProviderId && !data.providerId ? options.unassigned : null;
+    const isHeldForStaff = Boolean(unassigned);
+    // Placed where no provider serves the area (owner, 2026-12-08): kept as a Hold order with a stand-in provider,
+    // offered to nobody, its chat closed, in staff's Unserved list until staff assign a provider.
+    let isUnserved = false;
     if (!providerId && isHeldForStaff) {
       const customerRow = await this.prisma.customerProfile.findUnique({ where: { id: customerId }, select: { userId: true } });
       const eligibleIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
@@ -147,18 +152,23 @@ export class OrdersService {
       const customerRow = await this.prisma.customerProfile.findUnique({ where: { id: customerId }, select: { userId: true } });
       const eligibleIds = await this.dispatch.findEligibleProviderIds({ serviceId: data.serviceId, serviceIds: options.serviceIds, customerUserId: customerRow?.userId, location: serviceLocation });
       if (eligibleIds.length === 0) {
-        // In an area: the placement service keeps the request for staff (UnservedOrderRequestsService).
-        if (serviceLocation) throw new AreaNotCoveredException();
-        throw new BadRequestException('No service provider offers this service right now. Please try again shortly.');
+        if (!serviceLocation) throw new BadRequestException('No service provider offers this service right now. Please try again shortly.');
+        // In an area nobody serves yet: a Hold order for staff. Only when there is no provider account at all is it
+        // refused (the placement service then keeps the request for staff, as before).
+        const standIn = (await this.prisma.providerProfile.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id;
+        if (!standIn) throw new AreaNotCoveredException();
+        providerId = standIn;
+        isUnserved = true;
+      } else {
+        // The order row needs a provider; this one only stands in until someone accepts and replaces it.
+        providerId = eligibleIds[0];
+        isOfferedToGroup = true;
       }
-      // The order row needs a provider; this one only stands in until someone accepts and replaces it.
-      providerId = eligibleIds[0];
-      isOfferedToGroup = true;
     }
 
     // A provider named directly must be able to take work now. An order offered to a group only has a stand-in
     // here (it may owe a due: a negative wallet still gets offers), and the wallet is checked when someone accepts.
-    if (!isOfferedToGroup && !isHeldForStaff) await assertProvider(this.prisma, providerId);
+    if (!isOfferedToGroup && !isHeldForStaff && !isUnserved) await assertProvider(this.prisma, providerId);
     // A technician's own order (for their provider) is theirs to work on; only that origin sets it, never the request.
     const technicianId = data.technicianId ?? options.origin?.technicianId;
     await assertTechnician(this.prisma, technicianId);
@@ -187,7 +197,9 @@ export class OrdersService {
           serviceId: data.serviceId,
           categoryId: serviceRow?.categoryId ?? null,
           isPricePending: options.isPricePending ?? false,
-          ...(isHeldForStaff ? { isOnHold: true, holdReason: options.hold!.reason, heldAt: new Date() } : {}),
+          ...(unassigned?.status === 'HOLD' ? { isOnHold: true, holdReason: unassigned.reason, heldAt: new Date(), followUpAt: unassigned.followUpAt ?? null } : {}),
+          ...(unassigned?.status === 'CANCELLED' ? { orderStatus: OrderStatus.CANCELLED } : {}),
+          ...(isUnserved ? { isOnHold: true, holdReason: 'এই এলাকায় এখনো প্রোভাইডার নেই। সাপোর্টে কথা বলুন: প্রোভাইডার ঠিক হলে কাজ শুরু হবে', heldAt: new Date(), unservedAt: new Date() } : {}),
           createdByRole: options.origin?.createdByRole ?? (user && isOrderStaff(user.role) ? OrderCreator.ADMIN : OrderCreator.CUSTOMER),
           createdById: options.origin?.createdById ?? user?.id ?? null,
           // The provider made it, so it is theirs and taken from the start: nothing to accept. IN_PROGRESS, as a
@@ -617,7 +629,7 @@ export class OrdersService {
         const claimed = await tx.order.updateMany({
           where: { id, orderStatus: OrderStatus.PENDING },
           // A pending order is held only as staff's Hold order; taking it (an admin's offer) starts it.
-          data: { providerId: provider.id, orderStatus: data.orderStatus, ...acceptanceStamp(order.orderStatus, data.orderStatus), isOnHold: false, holdReason: null, heldAt: null },
+          data: { providerId: provider.id, orderStatus: data.orderStatus, ...acceptanceStamp(order.orderStatus, data.orderStatus), isOnHold: false, holdReason: null, heldAt: null, followUpAt: null },
         });
         if (claimed.count === 0) throw new ConflictException('Another provider has already accepted this order');
 
@@ -780,7 +792,7 @@ export class OrdersService {
       const keepsHold = before.isOnHold && stillRunning;
       result = await this.prisma.order.update({
         where: { id: order.id },
-        data: keepsHold ? {} : { isOnHold: false, holdReason: null, heldAt: null },
+        data: keepsHold ? {} : { isOnHold: false, holdReason: null, heldAt: null, followUpAt: null },
         include: ORDER_RELATIONS_INCLUDE,
       });
       after = { status: change.status, isOnHold: keepsHold };

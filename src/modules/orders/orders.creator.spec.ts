@@ -1,3 +1,4 @@
+import { AreaNotCoveredException } from './area-not-covered.exception';
 import { BadRequestException } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 
@@ -245,9 +246,47 @@ describe("a technician's own order (for their provider)", () => {
   });
 });
 
-describe("OrdersService.create: staff's Hold order (kept with no provider)", () => {
+describe('OrdersService.create: where no provider serves the area', () => {
+  const customer = { id: 'u-c', role: 'CUSTOMER' } as never;
+
+  it('keeps it as an unserved Hold order with a stand-in, offered to nobody', async () => {
+    const { service, prisma, dispatch } = build(null);
+    dispatch.findEligibleProviderIds.mockResolvedValue([]);
+    await service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, customer, { districtId: 1, upazilaId: 1 });
+    const data = prisma.order.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ providerId: 'p-any', isOnHold: true, unservedAt: expect.any(Date) });
+    expect(data.orderStatus).toBeUndefined();
+    expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
+  });
+
+  it('is still refused when there is no provider account at all', async () => {
+    const { service, prisma, dispatch } = build(null);
+    dispatch.findEligibleProviderIds.mockResolvedValue([]);
+    prisma.providerProfile.findFirst.mockResolvedValue(null);
+    await expect(service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, customer, { districtId: 1, upazilaId: 1 })).rejects.toBeInstanceOf(AreaNotCoveredException);
+  });
+});
+
+describe("OrdersService.create: staff's Unassigned order (kept with no provider)", () => {
   const staff = { id: 'u-staff', role: 'COUNSELOR' } as never;
-  const hold = { hold: { reason: 'Provider পরে ঠিক হবে' } };
+  const followUpAt = new Date('2026-12-10T04:00:00.000Z');
+  const hold = { unassigned: { status: 'HOLD' as const, reason: 'Provider পরে ঠিক হবে', followUpAt } };
+
+  it('keeps the follow-up time on a held one', async () => {
+    const { service, prisma } = build(null);
+    await service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
+    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ followUpAt }) }));
+  });
+
+  it('a cancelled one is created cancelled, not held, and offered to nobody', async () => {
+    const { service, prisma, dispatch } = build(null);
+    await service.create({ serviceId: 's1', customerId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, { unassigned: { status: 'CANCELLED', reason: 'Customer changed mind' } });
+    const data = prisma.order.create.mock.calls[0][0].data;
+    expect(data.orderStatus).toBe('CANCELLED');
+    expect(data.isOnHold).toBeUndefined();
+    expect(data.acceptedAt).toBeUndefined();
+    expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
+  });
 
   it('keeps it on hold, offered to nobody, with an eligible provider only standing in', async () => {
     const { service, prisma, dispatch } = build(null);

@@ -129,7 +129,7 @@ describe("an order's status box", () => {
   it('clears a hold when an admin stops the order', async () => {
     const { service, prisma } = build({ ...ORDER, isOnHold: true, holdReason: 'late' });
     await service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'customer cancelled' }, admin);
-    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null });
+    expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null, followUpAt: null });
     expect(prisma.orderStatusLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ wasOnHold: true, isOnHold: false }) });
   });
 

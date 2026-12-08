@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { isOrderStaff } from '../../auth/role-policy';
-import { MessageType } from '@prisma/client';
+import { MessageType, OrderStatus } from '@prisma/client';
 import { isOrderChatOpen } from '../../chat/order-chat-policy';
 import { ChatGateway } from '../../chat/chat.gateway';
 import { ChatReadService } from '../../chat/chat-read.service';
@@ -49,6 +49,8 @@ export class OrderCallScope implements CallScopeResolver {
         select: {
           referenceCode: true,
           orderStatus: true,
+          isOnHold: true,
+          unservedAt: true,
           customerId: true,
           revisions: { select: { revisionStatus: true } },
           customer: { select: { userId: true } },
@@ -70,10 +72,13 @@ export class OrderCallScope implements CallScopeResolver {
     ]);
     if (!order) throw new NotFoundException('Order not found');
 
+    // A pending order's provider is only a stand-in (an Unassigned hold order can be called before anyone has it):
+    // only the customer and staff are in that call.
+    const hasRealProvider = order.orderStatus !== OrderStatus.PENDING;
     const handlers = [
       order.customer?.userId,
-      order.provider?.userId,
-      order.technician?.userId,
+      hasRealProvider ? order.provider?.userId : null,
+      hasRealProvider ? order.technician?.userId : null,
     ].filter((id): id is string => Boolean(id));
     if (!handlers.includes(user.id) && !isOrderStaff(user.role)) {
       throw new ForbiddenException('You are not part of this order');

@@ -166,7 +166,7 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     // False while the order is only offered to providers: the provider on the row is a stand-in until someone accepts.
     isAccepted: isOrderAccepted(source),
     isReviewPending: isReviewPending(source),
-    isChatOpen: source.orderStatus && source.revisions ? isOrderChatOpen({ orderStatus: source.orderStatus, revisions: source.revisions }) : undefined,
+    isChatOpen: source.orderStatus && source.revisions ? isOrderChatOpen({ orderStatus: source.orderStatus, revisions: source.revisions, isOnHold: (source as { isOnHold?: boolean | null }).isOnHold, unservedAt: (source as { unservedAt?: Date | null }).unservedAt }) : undefined,
     /** Last moment the customer (or an admin) may send it back for revision: 7 days after completion. */
     revisionDeadline: revisionDeadline(source)?.toISOString() ?? null,
     /** False when the customer has not verified their number by OTP: the provider can only take cash. */
@@ -176,7 +176,7 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     ...customServiceView(order as CustomServiceSource),
     ...reviewView(order as ReviewSource, viewer),
     // Which counselor looks after the order is office information: staff only.
-    ...(viewer && !isOrderStaff(viewer.role) ? { counselorId: undefined } : {}),
+    ...(viewer && !isOrderStaff(viewer.role) ? { counselorId: undefined, followUpAt: undefined } : {}),
   };
 };
 

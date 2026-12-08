@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MessageType } from '@prisma/client';
+import { MessageType, OrderStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isOrderStaff } from '../auth/role-policy';
 
@@ -79,12 +79,15 @@ export class ChatReadService {
       const order = await this.prisma.order.findUnique({
         where: { id: orderId },
         select: {
+          orderStatus: true,
           provider: { select: { userId: true } },
           technician: { select: { userId: true } },
         },
       });
-      if (order?.provider?.userId) ids.add(order.provider.userId);
-      if (order?.technician?.userId) ids.add(order.technician.userId);
+      // A pending order's provider is only a stand-in (an Unassigned hold order chats before anyone has it): not told.
+      const hasRealProvider = order?.orderStatus !== OrderStatus.PENDING;
+      if (hasRealProvider && order?.provider?.userId) ids.add(order.provider.userId);
+      if (hasRealProvider && order?.technician?.userId) ids.add(order.technician.userId);
       for (const participant of session.participants) {
         if (isOrderStaff(participant.user?.role)) ids.add(participant.userId);
       }

@@ -17,7 +17,13 @@ import {
   MinLength,
   Min,
   ValidateNested,
+  IsIn,
+  ValidateIf,
 } from 'class-validator';
+
+/** Staff's Unassigned order, kept on hold (follow-up later) or as cancelled (owner, 2026-12-08). */
+export const UNASSIGNED_STATUSES = ['HOLD', 'CANCELLED'] as const;
+export type UnassignedStatus = (typeof UNASSIGNED_STATUSES)[number];
 
 export class AnswerDto {
   @ApiProperty({ format: 'uuid' })
@@ -180,15 +186,30 @@ export class AdminCustomOrderDto {
   categoryId?: string;
 
   @ApiPropertyOptional({
-    maxLength: 300,
+    enum: UNASSIGNED_STATUSES,
     description:
-      "Staff only (the + menu's Hold order): keep the order on hold with no provider. It is offered to nobody and no provider hears of it; it starts only when staff send it to a provider (order-assignment). The text is the hold's reason",
+      "Staff only (the + menu's Unassigned): no provider is asked and none hears of it. HOLD: kept on hold until staff send it to a provider (the visit's day is chosen then), with a follow-up time for the counselor. CANCELLED: kept as a cancelled order. Given, scheduledDate / timeSlot are not asked",
   })
   @IsOptional()
+  @IsIn(UNASSIGNED_STATUSES)
+  unassignedStatus?: UnassignedStatus;
+
+  @ApiPropertyOptional({ maxLength: 300, description: 'Why it is held or cancelled (needed for CANCELLED)' })
+  @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'CANCELLED' || dto.unassignedReason !== undefined)
   @IsString()
   @MinLength(3)
   @MaxLength(300)
-  holdReason?: string;
+  unassignedReason?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-10', description: 'HOLD: the day the counselor follows up with the customer' })
+  @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'HOLD')
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'followUpDate must be YYYY-MM-DD' })
+  followUpDate?: string;
+
+  @ApiPropertyOptional({ example: '09:00 AM - 11:00 AM', description: 'HOLD: the follow-up time slot (it starts at the slot start)' })
+  @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'HOLD')
+  @IsString()
+  followUpSlot?: string;
 
   @ApiPropertyOptional({
     example: 2500,
@@ -229,13 +250,16 @@ export class AdminCustomOrderDto {
   @MaxLength(300)
   addressDetail!: string;
 
+  /** Not asked for an Unassigned order (unassignedStatus): its visit day is chosen when staff send it to a provider. */
   @ApiProperty({ example: '2026-11-20' })
+  @ValidateIf((dto: AdminCustomOrderDto) => !dto.unassignedStatus)
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'scheduledDate must be YYYY-MM-DD',
   })
   scheduledDate!: string;
 
   @ApiProperty({ example: '09:00 AM - 11:00 AM' })
+  @ValidateIf((dto: AdminCustomOrderDto) => !dto.unassignedStatus)
   @IsString()
   timeSlot!: string;
 }
@@ -380,7 +404,10 @@ export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
 export class QuotationOrderDto extends OmitType(AdminCustomOrderDto, [
   'price',
   'categoryId',
-  'holdReason',
+  'unassignedStatus',
+  'unassignedReason',
+  'followUpDate',
+  'followUpSlot',
 ] as const) {
   @ApiProperty({ type: [OrderQuoteItemDto] })
   @IsArray()

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { SendMessageDto } from './dto/send-message.dto';
 import { MessageType, PaymentMode, Prisma, UserRole } from '@prisma/client';
-import { isOrderChatOpen, mustChatInsideAnOrder } from './order-chat-policy';
+import { isOrderChatOpen, isUnassignedHold, mustChatInsideAnOrder } from './order-chat-policy';
 import { assertNoPhoneNumber, canSeeContactDetails } from '../../common/contact-privacy';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -93,9 +93,7 @@ export class ChatService {
         throw new NotFoundException('Conversation not found');
       }
 
-      if (dto.orderId) {
-        await this.assertOrderTabIsOpen(tx, conversation, dto.orderId);
-      }
+      const orderTab = dto.orderId ? await this.assertOrderTabIsOpen(tx, conversation, dto.orderId) : null;
 
       const sender = await tx.user.findUnique({
         where: {
@@ -109,6 +107,11 @@ export class ChatService {
 
       if (!sender || sender.status !== 'ACTIVE') {
         throw new ForbiddenException('Sender is not allowed');
+      }
+
+      // An Unassigned (hold) order is the customer's and the office's only: its provider is just a stand-in.
+      if (orderTab && isUnassignedHold(orderTab) && (sender.role === UserRole.PROVIDER || sender.role === UserRole.TECHNICIAN)) {
+        throw new ForbiddenException('This order has no provider yet');
       }
 
       if (!dto.orderId && mustChatInsideAnOrder(sender.role)) {
@@ -205,6 +208,8 @@ export class ChatService {
       select: {
         customerId: true,
         orderStatus: true,
+        isOnHold: true,
+        unservedAt: true,
         service: { select: { categoryId: true } },
         revisions: { select: { revisionStatus: true } },
       },
@@ -221,6 +226,7 @@ export class ChatService {
         'This order is closed. Request a revision within 7 days of completion to chat again.',
       );
     }
+    return order;
   }
 
   /**

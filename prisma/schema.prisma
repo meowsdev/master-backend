@@ -751,6 +751,12 @@ model Order {
   /// Paused by its technician, its provider or an admin (parts late, customer away...). A flag, not a status:
   /// orderStatus stays as it was, so payments and completion are untouched and resuming carries on from there.
   isOnHold                Boolean       @default(false)
+  /// Staff's Unassigned (hold) order: when the counselor is to follow up with the customer. Office only; cleared once
+  /// a provider has the order. Null for every other order.
+  followUpAt              DateTime?
+  /// Placed where no provider serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
+  /// nobody, its chat closed, in staff's Unserved list until staff assign a provider. Kept afterwards as a record.
+  unservedAt              DateTime?
   /// Why it was paused; required when holding, cleared on resume.
   holdReason              String?       @db.VarChar(300)
   heldAt                  DateTime?
@@ -811,6 +817,8 @@ model Order {
   @@index([categoryId])
   @@index([createdById])
   @@index([counselorId])
+  @@index([followUpAt])
+  @@index([unservedAt])
 }
 
 /// Every change of an order's counselor: who it went to, from whom, why and by whom.

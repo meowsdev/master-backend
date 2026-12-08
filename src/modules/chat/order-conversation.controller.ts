@@ -1,3 +1,5 @@
+import { OrderStatus } from '@prisma/client';
+import { isUnassignedHold } from './order-chat-policy';
 import { Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -32,6 +34,8 @@ export class OrderConversationController {
       select: {
         serviceId: true,
         customerId: true,
+        orderStatus: true,
+        isOnHold: true,
         provider: { select: { userId: true } },
         technician: { select: { userId: true } },
       },
@@ -44,11 +48,15 @@ export class OrderConversationController {
       const existing = category
         ? await this.prisma.chatSession.findUnique({ where: { customerProfileId_categoryId: { customerProfileId: order.customerId, categoryId: category.categoryId } } })
         : null;
-      if (!existing) throw new NotFoundException('This order has no chat yet');
-      return existing;
+      if (existing) return existing;
+      // Staff's Unassigned (hold) order is talked over with the customer before any provider has it: its chat is
+      // started here, with the customer only (no provider on the conversation).
+      if (isUnassignedHold(order)) return this.sessions.getOrCreateConversation({ serviceId: order.serviceId, customerProfileId: order.customerId });
+      throw new NotFoundException('This order has no chat yet');
     }
 
-    const isHandlingOrder = order.provider.userId === req.user.id || order.technician?.userId === req.user.id;
+    // A pending order's provider is only a stand-in (nobody has taken it yet), so it is nobody's to open.
+    const isHandlingOrder = order.orderStatus !== OrderStatus.PENDING && (order.provider.userId === req.user.id || order.technician?.userId === req.user.id);
     if (!isHandlingOrder) throw new ForbiddenException('Only the provider handling this order can open its chat');
 
     const session = await this.sessions.getOrCreateConversation({

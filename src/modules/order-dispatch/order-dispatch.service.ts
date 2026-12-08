@@ -11,6 +11,8 @@ import { kycAllowsOrdersWhere } from '../provider-kyc/kyc-rules';
 
 /** How many providers hear about a new order at once. */
 const providersPerWave = () => Number(process.env.DISPATCH_PROVIDERS_PER_WAVE) || 5;
+/** The assignment log's mode for the providers of a staff-started round's first wave (see dispatchNextWave). */
+export const WAVE_ROUND_MODE = 'WAVES';
 /** With ranking on, at most this many eligible providers are scored to pick each wave. */
 const RANKING_POOL = 200;
 
@@ -175,19 +177,33 @@ export class OrderDispatchService {
     return { AND: ids.map((serviceId) => ({ serviceAssignments: { some: { serviceId, isActive: true } } })) };
   }
 
-  async dispatchNextWave(orderId: string, knownLocation?: ServiceLocation, knownServiceIds?: string[]): Promise<number> {
+  /**
+   * Offers a pending order to the next group of providers. `freshRoundBy` (staff's "Send to a provider" → Offer, owner
+   * 2026-12-08): the open offers are withdrawn and a new round starts from the top of the ranking, everyone eligible
+   * again (an earlier answer is replaced by the new one), and a staff Hold order's hold is lifted once someone is
+   * asked. The round is remembered by its first wave's 'WAVES' rows in the assignment log, so later waves of the same
+   * round (the sweep, a decline) skip only those asked in this round.
+   */
+  async dispatchNextWave(orderId: string, knownLocation?: ServiceLocation, knownServiceIds?: string[], options: { freshRoundBy?: string } = {}): Promise<number> {
+    const isFreshRound = Boolean(options.freshRoundBy);
     const offered = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`);
       const order = await tx.order.findUnique({
         where: { id: orderId },
-        select: { orderStatus: true, isOnHold: true, serviceId: true, items: { select: { subServiceId: true } }, customer: { select: { userId: true } }, bookingDetail: { select: { districtId: true, upazilaId: true } }, offers: { select: { providerId: true, wave: true, status: true, expiresAt: true } } },
+        select: { orderStatus: true, isOnHold: true, serviceId: true, items: { select: { subServiceId: true } }, customer: { select: { userId: true } }, bookingDetail: { select: { districtId: true, upazilaId: true } }, offers: { select: { providerId: true, wave: true, status: true, expiresAt: true, createdAt: true } } },
       });
-      // Staff's Hold order is never offered by itself: only staff send it to a provider (order-assignment).
-      if (!order || order.orderStatus !== OrderStatus.PENDING || order.isOnHold) return null;
+      // Staff's Hold order is never offered by itself: only staff send it on (order-assignment), with a fresh round.
+      if (!order || order.orderStatus !== OrderStatus.PENDING || (order.isOnHold && !isFreshRound)) return null;
 
       const now = new Date();
       const isWaveStillOpen = order.offers.some((offer) => offer.status === OfferStatus.OFFERED && offer.expiresAt > now);
-      if (isWaveStillOpen) return null;
+      if (isWaveStillOpen && !isFreshRound) return null;
+
+      // Who this round has asked already. Without a staff round, everyone ever asked (as before).
+      const roundStart = isFreshRound
+        ? now
+        : (await tx.orderAssignmentLog.findFirst({ where: { orderId, mode: WAVE_ROUND_MODE }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }))?.createdAt;
+      const askedThisRound = order.offers.filter((offer) => !roundStart || offer.createdAt >= roundStart);
 
       const providerIds = await this.findEligibleProviderIds(
         // The first wave runs before the booking details are saved, so the caller hands the location over.
@@ -198,14 +214,30 @@ export class OrderDispatchService {
           customerUserId: order.customer.userId,
           location: knownLocation ?? order.bookingDetail,
         },
-        order.offers.map((offer) => offer.providerId),
+        askedThisRound.map((offer) => offer.providerId),
         tx,
       );
       if (providerIds.length === 0) return null;
 
+      if (isFreshRound) {
+        // Start from the top: whoever holds an open offer now loses it (they may be asked again in this round).
+        await tx.orderOffer.updateMany({ where: { orderId, status: OfferStatus.OFFERED }, data: { status: OfferStatus.WITHDRAWN, respondedAt: now } });
+        // Someone is being asked, so a staff Hold order now runs like any pending order (its follow-up is done).
+        if (order.isOnHold) await tx.order.update({ where: { id: orderId }, data: { isOnHold: false, holdReason: null, heldAt: null, followUpAt: null } });
+        await tx.orderAssignmentLog.createMany({ data: providerIds.map((providerId) => ({ orderId, actorId: options.freshRoundBy!, providerId, mode: WAVE_ROUND_MODE, createdAt: now })) });
+      }
+
       const wave = Math.max(0, ...order.offers.map((offer) => offer.wave)) + 1;
       const expiresAt = new Date(now.getTime() + offerSeconds() * 1000);
-      await tx.orderOffer.createMany({ data: providerIds.map((providerId) => ({ orderId, providerId, wave, expiresAt })) });
+      // An offer row is one per provider and order: one asked in an earlier round gets theirs renewed. createdAt is
+      // when this offer was made (the round check above reads it).
+      const hasRow = new Set(order.offers.map((offer) => offer.providerId));
+      const renewed = providerIds.filter((providerId) => hasRow.has(providerId));
+      const fresh = providerIds.filter((providerId) => !hasRow.has(providerId));
+      if (fresh.length > 0) await tx.orderOffer.createMany({ data: fresh.map((providerId) => ({ orderId, providerId, wave, expiresAt, createdAt: now })) });
+      if (renewed.length > 0) {
+        await tx.orderOffer.updateMany({ where: { orderId, providerId: { in: renewed } }, data: { status: OfferStatus.OFFERED, wave, expiresAt, respondedAt: null, createdAt: now } });
+      }
       return { providerIds, expiresAt };
     });
 

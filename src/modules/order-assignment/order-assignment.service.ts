@@ -7,9 +7,9 @@ import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { acceptanceStamp } from '../orders/order-view';
 import { reassignBlock } from '../order-dispatch/order-reassignment.service';
 import { AssignmentMode } from './dto/assign-order.dto';
+import { assertValidSchedule } from '../order-placement/order-schedule';
+import { slotWindow } from '../order-timing/timing-rules';
 
-/** How long a provider has to answer an offer an admin sent personally. Longer than an automatic wave: someone chose them. */
-const adminOfferMinutes = () => Number(process.env.ADMIN_OFFER_MINUTES) || 15;
 
 interface ProviderRow {
   id: string;
@@ -87,49 +87,75 @@ export class OrderAssignmentService {
     return rows.sort((a, b) => rank(a) - rank(b) || b.rating - a.rating);
   }
 
-  async assign(actor: { id: string }, orderId: string, providerProfileId: string, mode: AssignmentMode) {
+  /**
+   * OFFER (owner, 2026-12-08): no provider is chosen; the order goes out the system's way, to the next group of
+   * providers (5 by default) at a time from the top of the ranking, the first to accept takes it, and if nobody does
+   * the next group is asked. It starts a fresh round, so those asked before are asked again. ASSIGN: the order is the
+   * chosen provider's at once.
+   */
+  async assign(actor: { id: string }, orderId: string, providerProfileId: string | undefined, mode: AssignmentMode, visit?: { scheduledDate?: string; timeSlot?: string }) {
+    // An Unassigned (held) order has only a stand-in day: the real visit is chosen when it is sent on.
+    const hasVisit = Boolean(visit?.scheduledDate && visit?.timeSlot);
+    if (visit && (visit.scheduledDate || visit.timeSlot) && !hasVisit) throw new BadRequestException('Choose both the visit day and the time slot');
+    if (hasVisit) assertValidSchedule(visit!.scheduledDate!, visit!.timeSlot!);
+    if (mode === 'ASSIGN' && !providerProfileId) throw new BadRequestException('Choose a provider to assign the order to');
+
     const result = await this.prisma.$transaction(async (tx) => {
       // The same lock automatic dispatch takes, so a wave and an admin cannot hand the order out at once.
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`);
       const order = await this.loadOrder(tx, orderId);
       if (order.orderStatus !== OrderStatus.PENDING) throw new ConflictException('This order is no longer waiting for a provider');
+      // Staff's Unassigned order has no visit yet; an unserved one keeps the day the customer chose.
+      if (order.isOnHold && !order.unservedAt && !hasVisit) throw new BadRequestException('Choose the visit day and time for this order first');
 
-      const provider = await tx.providerProfile.findUnique({
-        where: { id: providerProfileId },
-        select: {
-          id: true,
-          isAvailable: true,
-          isBlockedForNegative: true,
-          user: { select: { id: true, status: true, isRestricted: true, serviceAssignments: { where: { serviceId: order.serviceId, isActive: true }, select: { id: true } } } },
-        },
-      });
-      if (!provider) throw new NotFoundException('Provider not found');
-      const reason = this.blockedReason(provider, order.customerUserId, order.isCustomService);
-      if (reason) throw new BadRequestException(`This provider cannot be given the order: ${reason}`);
+      let provider: { id: string; user: { id: string } } | null = null;
+      if (mode === 'ASSIGN') {
+        const row = await tx.providerProfile.findUnique({
+          where: { id: providerProfileId },
+          select: {
+            id: true,
+            isAvailable: true,
+            isBlockedForNegative: true,
+            user: { select: { id: true, status: true, isRestricted: true, serviceAssignments: { where: { serviceId: order.serviceId, isActive: true }, select: { id: true } } } },
+          },
+        });
+        if (!row) throw new NotFoundException('Provider not found');
+        const reason = this.blockedReason(row, order.customerUserId, order.isCustomService);
+        if (reason) throw new BadRequestException(`This provider cannot be given the order: ${reason}`);
+        provider = row;
+      }
 
-      const expiresAt = new Date(Date.now() + adminOfferMinutes() * 60 * 1000);
-      if (mode === 'OFFER') await this.offerToOne(tx, orderId, provider.id, expiresAt);
-      else await this.giveToOne(tx, orderId, provider.id);
+      if (hasVisit) {
+        await tx.orderBookingDetail.updateMany({ where: { orderId }, data: { scheduledDate: new Date(`${visit!.scheduledDate}T00:00:00.000Z`), timeSlot: visit!.timeSlot! } });
+      }
 
-      await tx.orderAssignmentLog.create({ data: { orderId, actorId: actor.id, providerId: provider.id, mode } });
-      return { providerUserId: provider.user.id, expiresAt, serviceName: order.serviceName, referenceCode: order.referenceCode };
+      if (provider) {
+        await this.giveToOne(tx, orderId, provider.id);
+        await tx.orderAssignmentLog.create({ data: { orderId, actorId: actor.id, providerId: provider.id, mode } });
+      }
+      return { providerUserId: provider?.user.id ?? null, serviceName: order.serviceName, referenceCode: order.referenceCode };
     });
 
-    this.notify(orderId, mode, result);
-    return { orderId, providerId: providerProfileId, mode };
+    if (mode === 'OFFER') {
+      // The system's own waves (OrderDispatchService), started afresh; it tells the asked providers' apps itself.
+      const offeredCount = await this.dispatch.dispatchNextWave(orderId, undefined, undefined, { freshRoundBy: actor.id });
+      if (offeredCount === 0) {
+        throw new BadRequestException('No provider can be offered this order now (nobody available offers this service in its area). Use Assign directly to choose one.');
+      }
+      return { orderId, providerId: null, mode, offeredCount };
+    }
+
+    this.notify(orderId, { providerUserId: result.providerUserId!, serviceName: result.serviceName, referenceCode: result.referenceCode });
+    return { orderId, providerId: providerProfileId ?? null, mode, offeredCount: 0 };
   }
 
-  /** Only this provider holds an open offer; anyone else's is withdrawn. If they do not answer, automatic dispatch resumes. */
-  private async offerToOne(tx: Prisma.TransactionClient, orderId: string, providerId: string, expiresAt: Date) {
-    const now = new Date();
-    await tx.orderOffer.updateMany({ where: { orderId, status: OfferStatus.OFFERED, providerId: { not: providerId } }, data: { status: OfferStatus.WITHDRAWN, respondedAt: now } });
-    const latest = await tx.orderOffer.aggregate({ where: { orderId }, _max: { wave: true } });
-    const wave = (latest._max.wave ?? 0) + 1;
-    await tx.orderOffer.upsert({
-      where: { orderId_providerId: { orderId, providerId } },
-      update: { status: OfferStatus.OFFERED, expiresAt, wave, respondedAt: null },
-      create: { orderId, providerId, wave, expiresAt },
-    });
+  /** An Unassigned (held) order's next follow-up with the customer: the day and slot staff will call them. */
+  async setFollowUp(orderId: string, date: string, slot: string) {
+    assertValidSchedule(date, slot);
+    const followUpAt = slotWindow(new Date(`${date}T00:00:00.000Z`), slot)?.start ?? null;
+    const updated = await this.prisma.order.updateMany({ where: { id: orderId, orderStatus: OrderStatus.PENDING, isOnHold: true }, data: { followUpAt } });
+    if (updated.count === 0) throw new ConflictException('Only an Unassigned order on hold has a follow-up time');
+    return { orderId, followUpAt };
   }
 
   /** The order becomes this provider's and the work starts, exactly as when they accept it themselves; every other open offer is withdrawn. */
@@ -137,7 +163,7 @@ export class OrderAssignmentService {
     await tx.order.update({
       where: { id: orderId },
       // Given at once, a Hold order starts running: its hold is lifted with it.
-      data: { providerId, orderStatus: OrderStatus.IN_PROGRESS, ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS), isOnHold: false, holdReason: null, heldAt: null },
+      data: { providerId, orderStatus: OrderStatus.IN_PROGRESS, ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS), isOnHold: false, holdReason: null, heldAt: null, followUpAt: null },
     });
     await this.dispatch.closeOffersAfterAcceptance(tx, orderId, providerId);
   }
@@ -159,6 +185,8 @@ export class OrderAssignmentService {
       select: {
         referenceCode: true,
         orderStatus: true,
+        isOnHold: true,
+        unservedAt: true,
         providerId: true,
         arrivedAt: true,
         completedAt: true,
@@ -173,6 +201,8 @@ export class OrderAssignmentService {
     return {
       referenceCode: order.referenceCode,
       orderStatus: order.orderStatus,
+      isOnHold: order.isOnHold,
+      unservedAt: order.unservedAt,
       providerId: order.providerId,
       arrivedAt: order.arrivedAt,
       completedAt: order.completedAt,
@@ -186,12 +216,10 @@ export class OrderAssignmentService {
     };
   }
 
-  /** The provider's open app hears about it at once. A failure here never undoes the assignment. */
-  private notify(orderId: string, mode: AssignmentMode, info: { providerUserId: string; expiresAt: Date; serviceName: string; referenceCode: string }) {
+  /** The assigned provider's open app hears about it at once. A failure here never undoes the assignment. */
+  private notify(orderId: string, info: { providerUserId: string; serviceName: string; referenceCode: string }) {
     try {
-      const payload = { orderId, referenceCode: info.referenceCode, serviceName: info.serviceName };
-      if (mode === 'OFFER') this.events.publishToUser(info.providerUserId, 'orderOffer', { ...payload, expiresAt: info.expiresAt.toISOString() });
-      else this.events.publishToUser(info.providerUserId, 'orderAssigned', payload);
+      this.events.publishToUser(info.providerUserId, 'orderAssigned', { orderId, referenceCode: info.referenceCode, serviceName: info.serviceName });
     } catch (error) {
       this.logger.warn(`Could not notify the provider about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`);
     }

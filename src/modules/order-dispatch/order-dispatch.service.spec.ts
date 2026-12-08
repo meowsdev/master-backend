@@ -5,9 +5,9 @@ import { CUSTOM_SERVICE_SLUG, resetCustomServiceCache } from '../order-placement
 const NOW = new Date('2027-01-01T00:00:00Z');
 const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
 
-interface Offer { providerId: string; wave: number; status: string; expiresAt: Date }
+interface Offer { providerId: string; wave: number; status: string; expiresAt: Date; createdAt?: Date }
 
-function build(options: { orderStatus?: string; isOnHold?: boolean; offers?: Offer[]; eligible?: string[]; location?: { districtId: number; upazilaId: number } | null; isCustomService?: boolean } = {}) {
+function build(options: { orderStatus?: string; isOnHold?: boolean; offers?: Offer[]; eligible?: string[]; location?: { districtId: number; upazilaId: number } | null; isCustomService?: boolean; roundStart?: Date } = {}) {
   const order = { orderStatus: options.orderStatus ?? 'PENDING', isOnHold: options.isOnHold ?? false, serviceId: 's1', customer: { userId: 'customer-user' }, bookingDetail: options.location ?? null, offers: options.offers ?? [] };
   const tx = {
     $queryRaw: jest.fn(),
@@ -19,6 +19,8 @@ function build(options: { orderStatus?: string; isOnHold?: boolean; offers?: Off
       findUnique: jest.fn().mockResolvedValue({ commissionRate: 15 }),
     },
     orderOffer: { createMany: jest.fn(), updateMany: jest.fn() },
+    // A staff-started round (Send to a provider → Offer) is remembered by its first wave's log rows.
+    orderAssignmentLog: { findFirst: jest.fn().mockResolvedValue(options.roundStart ? { createdAt: options.roundStart } : null), createMany: jest.fn() },
   };
   const providerProfile = { findMany: tx.providerProfile.findMany, findUnique: jest.fn() };
   const prisma = {
@@ -138,6 +140,45 @@ describe('OrderDispatchService', () => {
       expect(await service.dispatchNextWave('o1')).toBe(0);
       expect(tx.providerProfile.findMany).not.toHaveBeenCalled();
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
+    });
+
+    describe("staff's Offer (a fresh round)", () => {
+      const asked = [
+        { providerId: 'p1', wave: 1, status: 'EXPIRED', expiresAt: later(-500), createdAt: later(-600) },
+        { providerId: 'p2', wave: 2, status: 'OFFERED', expiresAt: later(30), createdAt: later(-60) },
+      ];
+
+      it('withdraws the open offers and asks again from the top, those asked before included', async () => {
+        const { service, tx } = build({ offers: asked, eligible: ['p1', 'p2', 'p3'] });
+        expect(await service.dispatchNextWave('o1', undefined, undefined, { freshRoundBy: 'staff-1' })).toBe(3);
+        expect(tx.providerProfile.findMany.mock.calls[0][0].where.id).toBeUndefined();
+        expect(tx.orderOffer.updateMany).toHaveBeenCalledWith({ where: { orderId: 'o1', status: 'OFFERED' }, data: { status: 'WITHDRAWN', respondedAt: NOW } });
+        // p1 and p2 have their rows renewed; p3 is new.
+        expect(tx.orderOffer.updateMany).toHaveBeenCalledWith({ where: { orderId: 'o1', providerId: { in: ['p1', 'p2'] } }, data: { status: 'OFFERED', wave: 3, expiresAt: later(90), respondedAt: null, createdAt: NOW } });
+        expect(tx.orderOffer.createMany.mock.calls[0][0].data).toEqual([{ orderId: 'o1', providerId: 'p3', wave: 3, expiresAt: later(90), createdAt: NOW }]);
+        expect(tx.orderAssignmentLog.createMany.mock.calls[0][0].data).toHaveLength(3);
+        expect(tx.orderAssignmentLog.createMany.mock.calls[0][0].data[0]).toMatchObject({ actorId: 'staff-1', mode: 'WAVES', createdAt: NOW });
+      });
+
+      it("lifts a staff Hold order's hold once someone is asked", async () => {
+        const { service, tx } = build({ isOnHold: true });
+        await service.dispatchNextWave('o1', undefined, undefined, { freshRoundBy: 'staff-1' });
+        expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { isOnHold: false, holdReason: null, heldAt: null, followUpAt: null } });
+      });
+
+      it('keeps the hold and changes nothing when nobody can be asked', async () => {
+        const { service, tx } = build({ isOnHold: true, eligible: [] });
+        expect(await service.dispatchNextWave('o1', undefined, undefined, { freshRoundBy: 'staff-1' })).toBe(0);
+        expect(tx.order.update).not.toHaveBeenCalled();
+        expect(tx.orderOffer.updateMany).not.toHaveBeenCalled();
+      });
+
+      it("the round's next group skips only those asked in this round", async () => {
+        const roundStart = later(-100);
+        const { service, tx } = build({ roundStart, offers: [asked[0], { ...asked[1], status: 'EXPIRED', expiresAt: later(-1) }] });
+        await service.dispatchNextWave('o1');
+        expect(tx.providerProfile.findMany.mock.calls[0][0].where.id).toEqual({ notIn: ['p2'] });
+      });
     });
 
     it('leaves held orders out of the next-group sweep', async () => {

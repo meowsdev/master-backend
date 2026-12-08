@@ -151,16 +151,39 @@ describe('OrderPlacementService.placeCustomOrderForCustomer (a service not in th
     expect(orders.create).toHaveBeenCalledWith({ serviceId: 'ac-custom', originalPrice: 0 }, { id: 'c1', role: 'CUSTOMER' }, { districtId: 1, upazilaId: 9 }, { origin: adminOrigin, serviceIds: ['ac-custom'], isPricePending: true });
   });
 
-  it("staff's Hold order: passes the hold on, so nobody is offered it", async () => {
-    const { service, orders } = buildCustom();
-    const { price: _price, ...noPrice } = customDto;
-    await service.placeCustomOrderForCustomer({ ...noPrice, holdReason: ' Provider পরে ' }, adminOrigin);
-    expect(orders.create).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.objectContaining({ hold: { reason: 'Provider পরে' } }));
+  it("staff's Unassigned order on Hold: passes the hold and its follow-up time on; the follow-up stands in as the booking day", async () => {
+    const { service, orders, prisma } = buildCustom();
+    const { price: _price, scheduledDate: _d, timeSlot: _t, ...noPrice } = customDto;
+    const followUpDate = customDto.scheduledDate;
+    await service.placeCustomOrderForCustomer({ ...noPrice, scheduledDate: '', timeSlot: '', unassignedStatus: 'HOLD', unassignedReason: ' Provider পরে ', followUpDate, followUpSlot: '09:00 AM - 11:00 AM' }, adminOrigin);
+    const options = orders.create.mock.calls[0][3];
+    expect(options.unassigned).toEqual({ status: 'HOLD', reason: 'Provider পরে', followUpAt: new Date(`${followUpDate}T03:00:00.000Z`) });
+    expect(prisma.orderBookingDetail.create).toHaveBeenCalledWith({ data: expect.objectContaining({ scheduledDate: new Date(`${followUpDate}T00:00:00.000Z`), timeSlot: '09:00 AM - 11:00 AM' }) });
   });
 
-  it("refuses a hold on a provider's own order", async () => {
+  it('a held one needs its follow-up time', async () => {
     const { service, orders } = buildCustom();
-    await expect(service.placeCustomOrderForCustomer({ ...customDto, holdReason: 'later' }, { createdByRole: 'PROVIDER', createdById: 'u-p', ownProviderId: 'p1' } as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.placeCustomOrderForCustomer({ ...customDto, unassignedStatus: 'HOLD' }, adminOrigin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(orders.create).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled one needs a reason, and its history says who cancelled it', async () => {
+    const { service, orders, prisma } = buildCustom();
+    await expect(service.placeCustomOrderForCustomer({ ...customDto, unassignedStatus: 'CANCELLED' }, adminOrigin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(orders.create).not.toHaveBeenCalled();
+
+    Object.assign(prisma.user, { findUnique: jest.fn().mockResolvedValue({ role: 'COUNSELOR', name: 'Rahim' }) });
+    Object.assign(prisma, { orderStatusLog: { create: jest.fn() } });
+    await service.placeCustomOrderForCustomer({ ...customDto, unassignedStatus: 'CANCELLED', unassignedReason: 'দাম বেশি' }, adminOrigin);
+    expect(orders.create.mock.calls[0][3].unassigned).toEqual({ status: 'CANCELLED', reason: 'দাম বেশি', followUpAt: undefined });
+    expect((prisma as unknown as { orderStatusLog: { create: jest.Mock } }).orderStatusLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ orderId: 'o1', fromStatus: 'PENDING', toStatus: 'CANCELLED', changedByRole: 'COUNSELOR', reason: 'দাম বেশি' }),
+    });
+  });
+
+  it("refuses an Unassigned order on a provider's own order", async () => {
+    const { service, orders } = buildCustom();
+    await expect(service.placeCustomOrderForCustomer({ ...customDto, unassignedStatus: 'CANCELLED', unassignedReason: 'later' }, { createdByRole: 'PROVIDER', createdById: 'u-p', ownProviderId: 'p1' } as never)).rejects.toBeInstanceOf(BadRequestException);
     expect(orders.create).not.toHaveBeenCalled();
   });
 
