@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
@@ -23,13 +28,26 @@ export const CLEARED_CODE = { codeHash: null, expiresAt: null, attempts: 0 } as 
 type VerifyOutcome = 'OK' | 'EXPIRED' | 'INVALID' | 'TOO_MANY_ATTEMPTS';
 
 @Injectable()
-export class OtpService {
+export class OtpService implements OnModuleInit {
   private readonly logger = new Logger(OtpService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
   ) {}
+
+  /*
+   * The times come from this machine's `.env`, which never travels with the code: a server whose file still holds an
+   * old value keeps using it after every deploy, and the login screen shows that, not what the repo says. So they are
+   * printed once at start-up (no codes, no secrets), to be read in `pm2 logs master-backend`.
+   */
+  onModuleInit() {
+    const config = getOtpConfig();
+    this.logger.log(
+      `OTP settings: code valid ${config.expiresInSeconds}s, resend wait ${config.resendCooldownSeconds}s, ` +
+        `${config.maxSendsPerDay}/day, ${config.maxVerifyAttempts} tries. Change them in .env and restart.`,
+    );
+  }
 
   /**
    * Creates a new OTP, enforcing IP limit, resend cooldown and daily cap.
