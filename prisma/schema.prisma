@@ -808,6 +808,7 @@ model Order {
   revisions       ServiceRevision[]
   statusLogs      OrderStatusLog[]
   statusRequests  OrderStatusRequest[]
+  scheduleChanges OrderScheduleChange[]
   followUpMisses  OrderFollowUpMiss[]
   timeExtensions  OrderTimeExtension[]
   expenseClaims   OrderExpenseClaim[]
@@ -1026,6 +1027,40 @@ model OrderStatusRequest {
 
   @@index([orderId, state])
   @@index([state, createdAt])
+}
+
+/// A change of an order's visit day / time (owner, 2026-12-10). The customer's change waits for the provider, the
+/// provider's waits for the customer; staff change and approve straight away. Unanswered for three hours: approved
+/// on its own. The order's own schedule (OrderBookingDetail) changes only when it is approved.
+model OrderScheduleChange {
+  id              String                  @id @default(uuid())
+  orderId         String
+  requestedById   String
+  requestedByRole UserRole
+  requestedByName String?                 @db.VarChar(120)
+  /// The schedule before (kept so the chat can show "from → to" even after later changes).
+  fromDate        DateTime                @db.Date
+  fromSlot        String                  @db.VarChar(40)
+  toDate          DateTime                @db.Date
+  toSlot          String                  @db.VarChar(40)
+  reason          String?                 @db.VarChar(300)
+  /// Whose approval it waits for: CUSTOMER or PROVIDER. Null when it was applied at once (staff, or no provider yet).
+  approverSide    String?                 @db.VarChar(20)
+  state           OrderStatusRequestState @default(PENDING)
+  /// Not answered by then: approved on its own (three hours).
+  autoApproveAt   DateTime?
+  /// Approved by the clock, not by a person.
+  isAutoApproved  Boolean                 @default(false)
+  decidedById     String?
+  decidedByName   String?                 @db.VarChar(120)
+  decisionNote    String?                 @db.VarChar(300)
+  decidedAt       DateTime?
+  createdAt       DateTime                @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@index([state, autoApproveAt])
 }
 
 model ProviderReview {
