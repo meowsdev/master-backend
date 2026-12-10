@@ -567,11 +567,42 @@ export class OrderCompletionService {
     if (!result.success)
       throw new BadRequestException('The payment was not completed');
 
-    const paid = await this.prisma.$transaction(async (tx) => {
+    const paid = await this.settleOnline(order, dto.method, tipAmount);
+    this.announceOnlinePayment(orderId, amount, tipAmount, actor.id);
+    return paid;
+  }
+
+  /**
+   * The customer sent the money to the company's bKash by hand and an office person checked it (see the
+   * manual-payment module). Everything after the money arrived is exactly what payOnline does; only the gateway
+   * charge is replaced by that check, so the order settles and completes the same way.
+   */
+  async confirmManualOnlinePayment(orderId: string, tipAmount: number) {
+    const order = await this.loadOrder(orderId);
+    const awaitingPayment =
+      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE;
+    if (order.orderStatus !== OrderStatus.IN_PROGRESS || !awaitingPayment) {
+      throw new BadRequestException(
+        'This order is not waiting for an online payment',
+      );
+    }
+    const amount = Number(order.dueAmount) + tipAmount;
+    const paid = await this.settleOnline(order, PaymentMode.BKASH, tipAmount);
+    this.announceOnlinePayment(orderId, amount, tipAmount, null);
+    return paid;
+  }
+
+  /** Claim the waiting online payment and settle the order. Shared by payOnline and an approved manual payment. */
+  private async settleOnline(
+    order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
+    paymentMode: PaymentMode,
+    tipAmount: number,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
       // Claiming the PENDING payment first makes a double tap charge and complete only once.
       const claimed = await tx.orderPaymentAndTip.updateMany({
         where: {
-          orderId,
+          orderId: order.id,
           paymentMode: PaymentMode.ONLINE,
           confirmationStatus: ConfirmationStatus.PENDING,
         },
@@ -580,11 +611,16 @@ export class OrderCompletionService {
       if (claimed.count === 0)
         throw new ConflictException('This payment was already made');
 
-      return this.finishOrder(tx, order, {
-        paymentMode: dto.method,
-        tipAmount,
-      });
+      return this.finishOrder(tx, order, { paymentMode, tipAmount });
     });
+  }
+
+  private announceOnlinePayment(
+    orderId: string,
+    amount: number,
+    tipAmount: number,
+    exceptUserId: string | null,
+  ) {
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
       text: `পেমেন্ট সম্পন্ন ৳${amount}`,
@@ -592,9 +628,8 @@ export class OrderCompletionService {
         tipAmount > 0
           ? `টিপ ৳${tipAmount} সহ পেমেন্ট হয়েছে। অর্ডারটি সম্পন্ন।`
           : 'অর্ডারটি সম্পন্ন হয়েছে।',
-      exceptUserId: actor.id,
+      ...(exceptUserId ? { exceptUserId } : {}),
     });
-    return paid;
   }
 
   /**

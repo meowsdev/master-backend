@@ -38,6 +38,7 @@ import { OrderExpenseClaimModule } from './modules/order-expense-claim/order-exp
 import { OrderCompletionModule } from './modules/order-completion/order-completion.module';
 import { AdminDirectoryModule } from './modules/admin-directory/admin-directory.module';
 import { OrderAdvancePaymentModule } from './modules/order-advance-payment/order-advance-payment.module';
+import { ManualPaymentModule } from './modules/manual-payment/manual-payment.module';
 import { CustomerRatingModule } from './modules/customer-rating/customer-rating.module';
 import { ProviderWalletModule } from './modules/provider-wallet/provider-wallet.module';
 import { ServiceRevisionModule } from './modules/service-revision/service-revision.module';
@@ -103,6 +104,7 @@ import { CallsModule } from './modules/calls/calls.module';
     OrderCompletionModule,
     AdminDirectoryModule,
     OrderAdvancePaymentModule,
+    ManualPaymentModule,
     CustomerRatingModule,
     ProviderWalletModule,
     ServiceRevisionModule,

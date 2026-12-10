@@ -8,7 +8,7 @@ export const NOTIFICATION_EVENT = 'notification';
 
 /** The kinds in use. A new one needs no migration: the column is a plain string. */
 export type NotificationType =
-  'STATUS_REQUEST' | 'WITHDRAWAL' | 'ORDER' | 'INFO';
+  'STATUS_REQUEST' | 'WITHDRAWAL' | 'ORDER' | 'PAYMENT' | 'INFO';
 
 export interface NewNotification {
   userId: string;

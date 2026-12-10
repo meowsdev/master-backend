@@ -193,6 +193,7 @@ model User {
   orderAssignmentsDone   OrderAssignmentLog[] @relation("OrderAssignmentActor")
   ordersCreated          Order[]              @relation("OrderCreatedBy")
   notifications          Notification[]       @relation("UserNotifications")
+  manualPayments         ManualPayment[]      @relation("ManualPaymentPayer")
 
   @@index([mobileNumber, name])
 }
@@ -825,6 +826,7 @@ model Order {
   walletCredits   WalletCredit[]
 
   dueCashPayments DueCashPayment[]
+  manualPayments  ManualPayment[]
   notifications   Notification[]   @relation("OrderNotifications")
 
   @@index([providerId])
@@ -1608,6 +1610,9 @@ model PlatformSetting {
   /// What counselors may do beyond orders and their chat, switched by an admin: { canManagePayouts: true, ... }.
   /// Keys in src/modules/auth/counselor-permissions.ts; a missing key is off.
   counselorPermissions        Json     @default("{}")
+  /// The company's bKash Personal number every online payment is sent to by hand, while there is no payment
+  /// gateway (owner, 2026-12-11). Shown to the payer; an admin may change it.
+  bkashNumber                 String   @default("01844909222") @db.VarChar(20)
   updatedAt                   DateTime @updatedAt
   updatedById                 String?
 }
@@ -1854,6 +1859,49 @@ model DueCashPayment {
   @@index([providerId, status])
   @@index([orderId])
   @@index([receiverId, status])
+}
+
+/// Money a customer or a provider sent by hand to the company's bKash Personal number, with the proof they were
+/// asked for (owner, 2026-12-11). There is no payment gateway yet, so every online payment is one of these: the
+/// payer sends the money, writes the transaction id and uploads the screenshot, and an office person checks the
+/// bKash account and approves it. Only on approval does the real payment run (the order completes, the advance is
+/// taken off the due, or the provider's due is cleared). Cash is untouched and never passes through here.
+model ManualPayment {
+  id            String    @id @default(uuid())
+  /// What the money is for: ORDER_COMPLETION, ORDER_ADVANCE (also the customer's due) or PROVIDER_DUE.
+  /// A plain string: a new purpose needs no migration.
+  purpose       String    @db.VarChar(24)
+  /// PENDING, APPROVED or REJECTED.
+  status        String    @default("PENDING") @db.VarChar(12)
+  /// Who sent the money (the customer, or the provider paying their due).
+  payerId       String
+  /// The order it belongs to; null for a provider's due.
+  orderId       String?
+  /// The bill part of what was sent, without the tip.
+  amount        Decimal   @db.Decimal(10, 2)
+  /// A tip sent with it (order completion only).
+  tipAmount     Decimal   @default(0) @db.Decimal(10, 2)
+  /// The bKash number the money was sent from.
+  senderNumber  String    @db.VarChar(20)
+  /// The TrxID of the send money, as bKash wrote it. Unique: the same proof is never used twice.
+  transactionId String    @unique @db.VarChar(40)
+  /// The screenshot of the send money (an uploaded picture).
+  screenshotUrl String    @db.Text
+  /// Anything the payer wants to add.
+  note          String?   @db.VarChar(300)
+  /// Why it was rejected, told to the payer.
+  reviewNote    String?   @db.VarChar(300)
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  payer User   @relation("ManualPaymentPayer", fields: [payerId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([payerId, status])
+  @@index([orderId])
 }
 
 /// One line of news for one person: an order request answered, and later anything else worth telling them

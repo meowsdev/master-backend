@@ -1,0 +1,410 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import {
+  ConfirmationStatus,
+  OrderStatus,
+  PaymentMode,
+  UserRole,
+} from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
+import { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
+import { OrderCompletionService } from '../order-completion/order-completion.service';
+import { ProviderWalletService } from '../provider-wallet/provider-wallet.service';
+import {
+  ManualPaymentPurpose,
+  SubmitManualPaymentDto,
+} from './dto/manual-payment.dto';
+
+/** The number shown while no settings row exists yet (the same default the migration writes). */
+export const DEFAULT_BKASH_NUMBER = '01844909222';
+const SETTINGS_ID = 'default';
+
+export const MANUAL_PAYMENT_STATUS = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+} as const;
+
+type Actor = { id: string; role: UserRole };
+
+const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
+
+/** An advance may be paid from the moment a provider took the order until it is settled. */
+const ADVANCE_STATUSES: OrderStatus[] = [
+  OrderStatus.ACCEPTED,
+  OrderStatus.IN_PROGRESS,
+];
+
+/**
+ * bKash Personal "send money", by hand (owner, 2026-12-11). There is no payment gateway yet, so every online
+ * payment works like this: the app shows the company's bKash number, the payer sends the money there and gives
+ * the TrxID and a screenshot, and an office person checks the bKash account and approves it. The real payment
+ * (completing the order, taking an advance off the due, clearing a provider's due) runs only on approval, through
+ * the very same services an online payment used, so nothing downstream changes.
+ *
+ * Cash never comes here: it keeps its own path, untouched.
+ */
+@Injectable()
+export class ManualPaymentService {
+  private readonly logger = new Logger(ManualPaymentService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly completion: OrderCompletionService,
+    private readonly advance: OrderAdvancePaymentService,
+    private readonly wallet: ProviderWalletService,
+    @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly alerts?: AdminRequestAlertsService,
+  ) {}
+
+  /** The company's bKash Personal number, shown to anyone who is about to pay. */
+  async bkashNumber(): Promise<{ bkashNumber: string }> {
+    const row = await this.prisma.platformSetting.findUnique({
+      where: { id: SETTINGS_ID },
+      select: { bkashNumber: true },
+    });
+    return { bkashNumber: row?.bkashNumber?.trim() || DEFAULT_BKASH_NUMBER };
+  }
+
+  /** ADMIN: change the number every payer is told to send money to. */
+  async setBkashNumber(bkashNumber: string, adminId: string) {
+    const number = bkashNumber.trim();
+    if (!/^01\d{9}$/.test(number)) {
+      throw new BadRequestException(
+        'বিকাশ নাম্বারটি ১১ ডিজিটের হতে হবে (01 দিয়ে শুরু)',
+      );
+    }
+    await this.prisma.platformSetting.upsert({
+      where: { id: SETTINGS_ID },
+      update: { bkashNumber: number, updatedById: adminId },
+      create: { id: SETTINGS_ID, bkashNumber: number, updatedById: adminId },
+    });
+    return { bkashNumber: number };
+  }
+
+  // ---- The payer's side ----
+
+  /** The payer sends the proof. Nothing moves yet: it waits for the office to check the bKash account. */
+  async submit(dto: SubmitManualPaymentDto, actor: Actor) {
+    const tipAmount =
+      dto.purpose === 'ORDER_COMPLETION' ? (dto.tipAmount ?? 0) : 0;
+    await this.assertPayable(dto, actor);
+
+    const alreadyWaiting = await this.prisma.manualPayment.count({
+      where: {
+        status: MANUAL_PAYMENT_STATUS.PENDING,
+        payerId: actor.id,
+        purpose: dto.purpose,
+        ...(dto.orderId ? { orderId: dto.orderId } : { orderId: null }),
+      },
+    });
+    if (alreadyWaiting > 0) {
+      throw new ConflictException(
+        'আপনার একটি পেমেন্ট এখনো যাচাই হচ্ছে। সেটির উত্তরের জন্য অপেক্ষা করুন।',
+      );
+    }
+
+    const duplicate = await this.prisma.manualPayment.findUnique({
+      where: { transactionId: dto.transactionId.trim() },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictException(
+        'এই ট্রানজ্যাকশন আইডি আগেই ব্যবহার করা হয়েছে।',
+      );
+    }
+
+    const created = await this.prisma.manualPayment.create({
+      data: {
+        purpose: dto.purpose,
+        status: MANUAL_PAYMENT_STATUS.PENDING,
+        payerId: actor.id,
+        orderId: dto.orderId ?? null,
+        amount: dto.amount,
+        tipAmount,
+        senderNumber: dto.senderNumber.trim(),
+        transactionId: dto.transactionId.trim(),
+        screenshotUrl: dto.screenshotUrl.trim(),
+        note: dto.note?.trim() || null,
+      },
+      select: { id: true, status: true, createdAt: true },
+    });
+    void this.alerts?.manualPaymentCreated(created.id);
+    return created;
+  }
+
+  /** What this person has sent and where it stands, newest first (the app shows "যাচাই হচ্ছে"). */
+  mine(userId: string, orderId?: string) {
+    return this.prisma.manualPayment.findMany({
+      where: { payerId: userId, ...(orderId ? { orderId } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        purpose: true,
+        status: true,
+        orderId: true,
+        amount: true,
+        tipAmount: true,
+        transactionId: true,
+        screenshotUrl: true,
+        reviewNote: true,
+        createdAt: true,
+        reviewedAt: true,
+      },
+    });
+  }
+
+  /** Nothing may be sent for an order (or a due) that is not actually waiting for this money. */
+  private async assertPayable(dto: SubmitManualPaymentDto, actor: Actor) {
+    if (dto.purpose === 'PROVIDER_DUE') {
+      const provider = await this.prisma.providerProfile.findUnique({
+        where: { userId: actor.id },
+        select: { walletBalance: true },
+      });
+      if (!provider) throw new NotFoundException('Provider profile not found');
+      const due =
+        Number(provider.walletBalance) < 0
+          ? -Number(provider.walletBalance)
+          : 0;
+      if (due <= 0) throw new BadRequestException('আপনার কোনো ডিউ নেই।');
+      if (dto.amount > due)
+        throw new BadRequestException(
+          `ডিউ ${taka(due)}, এর বেশি পাঠানো যাবে না।`,
+        );
+      return;
+    }
+
+    if (!dto.orderId)
+      throw new BadRequestException('Which order is this payment for?');
+    const order = await this.prisma.order.findUnique({
+      where: { id: dto.orderId },
+      select: {
+        orderStatus: true,
+        dueAmount: true,
+        customer: { select: { userId: true } },
+        paymentAndTip: {
+          select: { paymentMode: true, confirmationStatus: true },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.customer.userId !== actor.id)
+      throw new ForbiddenException('Only the customer of this order can pay');
+
+    const due = Number(order.dueAmount);
+    if (dto.purpose === 'ORDER_COMPLETION') {
+      const isWaiting =
+        order.orderStatus === OrderStatus.IN_PROGRESS &&
+        order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+        order.paymentAndTip?.confirmationStatus === ConfirmationStatus.PENDING;
+      if (!isWaiting)
+        throw new BadRequestException(
+          'This order is not waiting for an online payment',
+        );
+      if (dto.amount !== due)
+        throw new BadRequestException(`বিল ${taka(due)} পুরোটাই পাঠাতে হবে।`);
+      return;
+    }
+
+    if (!ADVANCE_STATUSES.includes(order.orderStatus)) {
+      throw new BadRequestException(
+        'An advance can be paid once a provider has accepted the order and before it is completed',
+      );
+    }
+    if (dto.amount > due)
+      throw new BadRequestException(
+        `বাকি ${taka(due)}, এর বেশি পাঠানো যাবে না।`,
+      );
+  }
+
+  // ---- The office's side ----
+
+  /** Everything waiting to be checked, oldest first; or one status's worth. */
+  list(status: string = MANUAL_PAYMENT_STATUS.PENDING) {
+    return this.prisma.manualPayment.findMany({
+      where: { status },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      select: {
+        id: true,
+        purpose: true,
+        status: true,
+        orderId: true,
+        amount: true,
+        tipAmount: true,
+        senderNumber: true,
+        transactionId: true,
+        screenshotUrl: true,
+        note: true,
+        reviewNote: true,
+        createdAt: true,
+        reviewedAt: true,
+        payer: {
+          select: { id: true, name: true, role: true, profilePhoto: true },
+        },
+        order: {
+          select: {
+            id: true,
+            referenceCode: true,
+            service: { select: { name: true } },
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * The office saw the money in the bKash account. The row is claimed first, so two people clicking at once can
+   * never pay twice; if the payment itself then fails, the row goes back to waiting and the error is shown.
+   */
+  async approve(id: string, actor: Actor) {
+    const payment = await this.claim(
+      id,
+      MANUAL_PAYMENT_STATUS.APPROVED,
+      actor,
+      null,
+    );
+    try {
+      await this.runPayment(payment);
+    } catch (error) {
+      await this.prisma.manualPayment.updateMany({
+        where: { id, status: MANUAL_PAYMENT_STATUS.APPROVED },
+        data: {
+          status: MANUAL_PAYMENT_STATUS.PENDING,
+          reviewedById: null,
+          reviewedAt: null,
+        },
+      });
+      throw error;
+    }
+    void this.tell(
+      payment.payerId,
+      payment.orderId,
+      'পেমেন্ট গ্রহণ করা হয়েছে',
+      `${taka(Number(payment.amount) + Number(payment.tipAmount))} পাওয়া গেছে (TrxID ${payment.transactionId})।`,
+    );
+    void this.alerts?.manualPaymentAnswered(id);
+    return { id, status: MANUAL_PAYMENT_STATUS.APPROVED };
+  }
+
+  /** The money was not found, or the proof was wrong. Nothing moves; the payer is told why. */
+  async reject(id: string, reviewNote: string | undefined, actor: Actor) {
+    const payment = await this.claim(
+      id,
+      MANUAL_PAYMENT_STATUS.REJECTED,
+      actor,
+      reviewNote?.trim() || null,
+    );
+    void this.tell(
+      payment.payerId,
+      payment.orderId,
+      'পেমেন্ট গ্রহণ করা যায়নি',
+      reviewNote?.trim()
+        ? `কারণ: ${reviewNote.trim()}`
+        : 'এই ট্রানজ্যাকশনের টাকা পাওয়া যায়নি। অফিসে যোগাযোগ করুন।',
+    );
+    void this.alerts?.manualPaymentAnswered(id);
+    return { id, status: MANUAL_PAYMENT_STATUS.REJECTED };
+  }
+
+  /** Takes a waiting payment for this reviewer. Only one review ever wins. */
+  private async claim(
+    id: string,
+    status: string,
+    actor: Actor,
+    reviewNote: string | null,
+  ) {
+    const payment = await this.prisma.manualPayment.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        purpose: true,
+        status: true,
+        payerId: true,
+        orderId: true,
+        amount: true,
+        tipAmount: true,
+        transactionId: true,
+      },
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    if (payment.status !== MANUAL_PAYMENT_STATUS.PENDING)
+      throw new ConflictException('এই পেমেন্টের উত্তর আগেই দেওয়া হয়েছে।');
+
+    const claimed = await this.prisma.manualPayment.updateMany({
+      where: { id, status: MANUAL_PAYMENT_STATUS.PENDING },
+      data: {
+        status,
+        reviewNote,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+      },
+    });
+    if (claimed.count === 0)
+      throw new ConflictException('এই পেমেন্টের উত্তর আগেই দেওয়া হয়েছে।');
+    return payment;
+  }
+
+  /** The real payment, run through the very same service an online payment used. */
+  private async runPayment(payment: {
+    purpose: string;
+    payerId: string;
+    orderId: string | null;
+    amount: unknown;
+    tipAmount: unknown;
+    transactionId: string;
+  }) {
+    const amount = Number(payment.amount);
+    const purpose = payment.purpose as ManualPaymentPurpose;
+    if (purpose === 'PROVIDER_DUE') {
+      await this.wallet.confirmManualDue(payment.payerId, amount);
+      return;
+    }
+    if (!payment.orderId)
+      throw new BadRequestException('This payment has no order');
+    if (purpose === 'ORDER_COMPLETION') {
+      await this.completion.confirmManualOnlinePayment(
+        payment.orderId,
+        Number(payment.tipAmount),
+      );
+      return;
+    }
+    await this.advance.confirmManualAdvance(
+      payment.orderId,
+      amount,
+      payment.transactionId,
+    );
+  }
+
+  /** The payer's bell. Best effort: a failure here never undoes a payment that was already made. */
+  private async tell(
+    userId: string,
+    orderId: string | null,
+    title: string,
+    body: string,
+  ) {
+    try {
+      await this.notifications?.notify({
+        userId,
+        type: 'PAYMENT',
+        title,
+        body,
+        orderId,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Manual payment notice not sent: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}

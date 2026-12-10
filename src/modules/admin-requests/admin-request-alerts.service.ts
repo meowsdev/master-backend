@@ -18,7 +18,8 @@ export interface RequestViewer {
 }
 
 /** The kinds of request an admin answers, each with its own count and list. */
-export type AdminRequestKind = 'STATUS' | 'WITHDRAWAL' | 'EXPENSE';
+export type AdminRequestKind =
+  'STATUS' | 'WITHDRAWAL' | 'EXPENSE' | 'MANUAL_PAYMENT';
 
 /** Socket event to every admin: a new request came in (popup + counts), or one was answered (counts only). */
 export const ADMIN_REQUEST_EVENT = 'adminRequest';
@@ -39,9 +40,17 @@ const ADMIN_REQUEST_TITLE: Record<AdminRequestKind, string> = {
   STATUS: 'নতুন রিকোয়েস্ট',
   WITHDRAWAL: 'নতুন উইথড্র রিকোয়েস্ট',
   EXPENSE: 'নতুন খরচের অনুরোধ',
+  MANUAL_PAYMENT: 'নতুন বিকাশ পেমেন্ট',
 };
 
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
+
+/** What a waiting bKash payment is for, in the approvals list. */
+const MANUAL_PAYMENT_REASON: Record<string, string> = {
+  ORDER_COMPLETION: 'বিকাশ পেমেন্ট (বিল)',
+  ORDER_ADVANCE: 'বিকাশ পেমেন্ট (অগ্রিম / বকেয়া)',
+  PROVIDER_DUE: 'বিকাশ পেমেন্ট (ডিউ)',
+};
 
 const statusKindLabel = (request: {
   toStatus: OrderStatus | null;
@@ -88,19 +97,22 @@ export class AdminRequestAlertsService {
   }
 
   async counts(viewer?: RequestViewer) {
-    const [statusRows, withdrawals, expenses, dueCash] = await Promise.all([
-      this.prisma.orderStatusRequest.findMany({
-        where: { state: 'PENDING' },
-        select: { toStatus: true, onHold: true },
-      }),
-      this.prisma.withdrawalRequest.count({
-        where: { status: WithdrawalStatus.PENDING },
-      }),
-      this.prisma.orderExpenseClaim.count({
-        where: { status: ExpenseClaimStatus.PENDING },
-      }),
-      this.prisma.dueCashPayment.count({ where: this.dueCashWhere(viewer) }),
-    ]);
+    const [statusRows, withdrawals, expenses, dueCash, manualPayments] =
+      await Promise.all([
+        this.prisma.orderStatusRequest.findMany({
+          where: { state: 'PENDING' },
+          select: { toStatus: true, onHold: true },
+        }),
+        this.prisma.withdrawalRequest.count({
+          where: { status: WithdrawalStatus.PENDING },
+        }),
+        this.prisma.orderExpenseClaim.count({
+          where: { status: ExpenseClaimStatus.PENDING },
+        }),
+        this.prisma.dueCashPayment.count({ where: this.dueCashWhere(viewer) }),
+        // bKash send money waiting to be checked (owner, 2026-12-11); every office person sees all of them.
+        this.prisma.manualPayment.count({ where: { status: 'PENDING' } }),
+      ]);
     const status = {
       total: statusRows.length,
       COMPLETED: 0,
@@ -117,7 +129,8 @@ export class AdminRequestAlertsService {
       withdrawals,
       expenses,
       dueCash,
-      approvals: status.total + expenses + dueCash,
+      manualPayments,
+      approvals: status.total + expenses + dueCash + manualPayments,
     };
   }
 
@@ -128,7 +141,7 @@ export class AdminRequestAlertsService {
       referenceCode: true,
       service: { select: { name: true } },
     } as const;
-    const [requests, claims, cashPayments] = await Promise.all([
+    const [requests, claims, cashPayments, bkashPayments] = await Promise.all([
       this.prisma.orderStatusRequest.findMany({
         where: { state: 'PENDING' },
         orderBy: { createdAt: 'asc' },
@@ -176,6 +189,26 @@ export class AdminRequestAlertsService {
               user: { select: { name: true } },
             },
           },
+          order: { select: orderSelect },
+        },
+      }),
+      // bKash send money, with its proof, so it is checked right in this list.
+      this.prisma.manualPayment.findMany({
+        where: { status: 'PENDING' },
+        orderBy: { createdAt: 'asc' },
+        take: 200,
+        select: {
+          id: true,
+          purpose: true,
+          orderId: true,
+          amount: true,
+          tipAmount: true,
+          senderNumber: true,
+          transactionId: true,
+          screenshotUrl: true,
+          note: true,
+          createdAt: true,
+          payer: { select: { id: true, name: true, role: true } },
           order: { select: orderSelect },
         },
       }),
@@ -229,6 +262,24 @@ export class AdminRequestAlertsService {
         amount: Number(payment.amount),
         createdAt: payment.createdAt,
         providerUserId: payment.provider.userId,
+      })),
+      // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"), after the screenshot and TrxID are checked.
+      ...bkashPayments.map((payment) => ({
+        id: payment.id,
+        type: 'MANUAL_PAYMENT',
+        orderId: payment.orderId,
+        referenceCode: payment.order?.referenceCode ?? null,
+        serviceName: payment.order?.service?.name ?? null,
+        requestedByName: payment.payer.name,
+        requestedByRole: payment.payer.role,
+        reason: MANUAL_PAYMENT_REASON[payment.purpose] ?? 'বিকাশ পেমেন্ট',
+        amount: Number(payment.amount) + Number(payment.tipAmount),
+        createdAt: payment.createdAt,
+        payerUserId: payment.payer.id,
+        senderNumber: payment.senderNumber,
+        transactionId: payment.transactionId,
+        screenshotUrl: payment.screenshotUrl,
+        payerNote: payment.note,
       })),
     ];
     return items.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
@@ -318,6 +369,50 @@ export class AdminRequestAlertsService {
         text,
       });
     });
+  }
+
+  /** A bKash send money came in with its proof: the office sees a popup and the count. */
+  async manualPaymentCreated(paymentId: string) {
+    await this.safely('manual payment alert', async () => {
+      const payment = await this.prisma.manualPayment.findUnique({
+        where: { id: paymentId },
+        select: {
+          orderId: true,
+          amount: true,
+          tipAmount: true,
+          transactionId: true,
+          payer: { select: { name: true } },
+          order: { select: { referenceCode: true } },
+        },
+      });
+      if (!payment) return;
+      const text = [
+        'বিকাশ',
+        taka(Number(payment.amount) + Number(payment.tipAmount)),
+        payment.order ? `#${payment.order.referenceCode}` : null,
+        payment.payer.name,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      await this.toAdmins({
+        kind: 'MANUAL_PAYMENT',
+        action: 'CREATED',
+        id: paymentId,
+        orderId: payment.orderId,
+        text,
+      });
+    });
+  }
+
+  /** A bKash payment was approved or rejected: the office counts refresh. */
+  async manualPaymentAnswered(paymentId: string) {
+    await this.safely('manual payment answered', () =>
+      this.toAdmins({
+        kind: 'MANUAL_PAYMENT',
+        action: 'ANSWERED',
+        id: paymentId,
+      }),
+    );
   }
 
   /** A request left the queue (answered or taken back): the admins' counts refresh. */
@@ -421,7 +516,12 @@ export class AdminRequestAlertsService {
       if (alert.action === 'CREATED' && alert.text)
         await this.notifications.notify({
           userId: admin.id,
-          type: alert.kind === 'WITHDRAWAL' ? 'WITHDRAWAL' : 'STATUS_REQUEST',
+          type:
+            alert.kind === 'WITHDRAWAL'
+              ? 'WITHDRAWAL'
+              : alert.kind === 'MANUAL_PAYMENT'
+                ? 'PAYMENT'
+                : 'STATUS_REQUEST',
           title: `${ADMIN_REQUEST_TITLE[alert.kind]}: ${alert.text}`,
           body: alert.orderId
             ? 'অনুমোদনের অপেক্ষায়। দেখতে এখানে চাপুন।'

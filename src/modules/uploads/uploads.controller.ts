@@ -15,6 +15,7 @@ import { CHAT_DOCUMENT_DIR, CHAT_DOCUMENT_MAX_BYTES, isPdf } from './chat-docume
 
 export const ORDER_IMAGE_DIR = join(process.cwd(), 'uploads', 'order-images');
 export const PROFILE_PHOTO_DIR = join(process.cwd(), 'uploads', 'profile-photos');
+export const PAYMENT_PROOF_DIR = join(process.cwd(), 'uploads', 'payment-proofs');
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
 
 @ApiTags('Uploads')
@@ -44,6 +45,36 @@ export class UploadsController {
   )
   uploadOrderImages(@UploadedFiles() files: Array<{ filename: string }>) {
     return { urls: (files ?? []).map((file) => `/uploads/order-images/${file.filename}`) };
+  }
+
+  /**
+   * Any signed-in user: the screenshot of a bKash "send money", sent with the TrxID as the proof of a manual
+   * payment (see the manual-payment module). Returns the link to send as screenshotUrl.
+   */
+  @Post('payment-proof')
+  @ApiOperation({ summary: 'Upload the screenshot of a bKash send money' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('image', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+      storage: diskStorage({
+        destination: (_req, _file, done) => {
+          mkdirSync(PAYMENT_PROOF_DIR, { recursive: true });
+          done(null, PAYMENT_PROOF_DIR);
+        },
+        // A random name means a client can neither guess nor overwrite another upload.
+        filename: (_req, file, done) =>
+          done(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+      }),
+      fileFilter: (_req, file, done) => {
+        const isAllowed = ALLOWED_EXTENSIONS.includes(extname(file.originalname).toLowerCase());
+        done(isAllowed ? null : new BadRequestException('Only JPG, PNG or WEBP images are allowed'), isAllowed);
+      },
+    }),
+  )
+  uploadPaymentProof(@UploadedFile() file: { filename: string } | undefined, @Req() req: Request) {
+    if (!file) throw new BadRequestException('পেমেন্টের স্ক্রিনশটটি দিন');
+    return { url: publicUrl(req, `/uploads/payment-proofs/${file.filename}`) };
   }
 
   /** Any signed-in user: one picture for their own profile photo. Saving it on the profile is a separate call. */

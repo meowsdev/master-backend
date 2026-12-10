@@ -32,6 +32,11 @@ function build() {
       count: jest.fn().mockResolvedValue(2),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    manualPayment: {
+      findUnique: jest.fn(),
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
@@ -57,7 +62,8 @@ describe('AdminRequestAlertsService', () => {
       withdrawals: 2,
       expenses: 1,
       dueCash: 2,
-      approvals: 6,
+      manualPayments: 1,
+      approvals: 7,
     });
   });
 

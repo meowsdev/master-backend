@@ -29,5 +29,7 @@ import { DueReminderScheduler } from './due-reminder.scheduler';
     // Reminders reach the provider's open app through the chat socket, like order offers.
     { provide: USER_EVENT_PUBLISHER, useExisting: ChatGateway },
   ],
+  // An approved bKash proof clears a provider's due through it (manual-payment module).
+  exports: [ProviderWalletService],
 })
 export class ProviderWalletModule {}

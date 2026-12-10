@@ -50,21 +50,37 @@ export class ProviderWalletService {
     const result = await this.gateway.charge({ method, amount: dueAmount, orderId: `wallet-${provider.id}` });
     if (!result.success) throw new BadRequestException('The payment was not completed');
 
+    return this.applyDuePayment(provider.id, dueAmount, method);
+  }
+
+  /**
+   * The provider sent the due to the company's bKash by hand and an office person checked it (see the
+   * manual-payment module). Never more than the due as it stands now, so an old proof cannot overpay the wallet.
+   */
+  async confirmManualDue(userId: string, amount: number) {
+    const provider = await this.loadProvider(userId);
+    const { dueAmount } = this.toSummary(provider.walletBalance);
+    if (dueAmount <= 0) throw new BadRequestException('You have no due to pay');
+    return this.applyDuePayment(provider.id, Math.min(amount, dueAmount), 'BKASH');
+  }
+
+  /** Credit the wallet and keep the pay history. Shared by an online and an approved manual payment. */
+  private async applyDuePayment(providerId: string, dueAmount: number, method: DueMethod) {
     const summary = await this.prisma.$transaction(async (tx) => {
       // Adding the exact due (not "set to 0") keeps this correct if the balance moved during the charge.
       const updated = await tx.providerProfile.update({
-        where: { id: provider.id },
+        where: { id: providerId },
         data: { walletBalance: { increment: dueAmount } },
         select: { walletBalance: true },
       });
       const isBlocked = Number(updated.walletBalance) < 0;
-      await tx.providerProfile.update({ where: { id: provider.id }, data: { isBlockedForNegative: isBlocked, isAvailable: !isBlocked } });
+      await tx.providerProfile.update({ where: { id: providerId }, data: { isBlockedForNegative: isBlocked, isAvailable: !isBlocked } });
       return this.toSummary(updated.walletBalance);
     });
     // The pay history (provider and staff). Best effort, after the money moved: a failure here never undoes a payment.
     try {
       await this.prisma.dueCashPayment.create({
-        data: { providerId: provider.id, amount: dueAmount, method, status: DUE_CASH_STATUS.CONFIRMED, reviewedAt: new Date() },
+        data: { providerId: providerId, amount: dueAmount, method, status: DUE_CASH_STATUS.CONFIRMED, reviewedAt: new Date() },
       });
     } catch (error) {
       this.logger.warn(`Online due payment not added to the history: ${error instanceof Error ? error.message : String(error)}`);
