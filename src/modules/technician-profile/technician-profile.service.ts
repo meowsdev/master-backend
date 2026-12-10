@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { OrderStatus, UserRole, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { LocationsService } from '../locations/locations.service';
 import { phoneLookupVariants } from '../../common/phone';
 import {
   AdminCreateTechnicianDto,
@@ -29,10 +30,14 @@ const TECHNICIAN_USER_SELECT = {
  */
 @Injectable()
 export class TechnicianProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly locations: LocationsService,
+  ) {}
 
   async createByAdmin(data: AdminCreateTechnicianDto) {
     await this.assertProviderAgency(data.providerAgencyId);
+    const where = this.homeArea(data);
 
     const existingUser = await this.prisma.user.findUnique({
       where: { mobileNumber: data.mobileNumber },
@@ -59,8 +64,41 @@ export class TechnicianProfileService {
             // Created by an admin, so there is no sign-up/OTP step to wait for.
             status: 'ACTIVE',
             isVerified: true,
+            ...where,
           },
         }));
+
+      // An account that already existed (a technician with no profile yet) gets the area the form was filled with.
+      if (existingUser && where)
+        await tx.user.update({ where: { id: user.id }, data: where });
+
+      // Workshop / home address: their default one.
+      const address = data.address?.trim();
+      if (address)
+        await tx.userAddress.create({
+          data: { userId: user.id, addressText: address, isDefault: true },
+        });
+
+      // Expertise: the sub-services they work in, kept in the same table as a provider's skills.
+      if (data.serviceIds?.length) {
+        const services = await tx.service.findMany({
+          where: {
+            id: { in: data.serviceIds },
+            isActive: true,
+            isDeleted: false,
+            isCustom: false,
+          },
+          select: { id: true },
+        });
+        for (const service of services)
+          await tx.serviceAssignee.upsert({
+            where: {
+              userId_serviceId: { userId: user.id, serviceId: service.id },
+            },
+            update: { isActive: true },
+            create: { userId: user.id, serviceId: service.id },
+          });
+      }
 
       return tx.technicianProfile.create({
         data: {
@@ -71,6 +109,21 @@ export class TechnicianProfileService {
         include: { user: { select: TECHNICIAN_USER_SELECT }, providerAgency: true },
       });
     });
+  }
+
+  /**
+   * Where the technician lives: the district and the upazila always travel together and must match, as everywhere
+   * else. Nothing sent (the provider's own team form) leaves their area as it is.
+   */
+  private homeArea(data: AdminCreateTechnicianDto) {
+    const hasDistrict = data.districtId !== undefined;
+    const hasUpazila = data.upazilaId !== undefined;
+    if (hasDistrict !== hasUpazila)
+      throw new BadRequestException('Send the district and the upazila together');
+    if (!hasDistrict) return undefined;
+    if (!this.locations.isValidLocation(data.districtId!, data.upazilaId!))
+      throw new BadRequestException('The upazila does not belong to the district');
+    return { districtId: data.districtId!, upazilaId: data.upazilaId! };
   }
 
   /** The signed-in provider's own technicians (their team), with how many jobs each has running. */

@@ -147,6 +147,12 @@ export class AdminMembersService {
             },
           });
       }
+      // Their home address, which an order needs; it starts as their default one.
+      const address = data.address?.trim();
+      if (address)
+        await tx.userAddress.create({
+          data: { userId: created.id, addressText: address, isDefault: true },
+        });
       return created;
     });
     return user;

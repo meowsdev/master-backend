@@ -167,6 +167,17 @@ export class ProviderKycController {
   }
 
   @CounselorMay('canReviewKyc')
+  @Post('member/:userId/apply')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary:
+      "ADMIN: open a provider side for an existing account (a technician or customer), so the office can fill in and verify their provider form. Does not change the account's role.",
+  })
+  applyForMember(@Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.kyc.applyForMember(userId);
+  }
+
+  @CounselorMay('canReviewKyc')
   @Post('member/:userId/documents')
   @Roles(UserRole.ADMIN)
   @ApiConsumes('multipart/form-data')

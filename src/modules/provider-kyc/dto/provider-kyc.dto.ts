@@ -115,8 +115,9 @@ export class AdminServiceAreaDto {
 }
 
 /**
- * Admin: a provider's whole KYC, entered on their behalf and verified at once. The same fields as the provider's own
- * form, without the terms (the provider accepts those themselves on their first visit), plus their work areas.
+ * Admin: a provider's whole KYC, entered on their behalf and verified at once. The same fields and the same four
+ * steps as the provider's own form, plus their work areas, and the provider terms accepted on their behalf (owner,
+ * 2026-12-10). Left out, the terms stay for the provider to accept on their first visit, as before.
  */
 export class AdminVerifyProviderKycDto extends OmitType(SubmitProviderKycDto, [
   'acceptTerms',
@@ -133,4 +134,17 @@ export class AdminVerifyProviderKycDto extends OmitType(SubmitProviderKycDto, [
   @ValidateNested({ each: true })
   @Type(() => AdminServiceAreaDto)
   serviceAreas?: AdminServiceAreaDto[];
+
+  /** True: the office read the provider terms with them and accepted on their behalf. */
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsIn([true], { message: 'Accept the provider terms to verify this provider' })
+  acceptTerms?: true;
+
+  /** Which version of the terms was accepted; must be the one in force. */
+  @ApiPropertyOptional({ example: '2026-11-27' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  termsVersion?: string;
 }

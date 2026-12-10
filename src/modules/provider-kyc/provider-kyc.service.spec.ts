@@ -96,7 +96,8 @@ function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
       findUnique: jest.fn().mockResolvedValue({
         id: 'pp1',
         kycGraceUntil: null,
-        user: { mobileNumber: '+8801700000000', name: null },
+        // The account the profile is filled into when the KYC is sent: no name, no area, no address yet.
+        user: { mobileNumber: '+8801700000000', name: null, districtId: null, upazilaId: null, addresses: [] },
         kyc,
         _count: { serviceAreas },
       }),
@@ -107,6 +108,8 @@ function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
       findUniqueOrThrow: jest.fn().mockResolvedValue({}),
     },
     user: { update: jest.fn().mockReturnValue('user') },
+    // The home address written from the KYC when the account has none.
+    userAddress: { create: jest.fn().mockReturnValue('address') },
     providerTermsAcceptance: {
       create: jest.fn().mockReturnValue('acceptance'),
     },
@@ -170,10 +173,28 @@ describe('sending the verification', () => {
         ],
       }),
     );
+    // The profile is filled from the form that was just sent (owner, 2026-12-10): name, area and home address.
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: USER },
-      data: { name: 'Rahim Uddin' },
+      data: { name: 'Rahim Uddin', districtId: form.districtId, upazilaId: form.upazilaId },
     });
+    expect(prisma.userAddress.create).toHaveBeenCalledWith({
+      data: { userId: USER, addressText: form.addressDetail.trim(), isDefault: true },
+    });
+  });
+
+  it('never overwrites a name, an area or an address the provider already has', async () => {
+    const { service, prisma } = build();
+    prisma.providerProfile.findUnique.mockResolvedValue({
+      id: 'pp1',
+      kycGraceUntil: null,
+      user: { mobileNumber: '+8801700000000', name: 'Old Name', districtId: 5, upazilaId: 55, addresses: [{ id: 'a1' }] },
+      kyc: null,
+      _count: { serviceAreas: 1 },
+    });
+    await service.submitMine(USER, form);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.userAddress.create).not.toHaveBeenCalled();
   });
 
   it("refuses someone else's pictures", async () => {
@@ -365,5 +386,56 @@ describe('an admin filling in and verifying a KYC for a provider', () => {
         'admin-1',
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('an admin accepting the provider terms on the provider’s behalf', () => {
+  const adminForm = Object.fromEntries(
+    Object.entries(form).filter(([field]) => field !== 'acceptTerms' && field !== 'termsVersion'),
+  ) as Omit<typeof form, 'acceptTerms' | 'termsVersion'>;
+  const areas = [{ districtId: 1, upazilaId: 9 }];
+
+  it('records the acceptance and its version', async () => {
+    const { service, prisma } = build();
+    jest.spyOn(service, 'findForMember').mockResolvedValue({} as never);
+    await service.verifyForMember(USER, { ...adminForm, serviceAreas: areas, acceptTerms: true, termsVersion: '1' }, 'admin-1');
+    const [[upsert]] = prisma.providerKyc.upsert.mock.calls as [[{ create: Record<string, unknown> }]];
+    expect(upsert.create).toHaveProperty('termsAcceptedAt');
+    expect(upsert.create.termsVersion).toBe('1');
+    expect(prisma.providerTermsAcceptance.create).toHaveBeenCalledWith({ data: { providerId: 'pp1', version: 1 } });
+  });
+
+  it('refuses a version that is no longer the one in force', async () => {
+    const { service } = build();
+    jest.spyOn(service, 'findForMember').mockResolvedValue({} as never);
+    await expect(
+      service.verifyForMember(USER, { ...adminForm, serviceAreas: areas, acceptTerms: true, termsVersion: '0' }, 'admin-1'),
+    ).rejects.toThrow('provider terms have changed');
+  });
+});
+
+describe('the office opening a provider side for an existing account', () => {
+  function build(role: string | null) {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(role ? { role } : null) },
+      providerProfile: { upsert: jest.fn() },
+    };
+    const service = new ProviderKycService(prisma as never, {} as never, {} as never);
+    jest.spyOn(service, 'findForMember').mockResolvedValue({} as never);
+    return { service, prisma };
+  }
+
+  it('gives a technician a provider side without touching their role', async () => {
+    const { service, prisma } = build('TECHNICIAN');
+    await service.applyForMember(USER);
+    expect(prisma.providerProfile.upsert).toHaveBeenCalledWith({ where: { userId: USER }, create: { userId: USER }, update: {} });
+  });
+
+  it('refuses an office account', async () => {
+    await expect(build('COUNSELOR').service.applyForMember(USER)).rejects.toThrow('provider side');
+  });
+
+  it('refuses an account that does not exist', async () => {
+    await expect(build(null).service.applyForMember(USER)).rejects.toThrow('Member not found');
   });
 });

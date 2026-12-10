@@ -402,3 +402,33 @@ describe('AdminMembersService company employee (Permanent)', () => {
     expect(prisma.providerProfile.update).not.toHaveBeenCalled();
   });
 });
+
+describe('AdminMembersService.create: the customer’s home address', () => {
+  function build() {
+    const tx = {
+      user: { create: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER' }) },
+      customerProfile: { create: jest.fn() },
+      userAddress: { create: jest.fn() },
+    };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    };
+    const service = new AdminMembersService(prisma as never, { isValidLocation: () => true } as never, {} as never, {} as never);
+    return { service, tx };
+  }
+
+  it('is saved as their default address', async () => {
+    const { service, tx } = build();
+    await service.create({ role: 'CUSTOMER', mobileNumber: '+8801700000000', address: ' House 9, Dhanmondi ' } as never);
+    expect(tx.userAddress.create).toHaveBeenCalledWith({
+      data: { userId: 'u1', addressText: 'House 9, Dhanmondi', isDefault: true },
+    });
+  });
+
+  it('writes no address when the form had none', async () => {
+    const { service, tx } = build();
+    await service.create({ role: 'CUSTOMER', mobileNumber: '+8801700000000' } as never);
+    expect(tx.userAddress.create).not.toHaveBeenCalled();
+  });
+});

@@ -81,7 +81,16 @@ export class ProviderKycService {
         id: true,
         kycGraceUntil: true,
         isAutoVerified: true,
-        user: { select: { mobileNumber: true, name: true } },
+        // Also what the account's profile is filled from when the KYC is sent (owner, 2026-12-10).
+        user: {
+          select: {
+            mobileNumber: true,
+            name: true,
+            districtId: true,
+            upazilaId: true,
+            addresses: { take: 1, select: { id: true } },
+          },
+        },
         kyc: { select: KYC_SELECT },
         _count: { select: { serviceAreas: true } },
       },
@@ -144,7 +153,6 @@ export class ProviderKycService {
         'The provider terms have changed. Read the new version and accept it to send.',
       );
     }
-    const fullName = fields.fullName;
     const data = {
       ...fields,
       status: KycStatus.PENDING,
@@ -167,15 +175,8 @@ export class ProviderKycService {
       this.prisma.providerTermsAcceptance.create({
         data: { providerId: provider.id, version: terms.version },
       }),
-      // The account had no name yet (phone-only login): the name on the NID becomes it.
-      ...(provider.user.name?.trim()
-        ? []
-        : [
-            this.prisma.user.update({
-              where: { id: userId },
-              data: { name: fullName },
-            }),
-          ]),
+      // The profile is filled from this form, so it never has to be typed again.
+      ...this.profileFromKyc(userId, provider.user, fields),
     ]);
     return this.findMine(userId);
   }
@@ -265,6 +266,17 @@ export class ProviderKycService {
       memberUserId,
       provider.user.mobileNumber,
     );
+    // The office read the provider terms with them and accepted on their behalf (owner, 2026-12-10). They must be
+    // the terms in force, as for the provider's own send. Not accepted here: the provider accepts on their first
+    // visit, as before.
+    let terms: { version: string | number } | null = null;
+    if (dto.acceptTerms) {
+      terms = await this.terms.current();
+      if ((dto.termsVersion ?? '').trim() !== String(terms.version))
+        throw new ConflictException(
+          'The provider terms have changed. Read the new version and accept it to verify.',
+        );
+    }
     const now = new Date();
     const data = {
       ...fields,
@@ -273,6 +285,9 @@ export class ProviderKycService {
       reviewedAt: now,
       reviewedById: adminId,
       rejectReason: null,
+      ...(terms
+        ? { termsAcceptedAt: now, termsVersion: String(terms.version) }
+        : {}),
     };
 
     await this.prisma.$transaction([
@@ -295,16 +310,89 @@ export class ProviderKycService {
         create: { providerId: provider.id, ...data },
         update: data,
       }),
-      ...(provider.user.name?.trim()
-        ? []
-        : [
-            this.prisma.user.update({
-              where: { id: memberUserId },
-              data: { name: fields.fullName },
+      // The acceptance the office took with the provider, kept as proof like the provider's own.
+      ...(terms
+        ? [
+            this.prisma.providerTermsAcceptance.create({
+              data: { providerId: provider.id, version: Number(terms.version) },
             }),
-          ]),
+          ]
+        : []),
+      ...this.profileFromKyc(memberUserId, provider.user, fields),
     ]);
     return this.findForMember(memberUserId);
+  }
+
+  /**
+   * The office opens a provider side for someone who already has an account (owner, 2026-12-10: "Switch to
+   * Provider" on a technician). The same thing `apply` does for a customer, done on their behalf, so the whole
+   * provider form can then be filled in and verified for them. Their own side (technician or customer) is left
+   * exactly as it is: the role changes only when they use Switch Account. Safe to call again.
+   */
+  async applyForMember(memberUserId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: memberUserId },
+      select: { role: true },
+    });
+    if (!user) throw new NotFoundException('Member not found');
+    const canHaveProviderSide: UserRole[] = [
+      UserRole.CUSTOMER,
+      UserRole.TECHNICIAN,
+      UserRole.PROVIDER,
+    ];
+    if (!canHaveProviderSide.includes(user.role))
+      throw new BadRequestException(
+        'Only a customer or a technician can be given a provider side',
+      );
+    await this.prisma.providerProfile.upsert({
+      where: { userId: memberUserId },
+      create: { userId: memberUserId },
+      update: {},
+    });
+    return this.findForMember(memberUserId);
+  }
+
+  /**
+   * The account's profile, filled from the KYC just sent (owner, 2026-12-10): the verification asks for everything
+   * the profile holds, so nobody should have to type it twice. Only empty places are filled — a name, an area or an
+   * address the person already set is never overwritten. The NID pictures stay private: they never become the
+   * profile photo.
+   */
+  private profileFromKyc(
+    userId: string,
+    user: {
+      name: string | null;
+      districtId: number | null;
+      upazilaId: number | null;
+      addresses: Array<{ id: string }>;
+    },
+    fields: {
+      fullName: string;
+      districtId: number;
+      upazilaId: number;
+      addressDetail: string;
+    },
+  ) {
+    const data = {
+      ...(user.name?.trim() ? {} : { name: fields.fullName }),
+      ...(user.districtId && user.upazilaId
+        ? {}
+        : { districtId: fields.districtId, upazilaId: fields.upazilaId }),
+    };
+    const writes: Prisma.PrismaPromise<unknown>[] = [];
+    if (Object.keys(data).length > 0)
+      writes.push(this.prisma.user.update({ where: { id: userId }, data }));
+    if (user.addresses.length === 0 && fields.addressDetail.trim())
+      writes.push(
+        this.prisma.userAddress.create({
+          data: {
+            userId,
+            addressText: fields.addressDetail.trim(),
+            isDefault: true,
+          },
+        }),
+      );
+    return writes;
   }
 
   /** Two or three different family numbers, none of them the provider's own. Stored as +8801XXXXXXXXX. */

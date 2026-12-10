@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -33,6 +37,38 @@ export class AdminCreateTechnicianDto {
   @IsOptional()
   @IsUUID()
   providerAgencyId?: string;
+
+  /**
+   * The rest of what the admin's / counselor's Add technician form asks for (owner, 2026-12-10): where they live
+   * (district and upazila together), their workshop / home address, and the services they are expert in. All
+   * optional here, so older clients and the provider's own team form keep working.
+   */
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  districtId?: number;
+
+  @ApiPropertyOptional({ example: 12 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  upazilaId?: number;
+
+  /** Workshop or home address; saved as their default address. */
+  @ApiPropertyOptional({ example: 'House 12, Road 3, Mirpur' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  address?: string;
+
+  /** Expertise: the sub-services they work in (the same list a provider's skills come from). */
+  @ApiPropertyOptional({ type: [String], format: 'uuid' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  serviceIds?: string[];
 }
 
 /** A provider adds a technician to their own team. The agency is always the provider themselves. */

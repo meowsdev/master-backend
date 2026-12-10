@@ -2,6 +2,9 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { TechnicianProfileService } from './technician-profile.service';
 
+/** Only the district / upazila check is used here; every pair in these tests is a valid one. */
+const locations = { isValidLocation: () => true };
+
 function build(existingUser: unknown, agencyExists = true) {
   const createdUser = { id: 'new-user' };
   const tx = {
@@ -13,7 +16,7 @@ function build(existingUser: unknown, agencyExists = true) {
     user: { findUnique: jest.fn().mockResolvedValue(existingUser) },
     $transaction: jest.fn((run) => run(tx)),
   };
-  return { service: new TechnicianProfileService(prisma as never), tx };
+  return { service: new TechnicianProfileService(prisma as never, locations as never), tx };
 }
 
 describe('TechnicianProfileService.createByAdmin', () => {
@@ -57,7 +60,7 @@ describe('TechnicianProfileService.assignAgency', () => {
       providerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'agency-2', user: { role: UserRole.PROVIDER } }) },
       order: { count: jest.fn().mockResolvedValue(options.activeJobs) },
     };
-    return { service: new TechnicianProfileService(prisma as never), prisma };
+    return { service: new TechnicianProfileService(prisma as never, locations as never), prisma };
   }
 
   it('moves a technician who has no job running', async () => {
@@ -86,7 +89,7 @@ describe('TechnicianProfileService provider check', () => {
       providerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'agency-9', user: { role: UserRole.CUSTOMER } }) },
       order: { count: jest.fn().mockResolvedValue(0) },
     };
-    const service = new TechnicianProfileService(prisma as never);
+    const service = new TechnicianProfileService(prisma as never, locations as never);
     await expect(service.assignAgency('t1', 'agency-9')).rejects.toThrow('Provider agency not found');
     expect(prisma.technicianProfile.update).not.toHaveBeenCalled();
   });
@@ -105,7 +108,7 @@ describe('TechnicianProfileService.addToMyTeam (provider)', () => {
       user: { findFirst: jest.fn().mockResolvedValue(existingUser) },
       $transaction: jest.fn((run) => run(tx)),
     };
-    return { service: new TechnicianProfileService(prisma as never), tx, prisma };
+    return { service: new TechnicianProfileService(prisma as never, locations as never), tx, prisma };
   }
 
   it('creates a technician under the signed-in provider only', async () => {
@@ -152,7 +155,7 @@ describe('TechnicianProfileService.removeFromMyTeam (provider)', () => {
       },
       order: { count: jest.fn().mockResolvedValue(options.activeJobs) },
     };
-    return { service: new TechnicianProfileService(prisma as never), prisma };
+    return { service: new TechnicianProfileService(prisma as never, locations as never), prisma };
   }
 
   it('takes an idle technician out of the team without deleting the account', async () => {
@@ -171,5 +174,54 @@ describe('TechnicianProfileService.removeFromMyTeam (provider)', () => {
     const { service, prisma } = buildRemove({ agency: 'other-agency', activeJobs: 0 });
     await expect(service.removeFromMyTeam('provider-user', 't1')).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.technicianProfile.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("createByAdmin: the form's own fields (area, address, expertise)", () => {
+  const dto = {
+    mobileNumber: '+8801700000000',
+    name: 'Rahim',
+    districtId: 1,
+    upazilaId: 12,
+    address: 'House 12, Road 3, Mirpur',
+    serviceIds: ['s1', 's2'],
+  };
+
+  function build() {
+    const tx = {
+      user: { create: jest.fn().mockResolvedValue({ id: 'new-user' }), update: jest.fn() },
+      userAddress: { create: jest.fn() },
+      service: { findMany: jest.fn().mockResolvedValue([{ id: 's1' }]) },
+      serviceAssignee: { upsert: jest.fn() },
+      technicianProfile: { create: jest.fn().mockResolvedValue({ id: 'profile-1' }) },
+    };
+    const prisma = {
+      providerProfile: { findUnique: jest.fn() },
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn((run: (tx: unknown) => unknown) => run(tx)),
+    };
+    return { service: new TechnicianProfileService(prisma as never, locations as never), tx };
+  }
+
+  it('saves the home area on the account, the address as the default one, and only real services', async () => {
+    const { service, tx } = build();
+    await service.createByAdmin(dto as never);
+    expect(tx.user.create).toHaveBeenCalledWith({ data: expect.objectContaining({ districtId: 1, upazilaId: 12 }) });
+    expect(tx.userAddress.create).toHaveBeenCalledWith({
+      data: { userId: 'new-user', addressText: 'House 12, Road 3, Mirpur', isDefault: true },
+    });
+    expect(tx.serviceAssignee.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.serviceAssignee.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { userId: 'new-user', serviceId: 's1' } }));
+  });
+
+  it('refuses a district without its upazila', async () => {
+    const { service } = build();
+    await expect(service.createByAdmin({ ...dto, upazilaId: undefined } as never)).rejects.toThrow('Send the district and the upazila together');
+  });
+
+  it('refuses an upazila that is not in the district', async () => {
+    const prisma = { providerProfile: { findUnique: jest.fn() }, user: { findUnique: jest.fn() }, $transaction: jest.fn() };
+    const service = new TechnicianProfileService(prisma as never, { isValidLocation: () => false } as never);
+    await expect(service.createByAdmin(dto as never)).rejects.toThrow('The upazila does not belong to the district');
   });
 });

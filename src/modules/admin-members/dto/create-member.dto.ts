@@ -35,4 +35,13 @@ export class CreateMemberDto {
   @IsOptional()
   @IsInt()
   upazilaId?: number;
+
+  /**
+   * Home address, saved as their default address. The admin's / counselor's Add customer form asks for it (owner,
+   * 2026-12-10): without an address no order can be taken. Optional here, so older clients keep working.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  address?: string;
 }
