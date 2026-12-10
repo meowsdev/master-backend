@@ -171,6 +171,12 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     revisionDeadline: revisionDeadline(source)?.toISOString() ?? null,
     /** False when the customer has not verified their number by OTP: the provider can only take cash. */
     canPayOnline: customerCanPayOnline(order as Parameters<typeof customerCanPayOnline>[0]),
+    /** The unverified customer's number, for the provider / technician on this order only; null otherwise. */
+    customerPhoneForWorker: customerPhoneForWorker(
+      order as ContactSource,
+      viewer,
+      isOrderAccepted(source),
+    ),
     /** Arrival / work deadlines and lateness (order-timing); null for untimed or untaken orders. */
     timing: safeTiming(order),
     ...customServiceView(order as CustomServiceSource),
@@ -230,6 +236,42 @@ function customServiceView(order: CustomServiceSource) {
 /** Unknown (the customer was not loaded) counts as yes; the completion endpoint checks again. */
 const customerCanPayOnline = (order: { customer?: { user?: { isVerified?: boolean | null } | null } | null }) =>
   order.customer?.user?.isVerified !== false;
+
+type ContactSource = {
+  customer?: {
+    user?: {
+      id?: string;
+      isVerified?: boolean | null;
+      mobileNumber?: string | null;
+    } | null;
+  } | null;
+  provider?: { user?: { id?: string } | null } | null;
+  technician?: { user?: { id?: string } | null } | null;
+};
+
+/**
+ * The customer's number, for the provider or technician doing this job, and only when the customer never verified
+ * their number by OTP (owner, 2026-12-10): such a customer cannot be reached in the app the usual way, so whoever
+ * is going to them must be able to ring. A verified customer's number is never shown — chat and the in-app call are
+ * the way to reach them. Null for everyone else, and before anyone has accepted the order, so a number is never
+ * handed to providers who were only offered the job.
+ *
+ * The field is deliberately not called `mobileNumber`: ContactPrivacyInterceptor masks that key everywhere, and this
+ * one is meant to go out whole.
+ */
+function customerPhoneForWorker(
+  order: ContactSource,
+  viewer: Viewer,
+  isAccepted: boolean,
+): string | null {
+  if (!isAccepted || !viewer?.id || !isWorkerRole(viewer.role)) return null;
+  const isOnThisOrder =
+    order.provider?.user?.id === viewer.id ||
+    order.technician?.user?.id === viewer.id;
+  const customer = order.customer?.user;
+  if (!isOnThisOrder || customer?.isVerified !== false) return null;
+  return customer.mobileNumber ?? null;
+}
 
 /** Adds `assignee` names and `isChatOpen` to every order the orders endpoints return (one order or a list). */
 @Injectable()

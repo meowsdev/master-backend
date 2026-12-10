@@ -140,3 +140,63 @@ describe("OrderViewInterceptor: a hold's follow-up time", () => {
     expect((customer.statusRequests as Array<Record<string, unknown>>)[0].followUpAt).toBeUndefined();
   });
 });
+
+describe("OrderViewInterceptor: an unverified customer's phone number", () => {
+  const order = (isVerified: boolean | null) => ({
+    referenceCode: 'A1',
+    orderStatus: 'ACCEPTED',
+    customer: {
+      user: { id: 'cust', isVerified, mobileNumber: '+8801712344585' },
+    },
+    provider: { user: { id: 'prov' } },
+    technician: { user: { id: 'tech' } },
+  });
+  const view = (
+    body: object,
+    user?: { id: string; role: string },
+  ): Promise<Record<string, unknown>> =>
+    new Promise((resolve) => {
+      const context = { switchToHttp: () => ({ getRequest: () => ({ user }) }) };
+      new OrderViewInterceptor()
+        .intercept(context as never, { handle: () => of(body) } as never)
+        .subscribe((value) => resolve(value as Record<string, unknown>));
+    });
+
+  it('goes to the provider and the technician on the order', async () => {
+    for (const worker of [
+      { id: 'prov', role: 'PROVIDER' },
+      { id: 'tech', role: 'TECHNICIAN' },
+    ]) {
+      expect(
+        (await view(order(false), worker)).customerPhoneForWorker,
+      ).toBe('+8801712344585');
+    }
+  });
+
+  it('is withheld once the customer has verified their number', async () => {
+    expect(
+      (await view(order(true), { id: 'prov', role: 'PROVIDER' }))
+        .customerPhoneForWorker,
+    ).toBeNull();
+  });
+
+  it('is withheld from a provider who is not on this order, and from the customer', async () => {
+    for (const other of [
+      { id: 'someone-else', role: 'PROVIDER' },
+      { id: 'cust', role: 'CUSTOMER' },
+      undefined,
+    ]) {
+      expect(
+        (await view(order(false), other)).customerPhoneForWorker,
+      ).toBeNull();
+    }
+  });
+
+  it('is withheld while the order is only offered (nobody has accepted)', async () => {
+    const offered = { ...order(false), orderStatus: 'PENDING', acceptedAt: null };
+    expect(
+      (await view(offered, { id: 'prov', role: 'PROVIDER' }))
+        .customerPhoneForWorker,
+    ).toBeNull();
+  });
+});
