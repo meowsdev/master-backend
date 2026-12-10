@@ -222,14 +222,15 @@ export class OrderPlacementController {
     );
   }
 
+  // A technician uses it too, like provider/custom: the order is their provider's, with the technician on it.
   @Post('provider/quotation')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER)
+  @Roles(UserRole.PROVIDER, UserRole.TECHNICIAN)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'PROVIDER: Quotation: own custom order made with its first price; the customer accepts the price in the order chat',
+      "PROVIDER / TECHNICIAN: Quotation: own custom order made with its first price (a technician's goes to their provider); the customer accepts the price in the order chat",
   })
   async providerPlaceQuotation(
     @Body() dto: QuotationOrderDto,
