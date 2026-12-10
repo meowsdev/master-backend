@@ -4,26 +4,43 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
 import { OrderStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  ORDER_EVERYONE,
+  OrderNotifierService,
+} from '../notifications/order-notifier.service';
 import { isOrderStaff } from '../auth/role-policy';
 import {
   CreateServiceRevisionDto,
   UpdateServiceRevisionDto,
 } from './dto/service-revision.dto';
-import { REVISION_WINDOW_DAYS, hasOpenRevision, revisionDeadline } from './revision-window';
+import {
+  REVISION_WINDOW_DAYS,
+  hasOpenRevision,
+  revisionDeadline,
+} from './revision-window';
 
 type Actor = { id: string; role: UserRole | string };
 
 /** Who may send a completed order back for revision: its customer, or an admin. */
-const canRequestRevision = (actor: Actor, order: { customer: { userId: string } }) =>
-  actor.role === UserRole.ADMIN || counselorMay(actor.role, 'canSendToRevision') || order.customer.userId === actor.id;
+const canRequestRevision = (
+  actor: Actor,
+  order: { customer: { userId: string } },
+) =>
+  actor.role === UserRole.ADMIN ||
+  counselorMay(actor.role, 'canSendToRevision') ||
+  order.customer.userId === actor.id;
 
 @Injectable()
 export class ServiceRevisionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifier?: OrderNotifierService,
+  ) {}
 
   /**
    * Sends a completed order back to its provider for a re-touch / re-work, inside the 7-day service
@@ -43,26 +60,39 @@ export class ServiceRevisionService {
     });
     if (!order) throw new NotFoundException('Order not found');
     if (!canRequestRevision(actor, order)) {
-      throw new ForbiddenException('Only the customer of this order or an admin can request a revision');
+      throw new ForbiddenException(
+        'Only the customer of this order or an admin can request a revision',
+      );
     }
-    if (hasOpenRevision(order.revisions)) throw new ConflictException('This order is already in revision');
+    if (hasOpenRevision(order.revisions))
+      throw new ConflictException('This order is already in revision');
     if (order.orderStatus !== OrderStatus.COMPLETED) {
-      throw new BadRequestException('Revisions can only be requested for completed orders');
+      throw new BadRequestException(
+        'Revisions can only be requested for completed orders',
+      );
     }
 
     const deadline = revisionDeadline(order);
     if (!deadline || Date.now() > deadline.getTime()) {
-      throw new BadRequestException(`The ${REVISION_WINDOW_DAYS}-day service warranty for this order has ended`);
+      throw new BadRequestException(
+        `The ${REVISION_WINDOW_DAYS}-day service warranty for this order has ended`,
+      );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       // Re-checked under the write: two taps (or the customer and an admin at once) open only one revision.
       const reopened = await tx.order.updateMany({
         where: { id: order.id, orderStatus: OrderStatus.COMPLETED },
         // A hold left from before completion does not carry into the revision.
-        data: { orderStatus: OrderStatus.IN_PROGRESS, isOnHold: false, holdReason: null, heldAt: null },
+        data: {
+          orderStatus: OrderStatus.IN_PROGRESS,
+          isOnHold: false,
+          holdReason: null,
+          heldAt: null,
+        },
       });
-      if (reopened.count === 0) throw new ConflictException('This order is already in revision');
+      if (reopened.count === 0)
+        throw new ConflictException('This order is already in revision');
 
       return tx.serviceRevision.create({
         data: {
@@ -74,13 +104,22 @@ export class ServiceRevisionService {
         },
       });
     });
+    void this.notifier?.notifyOrder(order.id, {
+      to: ORDER_EVERYONE,
+      text: 'রিভিশনের অনুরোধ এসেছে',
+      body: data.issueDescription.trim().slice(0, 200),
+      exceptUserId: actor.id,
+    });
+    return created;
   }
 
   /** Every revision on the platform, newest first. Admin only (guarded in the controller). */
   findAll() {
     return this.prisma.serviceRevision.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { order: { select: { id: true, referenceCode: true, orderStatus: true } } },
+      include: {
+        order: { select: { id: true, referenceCode: true, orderStatus: true } },
+      },
     });
   }
 
@@ -94,7 +133,9 @@ export class ServiceRevisionService {
   }
 
   async findOne(id: string, actor?: Actor) {
-    const revision = await this.prisma.serviceRevision.findUnique({ where: { id } });
+    const revision = await this.prisma.serviceRevision.findUnique({
+      where: { id },
+    });
     if (!revision) throw new NotFoundException('Service revision not found');
     if (actor) await this.assertCanRead(revision.orderId, actor);
     return revision;
@@ -114,14 +155,28 @@ export class ServiceRevisionService {
   }
 
   /** The customer's answer after a revision: keep chatting with this provider, or not. */
-  async postRevisionFeedback(id: string, continueWithProvider: boolean, actor: Actor) {
+  async postRevisionFeedback(
+    id: string,
+    continueWithProvider: boolean,
+    actor: Actor,
+  ) {
     const revision = await this.prisma.serviceRevision.findUnique({
       where: { id },
-      include: { order: { select: { providerId: true, customerId: true, customer: { select: { userId: true } } } } },
+      include: {
+        order: {
+          select: {
+            providerId: true,
+            customerId: true,
+            customer: { select: { userId: true } },
+          },
+        },
+      },
     });
     if (!revision) throw new NotFoundException('Service revision not found');
     if (revision.order.customer.userId !== actor.id) {
-      throw new ForbiddenException('Only the customer of this order can answer');
+      throw new ForbiddenException(
+        'Only the customer of this order can answer',
+      );
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -171,7 +226,12 @@ export class ServiceRevisionService {
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    const parties = [order.customer.userId, order.provider.userId, order.technician?.userId];
-    if (!parties.includes(actor.id)) throw new ForbiddenException('You are not part of this order');
+    const parties = [
+      order.customer.userId,
+      order.provider.userId,
+      order.technician?.userId,
+    ];
+    if (!parties.includes(actor.id))
+      throw new ForbiddenException('You are not part of this order');
   }
 }

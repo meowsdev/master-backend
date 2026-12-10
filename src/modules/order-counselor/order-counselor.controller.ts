@@ -56,7 +56,9 @@ export class OrderCounselorController {
 
   @Get('admin/order-counselors/:userId/report')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Admin: one counselor's আয়-ব্যয়ের হিসাব, order by order" })
+  @ApiOperation({
+    summary: "Admin: one counselor's আয়-ব্যয়ের হিসাব, order by order",
+  })
   counselorReport(
     @Param('userId', new ParseUUIDPipe()) userId: string,
     @Query('month') month?: string,

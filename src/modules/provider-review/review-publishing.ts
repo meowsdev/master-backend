@@ -1,6 +1,15 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  ORDER_EVERYONE,
+  OrderNotifierService,
+} from '../notifications/order-notifier.service';
 
 /*
  * Double-blind order reviews. After an order completes, the customer reviews the provider side (ProviderReview) and
@@ -91,7 +100,10 @@ async function recomputeCustomerRating(
 export class ReviewPublishingService {
   private readonly logger = new Logger(ReviewPublishingService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifier?: OrderNotifierService,
+  ) {}
 
   /** After one side reviewed: publish at once when the other side already has. */
   async publishIfBoth(orderId: string) {
@@ -107,44 +119,59 @@ export class ReviewPublishingService {
    * clock and two servers publish it once. Returns false when it was already published.
    */
   async publish(orderId: string, now = new Date()): Promise<boolean> {
-    return this.prisma.$transaction(async (tx) => {
-      const claimed = await tx.order.updateMany({
-        where: { id: orderId, reviewsPublishedAt: null },
-        data: { reviewsPublishedAt: now },
-      });
-      if (claimed.count === 0) return false;
+    return this.prisma
+      .$transaction(async (tx) => {
+        const claimed = await tx.order.updateMany({
+          where: { id: orderId, reviewsPublishedAt: null },
+          data: { reviewsPublishedAt: now },
+        });
+        if (claimed.count === 0) return false;
 
-      await tx.providerReview.updateMany({
-        where: { orderId, publishedAt: null },
-        data: { publishedAt: now },
-      });
-      await tx.customerRating.updateMany({
-        where: { orderId, publishedAt: null },
-        data: { publishedAt: now },
-      });
+        await tx.providerReview.updateMany({
+          where: { orderId, publishedAt: null },
+          data: { publishedAt: now },
+        });
+        await tx.customerRating.updateMany({
+          where: { orderId, publishedAt: null },
+          data: { publishedAt: now },
+        });
 
-      const [review, rating] = await Promise.all([
-        tx.providerReview.findUnique({
-          where: { orderId },
-          select: { providerId: true, customerId: true, customerRating: true },
-        }),
-        tx.customerRating.findUnique({
-          where: { orderId },
-          select: { customerId: true },
-        }),
-      ]);
-      if (review) {
-        await recomputeProviderRating(tx, review.providerId);
-        if (review.customerRating < POSITIVE_MIN_STARS)
-          await this.endChatAfterLowReview(
-            tx,
-            review.providerId,
-            review.customerId,
-          );
-      }
-      if (rating) await recomputeCustomerRating(tx, rating.customerId);
-      return true;
-    });
+        const [review, rating] = await Promise.all([
+          tx.providerReview.findUnique({
+            where: { orderId },
+            select: {
+              providerId: true,
+              customerId: true,
+              customerRating: true,
+            },
+          }),
+          tx.customerRating.findUnique({
+            where: { orderId },
+            select: { customerId: true },
+          }),
+        ]);
+        if (review) {
+          await recomputeProviderRating(tx, review.providerId);
+          if (review.customerRating < POSITIVE_MIN_STARS)
+            await this.endChatAfterLowReview(
+              tx,
+              review.providerId,
+              review.customerId,
+            );
+        }
+        if (rating) await recomputeCustomerRating(tx, rating.customerId);
+        return true;
+      })
+      .then((published) => {
+        // Owner, 2026-12-10: the people on the order hear that the reviews are now visible to both sides.
+        if (published)
+          void this.notifier?.notifyOrder(orderId, {
+            to: ORDER_EVERYONE,
+            text: 'রিভিউ প্রকাশিত হয়েছে',
+            body: 'দুই পক্ষই এখন রিভিউ দেখতে পারবেন।',
+          });
+        return published;
+      });
   }
 
   /** A low review, now public: the customer's chat with this provider closes and they leave the provider's retention. */

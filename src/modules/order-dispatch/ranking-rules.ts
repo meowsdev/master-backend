@@ -166,7 +166,8 @@ export function dispatchScore(
     RANKING_FACTORS.map((factor) => [
       factor,
       totalWeight > 0
-        ? (100 * Math.max(0, weights[factor] ?? 0) * values[factor]) / totalWeight
+        ? (100 * Math.max(0, weights[factor] ?? 0) * values[factor]) /
+          totalWeight
         : 0,
     ]),
   ) as Record<RankingFactor, number>;

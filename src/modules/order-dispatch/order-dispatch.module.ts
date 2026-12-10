@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ChatGateway } from '../chat/chat.gateway';
 import { ChatModule } from '../chat/chat.module';
 import { ProviderLevelingModule } from '../provider-leveling/provider-leveling.module';
@@ -17,7 +18,12 @@ import { ProviderRankingScheduler } from './provider-ranking.scheduler';
 import { USER_EVENT_PUBLISHER } from './user-events';
 
 @Module({
-  imports: [PrismaModule, ChatModule, ProviderLevelingModule],
+  imports: [
+    PrismaModule,
+    ChatModule,
+    ProviderLevelingModule,
+    NotificationsModule,
+  ],
   controllers: [OrderDispatchController, DispatchRankingController],
   providers: [
     OrderDispatchService,

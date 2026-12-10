@@ -2,6 +2,8 @@ import { OrderExtraChargeService } from './order-extra-charge.service';
 
 const CUSTOMER = { id: 'customer-user', role: 'CUSTOMER' as const };
 
+const notifier = { notifyOrder: jest.fn(), notifyOthers: jest.fn() };
+
 function build() {
   const request = { id: 'r1', orderId: 'o1', totalAmount: 1600, status: 'PENDING' };
   const tx = {
@@ -14,7 +16,7 @@ function build() {
     order: { findUnique: jest.fn().mockResolvedValue({ id: 'o1', orderStatus: 'IN_PROGRESS', totalPrice: 2100, priceEditCount: 0, customer: { userId: CUSTOMER.id }, provider: { userId: 'p' }, technician: null }) },
     $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
   };
-  return { service: new OrderExtraChargeService(prisma as never), tx };
+  return { service: new OrderExtraChargeService(prisma as never, notifier as never), tx };
 }
 
 describe('OrderExtraChargeService.list', () => {
@@ -67,7 +69,7 @@ describe('extra bill for a customer who does not use the app', () => {
         create: jest.fn().mockImplementation(({ data }) => Promise.resolve(data)),
       },
     };
-    return { service: new OrderExtraChargeService(prisma as never), prisma };
+    return { service: new OrderExtraChargeService(prisma as never, notifier as never), prisma };
   }
   const dto = { items: [{ label: 'Gas refill', amount: 1600 }] };
   const provider = { id: 'provider-user', role: 'PROVIDER' as const };

@@ -20,6 +20,9 @@ export interface GatewayResult {
 @Injectable()
 export class PaymentGateway {
   async charge(request: GatewayCharge): Promise<GatewayResult> {
-    return { success: true, transactionId: `SIM-${request.method}-${Date.now().toString(36).toUpperCase()}` };
+    return {
+      success: true,
+      transactionId: `SIM-${request.method}-${Date.now().toString(36).toUpperCase()}`,
+    };
   }
 }

@@ -13,10 +13,16 @@ export class OrderTimingScheduler {
   async tick(): Promise<void> {
     try {
       const accepted = await this.timing.autoAcceptDue();
-      if (accepted > 0) this.logger.log(`Auto-accepted ${accepted} unanswered time extension(s)`);
+      if (accepted > 0)
+        this.logger.log(
+          `Auto-accepted ${accepted} unanswered time extension(s)`,
+        );
     } catch (error) {
       // A missed run is caught by the next one; it must never take anything else down.
-      this.logger.error('Auto-accepting time extensions failed', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Auto-accepting time extensions failed',
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 }

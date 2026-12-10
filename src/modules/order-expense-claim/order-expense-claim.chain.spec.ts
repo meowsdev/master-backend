@@ -68,10 +68,20 @@ function build(
         { where: { status: string }; data: Record<string, unknown> },
       ]
     )[0];
+  const notifier = {
+    notifyOrder: jest.fn().mockResolvedValue(undefined),
+    notifyUsers: jest.fn(),
+    notifyOthers: jest.fn(),
+  };
   return {
-    service: new OrderExpenseClaimService(prisma as never),
+    service: new OrderExpenseClaimService(
+      prisma as never,
+      undefined,
+      notifier as never,
+    ),
     prisma,
     moved,
+    notifier,
   };
 }
 
@@ -82,20 +92,28 @@ describe('who a new claim goes to', () => {
   // the provider and the technician.
   it("sends the technician's costs to the provider first", async () => {
     const { service } = build();
-    await expect(service.addAtClose('o1', items, TECHNICIAN)).resolves.toMatchObject({ status: 'PROVIDER_REVIEW', isFromTechnician: true });
+    await expect(
+      service.addAtClose('o1', items, TECHNICIAN),
+    ).resolves.toMatchObject({
+      status: 'PROVIDER_REVIEW',
+      isFromTechnician: true,
+    });
   });
 
   it("sends the provider's own costs straight to the admin", async () => {
     const { service } = build();
-    await expect(service.addAtClose('o1', items, PROVIDER)).resolves.toMatchObject({ status: 'PENDING', isFromTechnician: false });
+    await expect(
+      service.addAtClose('o1', items, PROVIDER),
+    ).resolves.toMatchObject({ status: 'PENDING', isFromTechnician: false });
   });
 
   it('refuses costs sent later by the provider or the technician', async () => {
     const { service } = build();
-    await expect(service.submit('o1', { items }, TECHNICIAN)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.submit('o1', { items }, TECHNICIAN),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
-
 
 describe('the provider reviewing', () => {
   it('changes the amounts, accepts and passes them to the admin, keeping the step in the history', async () => {
@@ -234,5 +252,52 @@ describe('the admin sending it back', () => {
     await expect(
       build({ status: 'PROVIDER_REVIEW' }).service.reject('c1', {}, ADMIN),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+/** Owner, 2026-12-10: every step of a claim reaches the person whose turn it is, in their bell. */
+describe('notifications along the chain', () => {
+  const noticeOf = (notifier: { notifyOrder: jest.Mock }) =>
+    notifier.notifyOrder.mock.calls.map(
+      ([, notice]: [string, { to: string[]; text: string; body?: string | null }]) => notice,
+    );
+
+  it("tells the provider when the technician's costs arrive", async () => {
+    const { service, notifier } = build();
+    await service.addAtClose('o1', items, TECHNICIAN);
+    expect(noticeOf(notifier)[0]).toMatchObject({ to: ['PROVIDER'] });
+    expect(noticeOf(notifier)[0].text).toContain('খরচের হিসাব পাঠানো হয়েছে');
+  });
+
+  it('tells the technician when the provider accepts and sends them on', async () => {
+    const { service, notifier } = build();
+    await service.providerAccept('c1', { items }, PROVIDER);
+    expect(noticeOf(notifier)[0].to).toEqual(['TECHNICIAN', 'COUNSELOR']);
+  });
+
+  it('tells the technician when the provider sends the costs back', async () => {
+    const { service, notifier } = build();
+    await service.providerReturn('c1', 'দাম বেশি লেখা হয়েছে', PROVIDER);
+    expect(noticeOf(notifier)[0]).toMatchObject({
+      to: ['TECHNICIAN'],
+      text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
+    });
+    expect(noticeOf(notifier)[0].body).toContain('দাম বেশি লেখা হয়েছে');
+  });
+
+  it('tells the provider when the technician sends them again', async () => {
+    const { service, notifier } = build({ status: 'RETURNED_TO_TECHNICIAN' });
+    await service.resubmit('c1', { items }, TECHNICIAN);
+    expect(noticeOf(notifier)[0].to).toEqual(['PROVIDER']);
+  });
+
+  it('tells the provider and the technician when the admin answers', async () => {
+    const { service, notifier } = build({ status: 'PENDING' });
+    await service.reject('c1', { note: 'খরচ কমান' }, ADMIN);
+    expect(noticeOf(notifier)[0].to).toEqual([
+      'PROVIDER',
+      'TECHNICIAN',
+      'COUNSELOR',
+    ]);
   });
 });

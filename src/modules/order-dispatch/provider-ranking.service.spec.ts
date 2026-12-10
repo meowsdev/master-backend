@@ -111,10 +111,19 @@ describe("refreshing providers' numbers", () => {
   });
 
   it('keeps the saved weight of a factor an older admin page did not send', async () => {
-    const { service, prisma } = build({ isEnabled: false, ...DEFAULT_WEIGHTS, punctuality: 9 });
+    const { service, prisma } = build({
+      isEnabled: false,
+      ...DEFAULT_WEIGHTS,
+      punctuality: 9,
+    });
     const { punctuality: _left, ...withoutPunctuality } = DEFAULT_WEIGHTS;
-    await service.updateSettings({ isEnabled: false, weights: withoutPunctuality }, 'admin');
-    const [[upsert]] = prisma.dispatchSetting.upsert.mock.calls as [[{ update: unknown }]];
+    await service.updateSettings(
+      { isEnabled: false, weights: withoutPunctuality },
+      'admin',
+    );
+    const [[upsert]] = prisma.dispatchSetting.upsert.mock.calls as [
+      [{ update: unknown }],
+    ];
     expect(upsert.update).toEqual(expect.objectContaining({ punctuality: 9 }));
   });
 

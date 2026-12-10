@@ -30,10 +30,7 @@ import {
   behaviourScore,
   rankProviders,
 } from './ranking-rules';
-import {
-  punctualityStats,
-  TIMING_SELECT,
-} from '../order-timing/timing-rules';
+import { punctualityStats, TIMING_SELECT } from '../order-timing/timing-rules';
 
 const SETTINGS_ID = 'default';
 /** How long a provider has to answer an offer (the same setting the dispatcher uses). */
@@ -211,7 +208,11 @@ export class ProviderRankingService {
         }),
         this.prisma.providerReview.count({
           // Published reviews only (a blind review counts once both sides reviewed or 72 hours passed).
-          where: { providerId: provider.id, isPublic: true, publishedAt: { not: null } },
+          where: {
+            providerId: provider.id,
+            isPublic: true,
+            publishedAt: { not: null },
+          },
         }),
       ]);
     // Taken orders with deadlines, same window: how often they arrived and finished on time.
@@ -253,8 +254,12 @@ export class ProviderRankingService {
       punctuality: punctualityStats(
         timedOrders,
         new Date(),
-        (await reassignedAway(this.prisma, since, provider.id)).get(provider.id) ?? [],
-        (await followUpMissesSince(this.prisma, since, provider.id)).get(provider.id) ?? 0,
+        (await reassignedAway(this.prisma, since, provider.id)).get(
+          provider.id,
+        ) ?? [],
+        (await followUpMissesSince(this.prisma, since, provider.id)).get(
+          provider.id,
+        ) ?? 0,
       ).score,
       refreshedAt: new Date(),
     };

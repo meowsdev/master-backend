@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { OrderStatus, Prisma, UserRole, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { counselorMay } from '../auth/counselor-permissions';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
@@ -59,6 +60,7 @@ export class OrderCounselorService {
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
+    @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
   /** A new order: to the counselor who made it, else to the least busy one. Never throws. */
@@ -169,6 +171,13 @@ export class OrderCounselorService {
       );
     });
     this.announce(done);
+    void this.notifier?.notifyUsers(orderId, [toCounselorId], {
+      text: 'অর্ডারটি আপনাকে দেওয়া হয়েছে',
+      body: reason?.trim()
+        ? `কারণ: ${reason.trim().slice(0, 200)}`
+        : 'আপনি এখন এই অর্ডারের কাউন্সিলর।',
+      exceptUserId: actor.id,
+    });
     return { orderId, counselorId: toCounselorId };
   }
 

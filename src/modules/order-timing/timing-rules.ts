@@ -37,10 +37,13 @@ const MINUTE = 60_000;
 const DHAKA_OFFSET_MIN = 6 * 60;
 
 const RUNNING: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
-export const isRunningStatus = (status: OrderStatus) => RUNNING.includes(status);
+export const isRunningStatus = (status: OrderStatus) =>
+  RUNNING.includes(status);
 
-const minutesBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / MINUTE);
-const addMinutes = (date: Date, minutes: number) => new Date(date.getTime() + minutes * MINUTE);
+const minutesBetween = (from: Date, to: Date) =>
+  Math.round((to.getTime() - from.getTime()) / MINUTE);
+const addMinutes = (date: Date, minutes: number) =>
+  new Date(date.getTime() + minutes * MINUTE);
 
 /** "01:00 PM" → minutes after midnight (780); null when it does not read as a time. */
 function clockMinutes(text: string): number | null {
@@ -55,15 +58,22 @@ function clockMinutes(text: string): number | null {
  * The booked visit window as real moments. scheduledDate is the Dhaka calendar date (stored as UTC midnight);
  * timeSlot is like "11:00 AM - 01:00 PM". Null when the slot cannot be read.
  */
-export function slotWindow(scheduledDate: Date, timeSlot: string): { start: Date; end: Date } | null {
+export function slotWindow(
+  scheduledDate: Date,
+  timeSlot: string,
+): { start: Date; end: Date } | null {
   const [startText, endText] = timeSlot.split('-');
   if (!startText || !endText) return null;
   const startMin = clockMinutes(startText);
   const endMin = clockMinutes(endText);
   if (startMin === null || endMin === null) return null;
   const day = scheduledDate.toISOString().slice(0, 10);
-  const midnightDhaka = new Date(`${day}T00:00:00.000Z`).getTime() - DHAKA_OFFSET_MIN * MINUTE;
-  return { start: new Date(midnightDhaka + startMin * MINUTE), end: new Date(midnightDhaka + endMin * MINUTE) };
+  const midnightDhaka =
+    new Date(`${day}T00:00:00.000Z`).getTime() - DHAKA_OFFSET_MIN * MINUTE;
+  return {
+    start: new Date(midnightDhaka + startMin * MINUTE),
+    end: new Date(midnightDhaka + endMin * MINUTE),
+  };
 }
 
 export interface TimedLine {
@@ -79,7 +89,10 @@ export interface TimedLine {
 export function plannedWorkMinutes(lines: TimedLine[]): number {
   const total = lines.reduce((sum, line) => {
     if (!line.durationSnapshot || line.durationSnapshot <= 0) return sum;
-    const times = line.priceUnitSnapshot === PriceUnit.PER_UNIT ? Math.max(1, line.quantity) : 1;
+    const times =
+      line.priceUnitSnapshot === PriceUnit.PER_UNIT
+        ? Math.max(1, line.quantity)
+        : 1;
     return sum + line.durationSnapshot * times;
   }, 0);
   return Math.min(MAX_WORK_MIN, total > 0 ? total : DEFAULT_WORK_MIN);
@@ -102,7 +115,8 @@ export interface TimingSource {
   items?: TimedLine[];
 }
 
-export type TimingPhase = 'UPCOMING' | 'ARRIVAL_LATE' | 'WORKING' | 'WORK_LATE' | 'DONE';
+export type TimingPhase =
+  'UPCOMING' | 'ARRIVAL_LATE' | 'WORKING' | 'WORK_LATE' | 'DONE';
 
 export interface OrderTiming {
   slotStart: string;
@@ -133,17 +147,29 @@ function baseArriveBy(slotEnd: Date, acceptedAt: Date | null) {
 }
 
 /** The order's deadlines and how late it is. Null for untimed orders, orders not taken yet, and unreadable slots. */
-export function orderTiming(order: TimingSource, now = new Date()): OrderTiming | null {
+export function orderTiming(
+  order: TimingSource,
+  now = new Date(),
+): OrderTiming | null {
   if (!order.isTimed || !order.bookingDetail || !order.acceptedAt) return null;
-  const slot = slotWindow(order.bookingDetail.scheduledDate, order.bookingDetail.timeSlot);
+  const slot = slotWindow(
+    order.bookingDetail.scheduledDate,
+    order.bookingDetail.timeSlot,
+  );
   if (!slot) return null;
 
   const isRunning = isRunningStatus(order.orderStatus);
   // The clock stops while on hold, and when the order is no longer running (cancelled: nothing more counts).
   const clock = order.isOnHold && order.heldAt ? order.heldAt : now;
-  const arriveBy = addMinutes(baseArriveBy(slot.end, order.acceptedAt), order.arrivalShiftMin);
-  const workMinutes = order.workMinutes ?? plannedWorkMinutes(order.items ?? []);
-  const finishBy = order.arrivedAt ? addMinutes(order.arrivedAt, workMinutes + order.workShiftMin) : null;
+  const arriveBy = addMinutes(
+    baseArriveBy(slot.end, order.acceptedAt),
+    order.arrivalShiftMin,
+  );
+  const workMinutes =
+    order.workMinutes ?? plannedWorkMinutes(order.items ?? []);
+  const finishBy = order.arrivedAt
+    ? addMinutes(order.arrivedAt, workMinutes + order.workShiftMin)
+    : null;
 
   const arrivalLateMin = order.arrivedAt
     ? Math.max(0, minutesBetween(arriveBy, order.arrivedAt))
@@ -151,10 +177,13 @@ export function orderTiming(order: TimingSource, now = new Date()): OrderTiming 
       ? Math.max(0, minutesBetween(arriveBy, clock))
       : 0;
   const workEnd = order.completedAt ?? (isRunning ? clock : null);
-  const workLateMin = finishBy && workEnd ? Math.max(0, minutesBetween(finishBy, workEnd)) : 0;
+  const workLateMin =
+    finishBy && workEnd ? Math.max(0, minutesBetween(finishBy, workEnd)) : 0;
 
   const phase: TimingPhase =
-    order.orderStatus === OrderStatus.COMPLETED || order.orderStatus === OrderStatus.CANCELLED || order.completedAt
+    order.orderStatus === OrderStatus.COMPLETED ||
+    order.orderStatus === OrderStatus.CANCELLED ||
+    order.completedAt
       ? 'DONE'
       : !order.arrivedAt
         ? arrivalLateMin > 0
@@ -175,8 +204,15 @@ export function orderTiming(order: TimingSource, now = new Date()): OrderTiming 
     workLateMin,
     isLate: phase === 'ARRIVAL_LATE' || phase === 'WORK_LATE',
     phase,
-    needsReassign: phase === 'ARRIVAL_LATE' && !order.isOnHold && arrivalLateMin >= REASSIGN_AFTER_LATE_MIN,
-    canMarkArrived: isRunning && !order.isOnHold && !order.arrivedAt && now >= addMinutes(slot.start, -EARLY_ARRIVAL_MIN),
+    needsReassign:
+      phase === 'ARRIVAL_LATE' &&
+      !order.isOnHold &&
+      arrivalLateMin >= REASSIGN_AFTER_LATE_MIN,
+    canMarkArrived:
+      isRunning &&
+      !order.isOnHold &&
+      !order.arrivedAt &&
+      now >= addMinutes(slot.start, -EARLY_ARRIVAL_MIN),
     arrivalDisputedAt: order.arrivalDisputedAt?.toISOString() ?? null,
     arrivalDisputeConfirmed: order.arrivalDisputeConfirmed,
   };
@@ -188,16 +224,32 @@ export function orderTiming(order: TimingSource, now = new Date()): OrderTiming 
  * before the visit changes nothing); while working it moves the work deadline. Empty when nothing moves.
  */
 export function shiftOnResume(
-  order: Pick<TimingSource, 'isTimed' | 'heldAt' | 'arrivedAt' | 'completedAt' | 'bookingDetail'>,
+  order: Pick<
+    TimingSource,
+    'isTimed' | 'heldAt' | 'arrivedAt' | 'completedAt' | 'bookingDetail'
+  >,
   now = new Date(),
-): { arrivalShiftMin?: { increment: number }; workShiftMin?: { increment: number } } {
-  if (!order.isTimed || !order.heldAt || order.completedAt || !order.bookingDetail) return {};
+): {
+  arrivalShiftMin?: { increment: number };
+  workShiftMin?: { increment: number };
+} {
+  if (
+    !order.isTimed ||
+    !order.heldAt ||
+    order.completedAt ||
+    !order.bookingDetail
+  )
+    return {};
   if (order.arrivedAt) {
-    const from = order.heldAt > order.arrivedAt ? order.heldAt : order.arrivedAt;
+    const from =
+      order.heldAt > order.arrivedAt ? order.heldAt : order.arrivedAt;
     const minutes = minutesBetween(from, now);
     return minutes > 0 ? { workShiftMin: { increment: minutes } } : {};
   }
-  const slot = slotWindow(order.bookingDetail.scheduledDate, order.bookingDetail.timeSlot);
+  const slot = slotWindow(
+    order.bookingDetail.scheduledDate,
+    order.bookingDetail.timeSlot,
+  );
   if (!slot) return {};
   const from = order.heldAt > slot.start ? order.heldAt : slot.start;
   const minutes = minutesBetween(from, now);
@@ -219,7 +271,9 @@ export const TIMING_SELECT = {
   arrivalDisputedAt: true,
   arrivalDisputeConfirmed: true,
   bookingDetail: { select: { scheduledDate: true, timeSlot: true } },
-  items: { select: { durationSnapshot: true, quantity: true, priceUnitSnapshot: true } },
+  items: {
+    select: { durationSnapshot: true, quantity: true, priceUnitSnapshot: true },
+  },
 } as const;
 
 /* ---------- Punctuality (dispatch ranking factor and the admin's provider card) ---------- */
@@ -263,7 +317,12 @@ const EXTRA_EXTENSION_PENALTY = 2;
  * minus confirmed no-shows and repeated extensions. Only finished facts count: an arrival once it happened (or a
  * running order already late to arrive), a finish once completed.
  */
-export function punctualityStats(orders: PunctualityOrder[], now = new Date(), removed: RemovedOrder[] = [], followUpMisses = 0): PunctualityStats {
+export function punctualityStats(
+  orders: PunctualityOrder[],
+  now = new Date(),
+  removed: RemovedOrder[] = [],
+  followUpMisses = 0,
+): PunctualityStats {
   let onTimeArrivals = 0;
   let arrivalsCounted = 0;
   let onTimeFinishes = 0;
@@ -291,7 +350,10 @@ export function punctualityStats(orders: PunctualityOrder[], now = new Date(), r
   for (const order of orders) {
     const timing = orderTiming(order, now);
     if (!timing) continue;
-    const usedExtensions = (order.timeExtensions ?? []).filter((extension) => extension.status === 'ACCEPTED' || extension.status === 'AUTO_ACCEPTED').length;
+    const usedExtensions = (order.timeExtensions ?? []).filter(
+      (extension) =>
+        extension.status === 'ACCEPTED' || extension.status === 'AUTO_ACCEPTED',
+    ).length;
     extensions += usedExtensions;
     extraExtensions += Math.max(0, usedExtensions - 1);
 
@@ -321,15 +383,29 @@ export function punctualityStats(orders: PunctualityOrder[], now = new Date(), r
     if (didCount) counted += 1;
   }
 
-  const rates = [arrivalsCounted > 0 ? onTimeArrivals / arrivalsCounted : null, finishesCounted > 0 ? onTimeFinishes / finishesCounted : null].filter(
-    (rate): rate is number => rate !== null,
-  );
+  const rates = [
+    arrivalsCounted > 0 ? onTimeArrivals / arrivalsCounted : null,
+    finishesCounted > 0 ? onTimeFinishes / finishesCounted : null,
+  ].filter((rate): rate is number => rate !== null);
   // With no timed arrival / finish yet, a missed follow-up still counts: from full marks.
-  const base = rates.length > 0 ? (100 * rates.reduce((sum, rate) => sum + rate, 0)) / rates.length : followUpMisses > 0 ? 100 : null;
+  const base =
+    rates.length > 0
+      ? (100 * rates.reduce((sum, rate) => sum + rate, 0)) / rates.length
+      : followUpMisses > 0
+        ? 100
+        : null;
   const score =
     base === null
       ? null
-      : Math.max(0, Math.round(base - confirmedNoShows * NO_SHOW_PENALTY - extraExtensions * EXTRA_EXTENSION_PENALTY - followUpMisses * FOLLOW_UP_MISS_PENALTY));
+      : Math.max(
+          0,
+          Math.round(
+            base -
+              confirmedNoShows * NO_SHOW_PENALTY -
+              extraExtensions * EXTRA_EXTENSION_PENALTY -
+              followUpMisses * FOLLOW_UP_MISS_PENALTY,
+          ),
+        );
 
   return {
     orders: counted,

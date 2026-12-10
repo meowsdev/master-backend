@@ -40,8 +40,14 @@ export class ServiceRevisionController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Send a completed order back for revision (7-day warranty). Customer of the order or admin.' })
-  create(@Body() data: CreateServiceRevisionDto, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary:
+      'Send a completed order back for revision (7-day warranty). Customer of the order or admin.',
+  })
+  create(
+    @Body() data: CreateServiceRevisionDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.serviceRevisionService.create(data, req.user);
   }
 
@@ -53,12 +59,18 @@ export class ServiceRevisionController {
   }
 
   @Get('order/:orderId')
-  findByOrder(@Param('orderId', new ParseUUIDPipe()) orderId: string, @Req() req: AuthenticatedRequest) {
+  findByOrder(
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.serviceRevisionService.findByOrder(orderId, req.user);
   }
 
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: AuthenticatedRequest) {
+  findOne(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.serviceRevisionService.findOne(id, req.user);
   }
 

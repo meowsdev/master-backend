@@ -20,6 +20,7 @@ import {
   commissionFor,
 } from '../orders/orders.helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { shiftOnResume, slotWindow } from '../order-timing/timing-rules';
 import {
   CreateOrderQuoteDto,
@@ -183,7 +184,10 @@ const liftAutoHold = (
  */
 @Injectable()
 export class OrderQuoteService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: OrderNotifierService,
+  ) {}
 
   private async loadOrder(orderId: string) {
     const order = await this.prisma.order.findUnique({
@@ -235,7 +239,7 @@ export class OrderQuoteService {
     const { items, totalAmount } = buildQuoteItems(dto.items);
     const resume = liftAutoHold(order);
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       // A newer price replaces one the customer has not answered yet.
       await tx.orderQuote.updateMany({
         where: { orderId, status: QuoteStatus.PENDING },
@@ -254,6 +258,14 @@ export class OrderQuoteService {
         },
       });
     });
+    // The customer has to Accept it before the work starts.
+    await this.notifier.notifyOrder(orderId, {
+      to: ['CUSTOMER', 'COUNSELOR'],
+      text: `দাম পাঠানো হয়েছে ৳${totalAmount}`,
+      body: 'Accept করলে কাজ শুরু হবে।',
+      exceptUserId: actor.id,
+    });
+    return created;
   }
 
   async list(orderId: string, actor: Actor) {
@@ -289,7 +301,7 @@ export class OrderQuoteService {
     if (!QUOTABLE_STATUSES.includes(order.orderStatus))
       throw new BadRequestException('This order is no longer open');
 
-    return this.prisma.$transaction(async (tx) => {
+    const answered = await this.prisma.$transaction(async (tx) => {
       // The PENDING guard makes a double tap (or two tabs) apply the answer once.
       const claimed = await tx.orderQuote.updateMany({
         where: { id: quoteId, status: QuoteStatus.PENDING },
@@ -321,6 +333,14 @@ export class OrderQuoteService {
       }
       return tx.orderQuote.findUniqueOrThrow({ where: { id: quoteId } });
     });
+    await this.notifier.notifyOrder(order.id, {
+      to: ['PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      text:
+        decision === 'ACCEPTED'
+          ? `কাস্টমার দাম ৳${Number(quote.totalAmount)} Accept করেছেন`
+          : `কাস্টমার দাম ৳${Number(quote.totalAmount)} Reject করেছেন, অর্ডার বাতিল`,
+    });
+    return answered;
   }
 
   /**

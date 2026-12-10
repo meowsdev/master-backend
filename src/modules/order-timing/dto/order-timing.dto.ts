@@ -1,14 +1,30 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { TimeExtensionKind } from '@prisma/client';
-import { IsBoolean, IsEnum, IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { MAX_EXTENSION_MIN, MIN_EXTENSION_MIN } from '../timing-rules';
 
 export class RequestTimeExtensionDto {
-  @ApiProperty({ enum: TimeExtensionKind, description: 'ARRIVAL: more time to arrive; WORK: more time to finish' })
+  @ApiProperty({
+    enum: TimeExtensionKind,
+    description: 'ARRIVAL: more time to arrive; WORK: more time to finish',
+  })
   @IsEnum(TimeExtensionKind)
   kind!: TimeExtensionKind;
 
-  @ApiProperty({ example: 120, minimum: MIN_EXTENSION_MIN, maximum: MAX_EXTENSION_MIN })
+  @ApiProperty({
+    example: 120,
+    minimum: MIN_EXTENSION_MIN,
+    maximum: MAX_EXTENSION_MIN,
+  })
   @IsInt()
   @Min(MIN_EXTENSION_MIN)
   @Max(MAX_EXTENSION_MIN)
@@ -22,13 +38,18 @@ export class RequestTimeExtensionDto {
 }
 
 export class RespondTimeExtensionDto {
-  @ApiProperty({ description: 'true = accept (the deadline moves), false = decline' })
+  @ApiProperty({
+    description: 'true = accept (the deadline moves), false = decline',
+  })
   @IsBoolean()
   accept!: boolean;
 }
 
 export class ResolveArrivalDisputeDto {
-  @ApiProperty({ description: 'true = the provider really did not come (counts against them); false = they did' })
+  @ApiProperty({
+    description:
+      'true = the provider really did not come (counts against them); false = they did',
+  })
   @IsBoolean()
   confirmed!: boolean;
 }

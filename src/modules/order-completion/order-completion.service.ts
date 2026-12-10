@@ -1,19 +1,58 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
-import { ConfirmationStatus, ExtraChargeStatus, OrderStatus, PaymentMode, PaymentStatus, Prisma, UserRole } from '@prisma/client';
+import {
+  ConfirmationStatus,
+  ExtraChargeStatus,
+  OrderStatus,
+  PaymentMode,
+  PaymentStatus,
+  Prisma,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { commissionFor, handleCommissionBalance } from '../orders/orders.helpers';
-import { changeWalletBalance, creditOnlineMoney } from '../provider-wallet/wallet-ledger';
+import {
+  ORDER_EVERYONE,
+  OrderNotifierService,
+} from '../notifications/order-notifier.service';
+import {
+  commissionFor,
+  handleCommissionBalance,
+} from '../orders/orders.helpers';
+import {
+  changeWalletBalance,
+  creditOnlineMoney,
+} from '../provider-wallet/wallet-ledger';
 import { completionStamp } from '../orders/order-view';
-import { CompleteOrderDto, FinishRevisionDto, PayOnlineDto } from './dto/order-completion.dto';
+import {
+  CompleteOrderDto,
+  FinishRevisionDto,
+  PayOnlineDto,
+} from './dto/order-completion.dto';
 import { PaymentGateway } from './payment-gateway';
-import { OPEN_REVISION_STATUSES, hasOpenRevision } from '../service-revision/revision-window';
-import { OrderExpenseClaimService, approvedClaimData } from '../order-expense-claim/order-expense-claim.service';
+import {
+  OPEN_REVISION_STATUSES,
+  hasOpenRevision,
+} from '../service-revision/revision-window';
+import {
+  OrderExpenseClaimService,
+  approvedClaimData,
+} from '../order-expense-claim/order-expense-claim.service';
 import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
 
 type Actor = { id: string; role: UserRole };
 /** A Work Complete as the admin approves it: the bill, the cash tip and the parts / costs. */
-export type CompletionFigures = { bill: number; tip: number; expenses: ExpenseItemDto[] };
+export type CompletionFigures = {
+  bill: number;
+  tip: number;
+  expenses: ExpenseItemDto[];
+};
 type Tx = Prisma.TransactionClient;
 
 const ORDER_SELECT = {
@@ -32,7 +71,9 @@ const ORDER_SELECT = {
   // Set once the order was first settled; a later settlement only pays for revision extras.
   completedAt: true,
   // isVerified: false until the customer verifies their number by OTP; they cannot pay online until then.
-  customer: { select: { userId: true, user: { select: { isVerified: true } } } },
+  customer: {
+    select: { userId: true, user: { select: { isVerified: true } } },
+  },
   provider: { select: { userId: true } },
   technician: { select: { userId: true } },
   paymentAndTip: true,
@@ -46,22 +87,32 @@ export class OrderCompletionService {
     private readonly gateway: PaymentGateway,
     @Optional() private readonly expenses?: OrderExpenseClaimService,
     @Optional() private readonly alerts?: AdminRequestAlertsService,
+    @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
   /**
    * The parts / costs written in the Work Complete or Revision Done form (there is no later "send costs" any more):
    * checked before the order closes, so a wrong amount stops the action; then saved as a claim for the admin.
    */
-  private async withCosts<T>(orderId: string, rawCosts: ExpenseItemDto[] | undefined, actor: Actor, close: () => Promise<T>): Promise<T> {
+  private async withCosts<T>(
+    orderId: string,
+    rawCosts: ExpenseItemDto[] | undefined,
+    actor: Actor,
+    close: () => Promise<T>,
+  ): Promise<T> {
     const costs = (rawCosts ?? []).filter((item) => item.amount > 0);
     if (costs.length > 0) await this.expenses?.checkAtClose(orderId, costs);
     const result = await close();
-    if (costs.length > 0) await this.expenses?.addAtClose(orderId, costs, actor);
+    if (costs.length > 0)
+      await this.expenses?.addAtClose(orderId, costs, actor);
     return result;
   }
 
   private async loadOrder(orderId: string) {
-    const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: ORDER_SELECT });
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: ORDER_SELECT,
+    });
     if (!order) throw new NotFoundException('Order not found');
     return order;
   }
@@ -74,8 +125,11 @@ export class OrderCompletionService {
    * - Online: as before, the customer's Accept & Pay completes the order.
    */
   async complete(orderId: string, dto: CompleteOrderDto, actor: Actor) {
-    if (dto.paymentMode === 'CASH') return this.requestCashCompletion(orderId, dto, actor);
-    const result = await this.withCosts(orderId, dto.expenses, actor, () => this.completeWork(orderId, dto, actor));
+    if (dto.paymentMode === 'CASH')
+      return this.requestCashCompletion(orderId, dto, actor);
+    const result = await this.withCosts(orderId, dto.expenses, actor, () =>
+      this.completeWork(orderId, dto, actor),
+    );
     // The Work Complete note, in the status history like a cancel's reason (online: the customer still pays).
     const note = dto.note?.trim();
     if (note) {
@@ -86,7 +140,10 @@ export class OrderCompletionService {
           changedByRole: actor.role,
           fromStatus: OrderStatus.IN_PROGRESS,
           toStatus: OrderStatus.COMPLETED,
-          reason: (dto.paymentMode === 'ONLINE' ? `${note} (কাস্টমারের অনলাইন পেমেন্টের অপেক্ষায়)` : note).slice(0, 500),
+          reason: (dto.paymentMode === 'ONLINE'
+            ? `${note} (কাস্টমারের অনলাইন পেমেন্টের অপেক্ষায়)`
+            : note
+          ).slice(0, 500),
         },
       });
     }
@@ -94,44 +151,82 @@ export class OrderCompletionService {
   }
 
   /** What every completion needs, whoever does it (the worker now, or the admin approving it later). */
-  private assertCompletable(order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>) {
+  private assertCompletable(
+    order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
+  ) {
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) {
-      throw new BadRequestException('Only an order that is in progress can be completed');
+      throw new BadRequestException(
+        'Only an order that is in progress can be completed',
+      );
     }
-    if (order.isOnHold) throw new ConflictException('The order is on hold: resume it before completing it');
+    if (order.isOnHold)
+      throw new ConflictException(
+        'The order is on hold: resume it before completing it',
+      );
     // A custom order is finished only once the customer has accepted its price.
-    if (order.isPricePending) throw new BadRequestException('The customer has not accepted a price for this custom order yet');
+    if (order.isPricePending)
+      throw new BadRequestException(
+        'The customer has not accepted a price for this custom order yet',
+      );
     // A revision was already paid for: it is finished with finishRevision, never billed again.
     if (hasOpenRevision(order.revisions)) {
-      throw new ConflictException('This order is in revision. Mark the revision as done instead.');
+      throw new ConflictException(
+        'This order is in revision. Mark the revision as done instead.',
+      );
     }
     if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
-      throw new ConflictException('Already waiting for the customer to pay online');
+      throw new ConflictException(
+        'Already waiting for the customer to pay online',
+      );
     }
   }
 
-  private assertWorkingOnOrder(order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>, actor: Actor) {
-    const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
-    if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider handling this order can complete it');
+  private assertWorkingOnOrder(
+    order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
+    actor: Actor,
+  ) {
+    const isWorkingOnOrder =
+      order.provider.userId === actor.id ||
+      order.technician?.userId === actor.id;
+    if (!isWorkingOnOrder)
+      throw new ForbiddenException(
+        'Only the provider handling this order can complete it',
+      );
   }
 
   /** One request at a time per order: a hold / cancel / Work Complete still waiting stops a new one. */
   private async assertNoWaitingRequest(orderId: string) {
-    const waiting = await this.prisma.orderStatusRequest.findFirst({ where: { orderId, state: 'PENDING' }, select: { toStatus: true } });
+    const waiting = await this.prisma.orderStatusRequest.findFirst({
+      where: { orderId, state: 'PENDING' },
+      select: { toStatus: true },
+    });
     if (!waiting) return;
     throw new ConflictException(
-      waiting.toStatus === OrderStatus.COMPLETED ? 'Work Complete was already sent and is waiting for an admin' : 'An earlier request on this order is still waiting for an admin',
+      waiting.toStatus === OrderStatus.COMPLETED
+        ? 'Work Complete was already sent and is waiting for an admin'
+        : 'An earlier request on this order is still waiting for an admin',
     );
   }
 
   /** The bill cannot be less than what the customer already paid in the app (that money is not given back here). */
-  private assertBill(order: { advancePaid: Prisma.Decimal | number }, bill: number) {
-    if (!(bill >= 0)) throw new BadRequestException('Write the bill the work was finished for');
-    if (bill < Number(order.advancePaid)) throw new BadRequestException('The bill cannot be less than the advance the customer already paid');
+  private assertBill(
+    order: { advancePaid: Prisma.Decimal | number },
+    bill: number,
+  ) {
+    if (!(bill >= 0))
+      throw new BadRequestException('Write the bill the work was finished for');
+    if (bill < Number(order.advancePaid))
+      throw new BadRequestException(
+        'The bill cannot be less than the advance the customer already paid',
+      );
   }
 
   /** Cash Work Complete: saved for an admin with the bill, tip and costs; the order keeps running until approved. */
-  private async requestCashCompletion(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+  private async requestCashCompletion(
+    orderId: string,
+    dto: CompleteOrderDto,
+    actor: Actor,
+  ) {
     const order = await this.loadOrder(orderId);
     this.assertWorkingOnOrder(order, actor);
     this.assertCompletable(order);
@@ -140,9 +235,13 @@ export class OrderCompletionService {
     const bill = dto.billAmount ?? Number(order.totalPrice);
     this.assertBill(order, bill);
     const costs = (dto.expenses ?? []).filter((item) => item.amount > 0);
-    if (costs.length > 0) await this.expenses?.checkAtClose(orderId, costs, bill);
+    if (costs.length > 0)
+      await this.expenses?.checkAtClose(orderId, costs, bill);
     const tip = dto.tipAmount ?? 0;
-    const requester = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true } });
+    const requester = await this.prisma.user.findUnique({
+      where: { id: actor.id },
+      select: { name: true },
+    });
 
     const created = await this.prisma.orderStatusRequest.create({
       data: {
@@ -158,12 +257,28 @@ export class OrderCompletionService {
         customerPaidAmount: Math.max(0, bill - Number(order.advancePaid)),
         billAmount: bill,
         tipAmount: tip,
-        expenseItems: costs.length > 0 ? (costs.map(({ label, amount }) => ({ label, amount })) as Prisma.InputJsonValue) : undefined,
+        expenseItems:
+          costs.length > 0
+            ? (costs.map(({ label, amount }) => ({
+                label,
+                amount,
+              })) as Prisma.InputJsonValue)
+            : undefined,
       },
     });
     // Admins hear of it at once (popup + red count); best effort, never blocks the request.
     if (created?.id) void this.alerts?.statusRequestCreated(created.id);
-    return { id: orderId, orderStatus: OrderStatus.IN_PROGRESS, isAwaitingApproval: true };
+    void this.notifier?.notifyOrder(orderId, {
+      to: ['COUNSELOR', 'PROVIDER', 'TECHNICIAN'],
+      text: `কাজ শেষের অনুরোধ পাঠানো হয়েছে ৳${bill}`,
+      body: 'অ্যাডমিনের অনুমোদনের পর অর্ডারটি সম্পন্ন হবে।',
+      exceptUserId: actor.id,
+    });
+    return {
+      id: orderId,
+      orderStatus: OrderStatus.IN_PROGRESS,
+      isAwaitingApproval: true,
+    };
   }
 
   /**
@@ -172,17 +287,26 @@ export class OrderCompletionService {
    * it leaves the provider's wallet once (their due), the costs are recorded as an approved claim, the tip is kept,
    * and the order completes. Checked first, so a stale request (order no longer running) changes nothing.
    */
-  async settleApprovedCompletion(orderId: string, figures: CompletionFigures, submittedBy: Actor, approvedBy: Actor) {
+  async settleApprovedCompletion(
+    orderId: string,
+    figures: CompletionFigures,
+    submittedBy: Actor,
+    approvedBy: Actor,
+  ) {
     const order = await this.loadOrder(orderId);
     this.assertCompletable(order);
     this.assertBill(order, figures.bill);
     const costs = figures.expenses.filter((item) => item.amount > 0);
-    if (costs.length > 0) await this.expenses?.checkAtClose(orderId, costs, figures.bill);
+    if (costs.length > 0)
+      await this.expenses?.checkAtClose(orderId, costs, figures.bill);
     const costsTotal = costs.reduce((sum, item) => sum + item.amount, 0);
     const commissionBefore = commissionFor(figures.bill, order.commissionRate);
-    const commission = commissionFor(Math.max(0, figures.bill - costsTotal), order.commissionRate);
+    const commission = commissionFor(
+      Math.max(0, figures.bill - costsTotal),
+      order.commissionRate,
+    );
 
-    return this.prisma.$transaction(async (tx) => {
+    const settled = await this.prisma.$transaction(async (tx) => {
       await tx.order.update({
         where: { id: orderId },
         data: {
@@ -193,8 +317,14 @@ export class OrderCompletionService {
           adminCommission: commission,
         },
       });
-      const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: ORDER_SELECT });
-      const payment = await this.finishOrder(tx, fresh, { paymentMode: PaymentMode.CASH, tipAmount: figures.tip });
+      const fresh = await tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: ORDER_SELECT,
+      });
+      const payment = await this.finishOrder(tx, fresh, {
+        paymentMode: PaymentMode.CASH,
+        tipAmount: figures.tip,
+      });
       if (costsTotal > 0) {
         await tx.orderExpenseClaim.create({
           data: approvedClaimData({
@@ -210,9 +340,22 @@ export class OrderCompletionService {
       }
       return payment;
     });
+    void this.notifier?.notifyOrder(orderId, {
+      to: ORDER_EVERYONE,
+      text: `অর্ডার সম্পন্ন হয়েছে ৳${figures.bill}`,
+      body:
+        figures.tip > 0
+          ? `টিপ ৳${figures.tip} সহ হিসাব চূড়ান্ত হয়েছে।`
+          : 'হিসাব চূড়ান্ত হয়েছে। রিভিউ দিতে পারেন।',
+    });
+    return settled;
   }
 
-  private async completeWork(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+  private async completeWork(
+    orderId: string,
+    dto: CompleteOrderDto,
+    actor: Actor,
+  ) {
     const order = await this.loadOrder(orderId);
     this.assertWorkingOnOrder(order, actor);
     this.assertCompletable(order);
@@ -221,12 +364,29 @@ export class OrderCompletionService {
 
     if (dto.paymentMode === 'ONLINE') {
       this.assertCanPayOnline(order);
-      if (dto.tipAmount) throw new BadRequestException('An online tip is paid by the customer in the app');
-      return this.prisma.orderPaymentAndTip.upsert({
+      if (dto.tipAmount)
+        throw new BadRequestException(
+          'An online tip is paid by the customer in the app',
+        );
+      const waiting = await this.prisma.orderPaymentAndTip.upsert({
         where: { orderId },
-        update: { paymentMode: PaymentMode.ONLINE, confirmationStatus: ConfirmationStatus.PENDING },
-        create: { orderId, paymentMode: PaymentMode.ONLINE, confirmationStatus: ConfirmationStatus.PENDING },
+        update: {
+          paymentMode: PaymentMode.ONLINE,
+          confirmationStatus: ConfirmationStatus.PENDING,
+        },
+        create: {
+          orderId,
+          paymentMode: PaymentMode.ONLINE,
+          confirmationStatus: ConfirmationStatus.PENDING,
+        },
       });
+      void this.notifier?.notifyOrder(orderId, {
+        to: ['CUSTOMER', 'COUNSELOR'],
+        text: `কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
+        body: 'অ্যাপ থেকে পেমেন্ট করলে অর্ডারটি সম্পন্ন হবে।',
+        exceptUserId: actor.id,
+      });
+      return waiting;
     }
 
     // Cash never reaches here: complete() sends it to an admin (requestCashCompletion).
@@ -246,68 +406,140 @@ export class OrderCompletionService {
     if (dto.expenses?.some((item) => item.amount > 0)) {
       // The warranty re-work itself is not billed: only parts of extra charges added in the revision are costs.
       const { dueAmount } = await this.loadOrder(orderId);
-      if (!(Number(dueAmount) > 0)) throw new BadRequestException('Costs can be added at Revision Done only for extra charges billed in this revision');
+      if (!(Number(dueAmount) > 0))
+        throw new BadRequestException(
+          'Costs can be added at Revision Done only for extra charges billed in this revision',
+        );
     }
-    return this.withCosts(orderId, dto.expenses, actor, () => this.finishRevisionWork(orderId, dto, actor));
+    return this.withCosts(orderId, dto.expenses, actor, () =>
+      this.finishRevisionWork(orderId, dto, actor),
+    );
   }
 
-  private async finishRevisionWork(orderId: string, dto: FinishRevisionDto, actor: Actor) {
+  private async finishRevisionWork(
+    orderId: string,
+    dto: FinishRevisionDto,
+    actor: Actor,
+  ) {
     const order = await this.loadOrder(orderId);
 
-    const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
-    if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider handling this order can finish its revision');
-    if (order.orderStatus !== OrderStatus.IN_PROGRESS || !hasOpenRevision(order.revisions)) {
+    const isWorkingOnOrder =
+      order.provider.userId === actor.id ||
+      order.technician?.userId === actor.id;
+    if (!isWorkingOnOrder)
+      throw new ForbiddenException(
+        'Only the provider handling this order can finish its revision',
+      );
+    if (
+      order.orderStatus !== OrderStatus.IN_PROGRESS ||
+      !hasOpenRevision(order.revisions)
+    ) {
       throw new BadRequestException('This order has no revision in progress');
     }
-    if (order.isOnHold) throw new ConflictException('The order is on hold: resume it before finishing the revision');
+    if (order.isOnHold)
+      throw new ConflictException(
+        'The order is on hold: resume it before finishing the revision',
+      );
     if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
-      throw new ConflictException('Already waiting for the customer to pay online');
+      throw new ConflictException(
+        'Already waiting for the customer to pay online',
+      );
     }
     // Finishing would leave the customer's answer stuck: the order would no longer be in progress.
-    const pendingCharge = await this.prisma.extraChargeRequest.count({ where: { orderId, status: ExtraChargeStatus.PENDING } });
-    if (pendingCharge > 0) throw new ConflictException('The customer has not answered your extra-charge request yet');
+    const pendingCharge = await this.prisma.extraChargeRequest.count({
+      where: { orderId, status: ExtraChargeStatus.PENDING },
+    });
+    if (pendingCharge > 0)
+      throw new ConflictException(
+        'The customer has not answered your extra-charge request yet',
+      );
 
     const isMoneyDue = Number(order.dueAmount) > 0;
     if (isMoneyDue && !dto.paymentMode) {
-      throw new BadRequestException('Extra charges were added during this revision; choose how the customer pays');
+      throw new BadRequestException(
+        'Extra charges were added during this revision; choose how the customer pays',
+      );
     }
-    if (isMoneyDue && dto.paymentMode === 'ONLINE') this.assertCanPayOnline(order);
+    if (isMoneyDue && dto.paymentMode === 'ONLINE')
+      this.assertCanPayOnline(order);
 
-    const record = { completionReason: dto.reason.trim(), wasQualityIssue: dto.wasQualityIssue };
-    const openRevisions = { orderId, revisionStatus: { in: [...OPEN_REVISION_STATUSES] } };
+    const record = {
+      completionReason: dto.reason.trim(),
+      wasQualityIssue: dto.wasQualityIssue,
+    };
+    const openRevisions = {
+      orderId,
+      revisionStatus: { in: [...OPEN_REVISION_STATUSES] },
+    };
 
     if (isMoneyDue && dto.paymentMode === 'ONLINE') {
       // The reason is kept now; the revision closes when the customer pays (payOnline → finishOrder).
-      return this.prisma.$transaction(async (tx) => {
-        await tx.serviceRevision.updateMany({ where: openRevisions, data: record });
+      await this.prisma.$transaction(async (tx) => {
+        await tx.serviceRevision.updateMany({
+          where: openRevisions,
+          data: record,
+        });
         await tx.orderPaymentAndTip.update({
           where: { orderId },
-          data: { paymentMode: PaymentMode.ONLINE, confirmationStatus: ConfirmationStatus.PENDING },
+          data: {
+            paymentMode: PaymentMode.ONLINE,
+            confirmationStatus: ConfirmationStatus.PENDING,
+          },
         });
-        return { id: orderId, orderStatus: OrderStatus.IN_PROGRESS };
       });
+      void this.notifier?.notifyOrder(orderId, {
+        to: ['CUSTOMER', 'COUNSELOR'],
+        text: `রিভিশনের কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
+        body: 'অতিরিক্ত খরচের বিল অ্যাপ থেকে পেমেন্ট করুন।',
+        exceptUserId: actor.id,
+      });
+      return { id: orderId, orderStatus: OrderStatus.IN_PROGRESS };
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.serviceRevision.updateMany({ where: openRevisions, data: record });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.serviceRevision.updateMany({
+        where: openRevisions,
+        data: record,
+      });
       if (isMoneyDue) {
         // Cash for the extras, collected on site.
-        await this.finishOrder(tx, order, { paymentMode: PaymentMode.CASH, tipAmount: 0 });
+        await this.finishOrder(tx, order, {
+          paymentMode: PaymentMode.CASH,
+          tipAmount: 0,
+        });
       } else {
-        await tx.serviceRevision.updateMany({ where: openRevisions, data: { revisionStatus: 'COMPLETED', completedAt: new Date() } });
-        await tx.order.update({ where: { id: orderId }, data: { orderStatus: OrderStatus.COMPLETED } });
+        await tx.serviceRevision.updateMany({
+          where: openRevisions,
+          data: { revisionStatus: 'COMPLETED', completedAt: new Date() },
+        });
+        await tx.order.update({
+          where: { id: orderId },
+          data: { orderStatus: OrderStatus.COMPLETED },
+        });
       }
-      return { id: orderId, orderStatus: OrderStatus.COMPLETED };
     });
+    void this.notifier?.notifyOrder(orderId, {
+      to: ORDER_EVERYONE,
+      text: 'রিভিশনের কাজ শেষ হয়েছে',
+      body: isMoneyDue
+        ? `অতিরিক্ত বিল ৳${Number(order.dueAmount)} ক্যাশে নেওয়া হয়েছে।`
+        : 'অর্ডারটি আবার সম্পন্ন অবস্থায় আছে।',
+      exceptUserId: actor.id,
+    });
+    return { id: orderId, orderStatus: OrderStatus.COMPLETED };
   }
 
   /**
    * Online payment is the customer's "Accept & Pay" in the app. A customer who never verified their number by
    * OTP (e.g. an admin placed the order for them by phone) cannot reach it, so the provider takes cash.
    */
-  private assertCanPayOnline(order: { customer: { user: { isVerified: boolean } } }) {
+  private assertCanPayOnline(order: {
+    customer: { user: { isVerified: boolean } };
+  }) {
     if (!order.customer.user.isVerified) {
-      throw new BadRequestException('This customer has not verified their number by OTP, so they cannot pay online. Take the payment in cash.');
+      throw new BadRequestException(
+        'This customer has not verified their number by OTP, so they cannot pay online. Take the payment in cash.',
+      );
     }
   }
 
@@ -315,27 +547,54 @@ export class OrderCompletionService {
   async payOnline(orderId: string, dto: PayOnlineDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
 
-    if (order.customer.userId !== actor.id) throw new ForbiddenException('Only the customer of this order can pay');
-    const awaitingPayment = order.paymentAndTip?.paymentMode === PaymentMode.ONLINE;
+    if (order.customer.userId !== actor.id)
+      throw new ForbiddenException('Only the customer of this order can pay');
+    const awaitingPayment =
+      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE;
     if (order.orderStatus !== OrderStatus.IN_PROGRESS || !awaitingPayment) {
-      throw new BadRequestException('This order is not waiting for an online payment');
+      throw new BadRequestException(
+        'This order is not waiting for an online payment',
+      );
     }
 
     const tipAmount = dto.tipAmount ?? 0;
     const amount = Number(order.dueAmount) + tipAmount;
-    const result = await this.gateway.charge({ method: dto.method, amount, orderId });
-    if (!result.success) throw new BadRequestException('The payment was not completed');
+    const result = await this.gateway.charge({
+      method: dto.method,
+      amount,
+      orderId,
+    });
+    if (!result.success)
+      throw new BadRequestException('The payment was not completed');
 
-    return this.prisma.$transaction(async (tx) => {
+    const paid = await this.prisma.$transaction(async (tx) => {
       // Claiming the PENDING payment first makes a double tap charge and complete only once.
       const claimed = await tx.orderPaymentAndTip.updateMany({
-        where: { orderId, paymentMode: PaymentMode.ONLINE, confirmationStatus: ConfirmationStatus.PENDING },
+        where: {
+          orderId,
+          paymentMode: PaymentMode.ONLINE,
+          confirmationStatus: ConfirmationStatus.PENDING,
+        },
         data: { confirmationStatus: ConfirmationStatus.CONFIRMED },
       });
-      if (claimed.count === 0) throw new ConflictException('This payment was already made');
+      if (claimed.count === 0)
+        throw new ConflictException('This payment was already made');
 
-      return this.finishOrder(tx, order, { paymentMode: dto.method, tipAmount });
+      return this.finishOrder(tx, order, {
+        paymentMode: dto.method,
+        tipAmount,
+      });
     });
+    void this.notifier?.notifyOrder(orderId, {
+      to: ORDER_EVERYONE,
+      text: `পেমেন্ট সম্পন্ন ৳${amount}`,
+      body:
+        tipAmount > 0
+          ? `টিপ ৳${tipAmount} সহ পেমেন্ট হয়েছে। অর্ডারটি সম্পন্ন।`
+          : 'অর্ডারটি সম্পন্ন হয়েছে।',
+      exceptUserId: actor.id,
+    });
+    return paid;
   }
 
   /**
@@ -355,18 +614,35 @@ export class OrderCompletionService {
     // Settled once already: this pays only the extra charges added during a revision. The first
     // settlement's commission, completed-orders count, tip and completion time all stay as they were.
     const isRevisionSettlement = Boolean(order.completedAt);
-    const tipTotal = (isRevisionSettlement ? Number(order.paymentAndTip?.tipAmount ?? 0) : 0) + settlement.tipAmount;
+    const tipTotal =
+      (isRevisionSettlement ? Number(order.paymentAndTip?.tipAmount ?? 0) : 0) +
+      settlement.tipAmount;
 
     // Online money in first, then the commission out (both set the negative-balance block on the result).
-    const onlineAdvance = isRevisionSettlement ? 0 : await this.onlineAdvanceTotal(tx, order.id);
-    const onlineNow = isCash ? 0 : Number(order.dueAmount) + settlement.tipAmount;
-    const commission = isRevisionSettlement ? await this.revisionExtrasCommission(tx, order) : Number(order.adminCommission);
-    await creditOnlineMoney(tx, { providerId: order.providerId, orderId: order.id, onlineAmount: onlineAdvance + onlineNow, commission });
+    const onlineAdvance = isRevisionSettlement
+      ? 0
+      : await this.onlineAdvanceTotal(tx, order.id);
+    const onlineNow = isCash
+      ? 0
+      : Number(order.dueAmount) + settlement.tipAmount;
+    const commission = isRevisionSettlement
+      ? await this.revisionExtrasCommission(tx, order)
+      : Number(order.adminCommission);
+    await creditOnlineMoney(tx, {
+      providerId: order.providerId,
+      orderId: order.id,
+      onlineAmount: onlineAdvance + onlineNow,
+      commission,
+    });
 
-    if (isRevisionSettlement && commission > 0) await changeWalletBalance(tx, order.providerId, -commission);
+    if (isRevisionSettlement && commission > 0)
+      await changeWalletBalance(tx, order.providerId, -commission);
 
     await tx.serviceRevision.updateMany({
-      where: { orderId: order.id, revisionStatus: { in: [...OPEN_REVISION_STATUSES] } },
+      where: {
+        orderId: order.id,
+        revisionStatus: { in: [...OPEN_REVISION_STATUSES] },
+      },
       data: { revisionStatus: 'COMPLETED', completedAt: new Date() },
     });
 
@@ -411,7 +687,10 @@ export class OrderCompletionService {
 
   /** Advance payments are always made online (bKash, Nagad, card), so the platform holds them. */
   private async onlineAdvanceTotal(tx: Tx, orderId: string): Promise<number> {
-    const result = await tx.orderAdvancePayment.aggregate({ where: { orderId }, _sum: { amount: true } });
+    const result = await tx.orderAdvancePayment.aggregate({
+      where: { orderId },
+      _sum: { amount: true },
+    });
     return Number(result._sum.amount ?? 0);
   }
 
@@ -419,14 +698,29 @@ export class OrderCompletionService {
    * The platform's share of the extra charges added during the open revision (the same share applyDecision
    * added to adminCommission). The first job's commission was taken at the first completion.
    */
-  private async revisionExtrasCommission(tx: Tx, order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>): Promise<number> {
-    const revision = order.revisions.find((item) => (OPEN_REVISION_STATUSES as readonly string[]).includes(item.revisionStatus));
+  private async revisionExtrasCommission(
+    tx: Tx,
+    order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
+  ): Promise<number> {
+    const revision = order.revisions.find((item) =>
+      (OPEN_REVISION_STATUSES as readonly string[]).includes(
+        item.revisionStatus,
+      ),
+    );
     if (!revision) return 0;
 
     const extras = await tx.extraChargeRequest.findMany({
-      where: { orderId: order.id, status: ExtraChargeStatus.APPROVED, createdAt: { gte: revision.createdAt } },
+      where: {
+        orderId: order.id,
+        status: ExtraChargeStatus.APPROVED,
+        createdAt: { gte: revision.createdAt },
+      },
       select: { totalAmount: true },
     });
-    return extras.reduce((sum, extra) => sum + commissionFor(Number(extra.totalAmount), order.commissionRate), 0);
+    return extras.reduce(
+      (sum, extra) =>
+        sum + commissionFor(Number(extra.totalAmount), order.commissionRate),
+      0,
+    );
   }
 }

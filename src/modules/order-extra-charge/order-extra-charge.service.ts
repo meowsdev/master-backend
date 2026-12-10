@@ -3,6 +3,7 @@ import { ExtraChargeStatus, OrderStatus, Prisma, UserRole } from '@prisma/client
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { commissionFor } from '../orders/orders.helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { CreateExtraChargeDto } from './dto/create-extra-charge.dto';
 import { isOrderStaff } from '../auth/role-policy';
 import { OPEN_REVISION_STATUSES } from '../service-revision/revision-window';
@@ -35,7 +36,10 @@ const ORDER_PARTIES_SELECT = {
 export class OrderExtraChargeService {
   private readonly logger = new Logger(OrderExtraChargeService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: OrderNotifierService,
+  ) {}
 
   private async loadOrder(orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: ORDER_PARTIES_SELECT });
@@ -79,7 +83,7 @@ export class OrderExtraChargeService {
     const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
 
     const isCustomerOffApp = !order.customer.user.isVerified;
-    return this.prisma.extraChargeRequest.create({
+    const created = await this.prisma.extraChargeRequest.create({
       data: {
         orderId,
         requestedById: actor.id,
@@ -89,6 +93,14 @@ export class OrderExtraChargeService {
         autoApproveAt: isCustomerOffApp ? new Date(Date.now() + autoApproveMinutes() * 60 * 1000) : null,
       },
     });
+    // The customer has to answer it, and the counselor keeps an eye on the order.
+    await this.notifier.notifyOrder(orderId, {
+      to: ['CUSTOMER', 'COUNSELOR'],
+      text: `অতিরিক্ত খরচের অনুরোধ ৳${totalAmount}`,
+      body: items.map((item) => `${item.label} ৳${item.amount}`).join(', '),
+      exceptUserId: actor.id,
+    });
+    return created;
   }
 
   async list(orderId: string, actor: Actor) {
@@ -109,10 +121,15 @@ export class OrderExtraChargeService {
     if (order.customer.userId !== actor.id) throw new ForbiddenException('Only the customer of this order can answer');
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) throw new BadRequestException('This order is no longer in progress');
 
-    return this.prisma.$transaction(async (tx) => {
+    const answered = await this.prisma.$transaction(async (tx) => {
       await this.applyDecision(tx, request, order.id, decision, false);
       return tx.extraChargeRequest.findUniqueOrThrow({ where: { id: requestId } });
     });
+    await this.notifier.notifyOrder(order.id, {
+      to: ['PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      text: `কাস্টমার অতিরিক্ত খরচ ৳${Number(request.totalAmount)} ${decision === 'APPROVED' ? 'Approve করেছেন' : 'Reject করেছেন'}`,
+    });
+    return answered;
   }
 
   /**

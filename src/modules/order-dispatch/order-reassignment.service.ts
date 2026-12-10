@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   OfferStatus,
@@ -21,6 +22,7 @@ import { isCustomServiceId } from '../order-placement/custom-service';
 import { orderTiming, TIMING_SELECT } from '../order-timing/timing-rules';
 import { OrderDispatchService } from './order-dispatch.service';
 import { USER_EVENT_PUBLISHER } from './user-events';
+import { OrderNotifierService } from '../notifications/order-notifier.service';
 import type { UserEventPublisher } from './user-events';
 
 type Tx = Prisma.TransactionClient;
@@ -127,6 +129,7 @@ export class OrderReassignmentService {
     private readonly prisma: PrismaService,
     private readonly dispatch: OrderDispatchService,
     @Inject(USER_EVENT_PUBLISHER) private readonly events: UserEventPublisher,
+    @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
   async reassign(
@@ -232,6 +235,10 @@ export class OrderReassignmentService {
     });
 
     if (result.kind === 'OFFER') {
+      void this.notifier?.notifyUsers(orderId, [result.toUserId], {
+        text: 'চলমান একটি অর্ডার নেওয়ার অফার',
+        body: 'সময় শেষ হওয়ার আগে গ্রহণ করুন।',
+      });
       this.publish(result.toUserId, 'orderOffer', {
         orderId,
         referenceCode: result.order.referenceCode,
@@ -495,6 +502,19 @@ export class OrderReassignmentService {
     const leaving = [order.provider.userId, order.technician?.userId].filter(
       (id): id is string => Boolean(id),
     );
+    void this.notifier?.notifyUsers(order.id, leaving, {
+      text: 'অর্ডারটি আর আপনার নেই',
+      body: 'অর্ডারটি অন্য প্রোভাইডারকে দেওয়া হয়েছে।',
+    });
+    void this.notifier?.notifyUsers(order.id, [newProviderUserId], {
+      text: 'চলমান একটি অর্ডার আপনাকে দেওয়া হয়েছে',
+      body: 'দ্রুত কাস্টমারের সাথে যোগাযোগ করুন।',
+    });
+    void this.notifier?.notifyOrder(order.id, {
+      to: ['CUSTOMER', 'COUNSELOR'],
+      text: 'অর্ডারটি নতুন প্রোভাইডারকে দেওয়া হয়েছে',
+      body: 'নতুন প্রোভাইডার কাজটি শেষ করবেন।',
+    });
     try {
       const session = await this.prisma.chatSession.findUnique({
         where: {

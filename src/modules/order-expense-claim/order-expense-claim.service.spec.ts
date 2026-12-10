@@ -1,5 +1,12 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { OrderExpenseClaimService, commissionAfterExpenses } from './order-expense-claim.service';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import {
+  OrderExpenseClaimService,
+  commissionAfterExpenses,
+} from './order-expense-claim.service';
 
 const PROVIDER = { id: 'provider-user', role: 'PROVIDER' };
 const TECHNICIAN = { id: 'tech-user', role: 'TECHNICIAN' };
@@ -18,7 +25,16 @@ interface Setup {
   walletCredits?: number;
 }
 
-function build(orderOverrides: Record<string, unknown> = {}, { pending = 0, lastApproved = null, approvedSoFar = 0, extrasSince = 0, walletCredits = 0 }: Setup = {}) {
+function build(
+  orderOverrides: Record<string, unknown> = {},
+  {
+    pending = 0,
+    lastApproved = null,
+    approvedSoFar = 0,
+    extrasSince = 0,
+    walletCredits = 0,
+  }: Setup = {},
+) {
   const order = {
     id: 'o1',
     totalPrice: 5000,
@@ -33,11 +49,21 @@ function build(orderOverrides: Record<string, unknown> = {}, { pending = 0, last
     ...orderOverrides,
   };
   const tx = {
-    orderExpenseClaim: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'c1' }) },
+    orderExpenseClaim: {
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'c1' }),
+    },
     order: { update: jest.fn() },
-    providerProfile: { update: jest.fn().mockResolvedValue({ walletBalance: 200 }) },
+    providerProfile: {
+      update: jest.fn().mockResolvedValue({ walletBalance: 200 }),
+    },
     // An online job's credit still in its clearance period (none for a cash job).
-    walletCredit: { findFirst: jest.fn().mockResolvedValue(walletCredits > 0 ? { id: 'credit1' } : null), update: jest.fn() },
+    walletCredit: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(walletCredits > 0 ? { id: 'credit1' } : null),
+      update: jest.fn(),
+    },
   };
   const prisma = {
     order: { findUnique: jest.fn().mockResolvedValue(order) },
@@ -46,29 +72,44 @@ function build(orderOverrides: Record<string, unknown> = {}, { pending = 0, last
     orderExpenseClaim: {
       count: jest.fn().mockResolvedValue(pending),
       findFirst: jest.fn().mockResolvedValue(lastApproved),
-      aggregate: jest.fn().mockResolvedValue({ _sum: { approvedTotal: approvedSoFar } }),
+      aggregate: jest
+        .fn()
+        .mockResolvedValue({ _sum: { approvedTotal: approvedSoFar } }),
       findUnique: jest.fn().mockResolvedValue({ id: 'c1', orderId: 'o1' }),
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve(data)),
       delete: jest.fn().mockResolvedValue({}),
     },
-    $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+      callback(tx),
+    ),
   };
   return { service: new OrderExpenseClaimService(prisma as never), tx, prisma };
 }
 
-const parts = { items: [{ label: '  Capacitor  ', amount: 1200 }, { label: 'Gas', amount: 800 }] };
+const parts = {
+  items: [
+    { label: '  Capacitor  ', amount: 1200 },
+    { label: 'Gas', amount: 800 },
+  ],
+};
 
 describe('commission after costs', () => {
   it('takes the order rate (10%) of total minus costs', () => {
-    expect(commissionAfterExpenses({ totalPrice: 5000, commissionRate: 10 }, 2000)).toBe(300);
+    expect(
+      commissionAfterExpenses({ totalPrice: 5000, commissionRate: 10 }, 2000),
+    ).toBe(300);
   });
 
   it("uses the provider's own percent: ৳5000 job, ৳2000 parts, 30% → ৳900", () => {
-    expect(commissionAfterExpenses({ totalPrice: 5000, commissionRate: 30 }, 2000)).toBe(900);
+    expect(
+      commissionAfterExpenses({ totalPrice: 5000, commissionRate: 30 }, 2000),
+    ).toBe(900);
   });
 
   it('never goes below zero', () => {
-    expect(commissionAfterExpenses({ totalPrice: 5000, commissionRate: 30 }, 5000)).toBe(0);
+    expect(
+      commissionAfterExpenses({ totalPrice: 5000, commissionRate: 30 }, 5000),
+    ).toBe(0);
   });
 });
 
@@ -77,7 +118,9 @@ describe('costs after the order is closed', () => {
   it('cannot be sent by the provider or the technician themselves: they ask an admin', async () => {
     for (const actor of [PROVIDER, TECHNICIAN]) {
       const { service, prisma } = build();
-      await expect(service.submit('o1', parts, actor)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.submit('o1', parts, actor)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
       expect(prisma.orderExpenseClaim.create).not.toHaveBeenCalled();
     }
   });
@@ -85,77 +128,143 @@ describe('costs after the order is closed', () => {
   it('an admin adds them, approved in the same step, with the commission worked out again', async () => {
     const { service, prisma, tx } = build();
     await service.submit('o1', parts, ADMIN);
-    expect(prisma.orderExpenseClaim.create.mock.calls[0][0].data).toMatchObject({ submittedById: ADMIN.id, status: 'PENDING', claimedTotal: 2000 });
-    expect(tx.orderExpenseClaim.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'APPROVED', approvedTotal: 2000, commissionAfter: 300 });
-    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { adminCommission: 300 } });
+    expect(prisma.orderExpenseClaim.create.mock.calls[0][0].data).toMatchObject(
+      { submittedById: ADMIN.id, status: 'PENDING', claimedTotal: 2000 },
+    );
+    expect(tx.orderExpenseClaim.updateMany.mock.calls[0][0].data).toMatchObject(
+      { status: 'APPROVED', approvedTotal: 2000, commissionAfter: 300 },
+    );
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: { adminCommission: 300 },
+    });
   });
 
   it('an admin cannot add them before the order is closed, or while a claim waits', async () => {
-    await expect(build({ completedAt: null }).service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(build({}, { pending: 1 }).service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      build({ completedAt: null }).service.submit('o1', parts, ADMIN),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      build({}, { pending: 1 }).service.submit('o1', parts, ADMIN),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('on a cancelled order an admin adds them against the cash paid', async () => {
-    const cancelled = { orderStatus: 'CANCELLED', completedAt: null, cancelPaidAmount: 1000, paymentAndTip: null };
+    const cancelled = {
+      orderStatus: 'CANCELLED',
+      completedAt: null,
+      cancelPaidAmount: 1000,
+      paymentAndTip: null,
+    };
     const { service, prisma } = build(cancelled);
     // ৳2000 of costs on ৳1000 paid: refused, and the claim it made is removed again.
-    await expect(service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(prisma.orderExpenseClaim.delete).toHaveBeenCalled();
   });
 
   it('tells the provider and the technician they cannot send costs now', async () => {
     const { service } = build();
-    await expect(service.status('o1', PROVIDER)).resolves.toMatchObject({ canSubmit: false });
+    await expect(service.status('o1', PROVIDER)).resolves.toMatchObject({
+      canSubmit: false,
+    });
   });
 });
 
-
 describe('admin approval', () => {
-  const reviewed = { items: [{ label: 'Capacitor', amount: 1000 }, { label: 'Gas', amount: 1000 }], note: 'checked' };
+  const reviewed = {
+    items: [
+      { label: 'Capacitor', amount: 1000 },
+      { label: 'Gas', amount: 1000 },
+    ],
+    note: 'checked',
+  };
 
   it("takes a revision's parts out of its extra work the same way, at the provider's percent", async () => {
     // ৳5000 job at 30% with ৳2000 parts approved: commission 30% of 3000 = 900. The revision billed ৳2000
     // extra (+600 commission → 1500 on a ৳7000 bill) and used ৳500 of parts.
-    const { service, tx } = build({ totalPrice: 7000, adminCommission: 1500, commissionRate: 30 }, { approvedSoFar: 2000 });
-    await service.approve('c1', { items: [{ label: 'Valve', amount: 500 }] }, ADMIN);
+    const { service, tx } = build(
+      { totalPrice: 7000, adminCommission: 1500, commissionRate: 30 },
+      { approvedSoFar: 2000 },
+    );
+    await service.approve(
+      'c1',
+      { items: [{ label: 'Valve', amount: 500 }] },
+      ADMIN,
+    );
     // 30% of (7000 − 2000 − 500) = 1350: the extra work is commissioned on its profit too (2000 − 500 = 1500 → 450).
-    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { adminCommission: 1350 } });
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: { walletBalance: { increment: 150 } } }));
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: { adminCommission: 1350 },
+    });
+    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { walletBalance: { increment: 150 } } }),
+    );
   });
 
   it('refuses approved costs that with the earlier ones exceed the bill', async () => {
     const { service } = build({}, { approvedSoFar: 4500 });
-    await expect(service.approve('c1', reviewed, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.approve('c1', reviewed, ADMIN)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 
   it('lowers the commission to the rate of (total - approved costs) and gives a cash job the difference back', async () => {
     const { service, tx } = build();
     await service.approve('c1', reviewed, ADMIN);
-    expect(tx.orderExpenseClaim.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: 'APPROVED', approvedTotal: 2000, commissionBefore: 500, commissionAfter: 300, reviewedById: ADMIN.id }),
-    }));
-    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { adminCommission: 300 } });
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: { walletBalance: { increment: 200 } } }));
+    expect(tx.orderExpenseClaim.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'APPROVED',
+          approvedTotal: 2000,
+          commissionBefore: 500,
+          commissionAfter: 300,
+          reviewedById: ADMIN.id,
+        }),
+      }),
+    );
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: { adminCommission: 300 },
+    });
+    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { walletBalance: { increment: 200 } } }),
+    );
   });
 
   it('only changes the commission of an online job settled before wallet credits (the platform kept it)', async () => {
     const { service, tx } = build({ paymentAndTip: { paymentMode: 'BKASH' } });
     await service.approve('c1', reviewed, ADMIN);
-    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { adminCommission: 300 } });
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: { adminCommission: 300 },
+    });
     expect(tx.providerProfile.update).not.toHaveBeenCalled();
   });
 
   it('refunds the commission difference to the wallet of an online job whose commission left the wallet', async () => {
-    const { service, tx } = build({ paymentAndTip: { paymentMode: 'BKASH' } }, { walletCredits: 1 });
+    const { service, tx } = build(
+      { paymentAndTip: { paymentMode: 'BKASH' } },
+      { walletCredits: 1 },
+    );
     await service.approve('c1', reviewed, ADMIN);
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: { walletBalance: { increment: 200 } } }));
+    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { walletBalance: { increment: 200 } } }),
+    );
   });
 
-  it("holds the refunded commission of an online job with the rest of its money until clearance", async () => {
+  it('holds the refunded commission of an online job with the rest of its money until clearance', async () => {
     // ৳6000 job paid by bKash: credit 6400 clearing. ৳2000 of parts approved → ৳200 back, which must clear with it.
-    const { service, tx } = build({ paymentAndTip: { paymentMode: 'BKASH' } }, { walletCredits: 1 });
+    const { service, tx } = build(
+      { paymentAndTip: { paymentMode: 'BKASH' } },
+      { walletCredits: 1 },
+    );
     await service.approve('c1', reviewed, ADMIN);
-    expect(tx.walletCredit.update).toHaveBeenCalledWith({ where: { id: 'credit1' }, data: { amount: { increment: 200 } } });
+    expect(tx.walletCredit.update).toHaveBeenCalledWith({
+      where: { id: 'credit1' },
+      data: { amount: { increment: 200 } },
+    });
   });
 
   it('adds nothing to clearance for a cash job: the refund only lowers its due', async () => {
@@ -166,13 +275,21 @@ describe('admin approval', () => {
 
   it('refuses costs above the order total', async () => {
     const { service } = build();
-    await expect(service.approve('c1', { items: [{ label: 'Parts', amount: 6000 }] }, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.approve(
+        'c1',
+        { items: [{ label: 'Parts', amount: 6000 }] },
+        ADMIN,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('applies a claim once even on a double click', async () => {
     const { service, tx } = build();
     tx.orderExpenseClaim.updateMany.mockResolvedValue({ count: 0 });
-    await expect(service.approve('c1', reviewed, ADMIN)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.approve('c1', reviewed, ADMIN)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
     expect(tx.order.update).not.toHaveBeenCalled();
   });
 });

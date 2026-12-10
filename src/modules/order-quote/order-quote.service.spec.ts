@@ -27,6 +27,8 @@ const order = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const notifier = { notifyOrder: jest.fn(), notifyOthers: jest.fn() };
+
 function setup(
   orderRow = order(),
   quote: Record<string, unknown> | null = {
@@ -54,7 +56,7 @@ function setup(
     },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
-  return { service: new OrderQuoteService(prisma as never), prisma, tx };
+  return { service: new OrderQuoteService(prisma as never, notifier as never), prisma, tx };
 }
 
 describe('OrderQuoteService', () => {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ChatGateway } from '../chat/chat.gateway';
 import { ChatModule } from '../chat/chat.module';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
@@ -9,7 +10,7 @@ import { OrderCounselorService } from './order-counselor.service';
 import { CounselorReportService } from './counselor-report.service';
 
 @Module({
-  imports: [PrismaModule, ChatModule],
+  imports: [PrismaModule, ChatModule, NotificationsModule],
   controllers: [OrderCounselorController],
   providers: [
     OrderCounselorService,

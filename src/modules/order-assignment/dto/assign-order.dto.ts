@@ -1,4 +1,11 @@
-import { IsIn, IsOptional, IsString, IsUUID, Matches, ValidateIf } from 'class-validator';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  ValidateIf,
+} from 'class-validator';
 
 /** OFFER: the provider may accept or decline. ASSIGN: the order is theirs at once. */
 export const ASSIGNMENT_MODES = ['OFFER', 'ASSIGN'] as const;
@@ -9,7 +16,10 @@ export class AssignOrderDto {
    * A provider profile id (not a user id), as in the assignable-providers list. Needed for ASSIGN only: an OFFER goes
    * out the system's way (the next group of providers at a time), so a provider sent with it is ignored.
    */
-  @ValidateIf((dto: AssignOrderDto) => dto.mode === 'ASSIGN' || dto.providerId !== undefined)
+  @ValidateIf(
+    (dto: AssignOrderDto) =>
+      dto.mode === 'ASSIGN' || dto.providerId !== undefined,
+  )
   @IsUUID()
   providerId?: string;
 
@@ -21,7 +31,9 @@ export class AssignOrderDto {
    * with the customer when sending it on. Optional otherwise (the order keeps the customer's choice).
    */
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'scheduledDate must be YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'scheduledDate must be YYYY-MM-DD',
+  })
   scheduledDate?: string;
 
   @IsOptional()

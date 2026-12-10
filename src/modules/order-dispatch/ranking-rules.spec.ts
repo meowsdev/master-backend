@@ -42,7 +42,9 @@ describe('factor values', () => {
     expect(values.successScore).toBeCloseTo(0.8);
     expect(values.punctuality).toBeCloseTo(0.9);
     // No timed order yet: middling, neither punished nor favoured.
-    expect(factorValues({ ...base, punctuality: null }, 90).punctuality).toBe(0.5);
+    expect(factorValues({ ...base, punctuality: null }, 90).punctuality).toBe(
+      0.5,
+    );
     expect(values.rating).toBeCloseTo(0.9);
     expect(values.level).toBeCloseTo(1 / 3);
     expect(values.experience).toBeCloseTo(0.4);

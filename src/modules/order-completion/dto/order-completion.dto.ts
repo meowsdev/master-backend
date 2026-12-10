@@ -1,6 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
 import { ExpenseItemDto } from '../../order-expense-claim/dto/expense-claim.dto';
 
 export const COMPLETION_PAYMENT_MODES = ['CASH', 'ONLINE'] as const;
@@ -33,7 +46,9 @@ export class CompleteOrderDto {
   billAmount?: number;
 
   /** What was done, in the provider's / technician's words; shown in the order's status history. Optional for older apps. */
-  @ApiPropertyOptional({ example: 'কম্প্রেসার ক্যাপাসিটর বদলানো হয়েছে, এসি ঠান্ডা হচ্ছে।' })
+  @ApiPropertyOptional({
+    example: 'কম্প্রেসার ক্যাপাসিটর বদলানো হয়েছে, এসি ঠান্ডা হচ্ছে।',
+  })
   @IsOptional()
   @IsString()
   @MinLength(3)
@@ -52,7 +67,9 @@ export class CompleteOrderDto {
 
 export class FinishRevisionDto {
   /** Why the order came back after it was completed, in the provider's / technician's words. */
-  @ApiProperty({ example: 'Gas pressure was low; the first service missed a small leak.' })
+  @ApiProperty({
+    example: 'Gas pressure was low; the first service missed a small leak.',
+  })
   @IsString()
   @MinLength(5)
   @MaxLength(1000)
