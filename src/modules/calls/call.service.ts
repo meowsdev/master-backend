@@ -44,6 +44,8 @@ interface ActiveCall {
   kind: CallKind;
   title: string;
   caller: { userId: string; name: string; photo?: string | null };
+  /** DIRECT: the side that was called, as the caller sees them (CallScopeAccess.peer). */
+  peer?: { name: string; photo?: string | null } | null;
   createdAt: Date;
   startedAt: Date | null;
   maxParticipants: number;
@@ -147,6 +149,7 @@ export class CallService implements OnModuleDestroy {
         name: access.displayName,
         photo: access.displayPhoto ?? null,
       },
+      peer: access.peer ?? null,
       createdAt: new Date(),
       startedAt: null,
       maxParticipants: access.maxParticipants,
@@ -613,6 +616,7 @@ export class CallService implements OnModuleDestroy {
       kind: call.kind,
       title: call.title,
       caller: call.caller,
+      peer: call.peer ?? null,
       createdAt: call.createdAt.toISOString(),
       startedAt: call.startedAt?.toISOString() ?? null,
       maxParticipants: call.maxParticipants,

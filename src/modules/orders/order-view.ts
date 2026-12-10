@@ -177,12 +177,16 @@ interface PeopleSource {
 }
 
 /**
- * The order's people, each with the id their profile is opened by (owner, 2026-12-10). The customer, the provider and
- * the technician are already named in the response, so they are in it for everyone. Who in the office looks after the
+ * The order's people, each with the id their profile is opened by (owner, 2026-12-10). The customer is in it for
+ * everyone, and the provider and technician once one has really taken the order (isAccepted). Who in the office looks after the
  * order (the counselor, and an office account that made it) is office information: staff see it, so do the provider
  * and technician on the order (they need their counselor to hand a customer over), never the customer.
  */
-export function buildOrderPeople(order: PeopleSource, viewer: Viewer): OrderPerson[] {
+export function buildOrderPeople(
+  order: PeopleSource,
+  viewer: Viewer,
+  isAccepted = true,
+): OrderPerson[] {
   const people: OrderPerson[] = [];
   const add = (role: OrderPersonRole, user: NamedUser | null | undefined, name?: string | null) => {
     if (!user?.id) return;
@@ -190,8 +194,15 @@ export function buildOrderPeople(order: PeopleSource, viewer: Viewer): OrderPers
   };
 
   add('CUSTOMER', order.customer?.user);
-  add('PROVIDER', order.provider?.user, order.provider?.companyName?.trim() || null);
-  add('TECHNICIAN', order.technician?.user);
+  /*
+   * Until a provider takes the order, the row's provider is only a stand-in the database needs (an Unassigned or
+   * offered order has nobody). Nobody from the partner side goes on the avatar row then (owner, 2026-12-10): staff
+   * add the provider later, and until then the row is the office and the customer.
+   */
+  if (isAccepted) {
+    add('PROVIDER', order.provider?.user, order.provider?.companyName?.trim() || null);
+    add('TECHNICIAN', order.technician?.user);
+  }
 
   const isStaffViewer = Boolean(viewer?.role && isOrderStaff(viewer.role as UserRole));
   const isWorkerOnOrder =
@@ -236,7 +247,7 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     /** Arrival / work deadlines and lateness (order-timing); null for untimed or untaken orders. */
     timing: safeTiming(order),
     /** The avatar row's people (header and order card), each already filtered for this viewer. */
-    people: buildOrderPeople(order as PeopleSource, viewer),
+    people: buildOrderPeople(order as PeopleSource, viewer, isOrderAccepted(source)),
     // The counselor relation is only loaded to build `people`; it never goes out on its own.
     counselor: undefined,
     ...creatorView(order),

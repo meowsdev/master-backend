@@ -46,18 +46,25 @@ export class SupportCallScope implements CallScopeResolver {
     if (!isStaff && thread.memberId !== user.id)
       throw new ForbiddenException('This conversation is not yours');
 
+    const memberName =
+      thread.member?.name?.trim() ||
+      (isStaff ? 'Member' : user.name?.trim() || 'Member');
+
+    // Staff are "Support" to the member, so they show the company logo, as the support chat does.
+    const company = await this.prisma.companyProfile.findUnique({
+      where: { id: 'default' },
+      select: { logoUrl: true },
+    });
+
     if (isStaff) {
-      // Staff are "Support" to the member, so they show the company logo, as the support chat does.
-      const company = await this.prisma.companyProfile.findUnique({
-        where: { id: 'default' },
-        select: { logoUrl: true },
-      });
       return {
         ringUserIds: [thread.memberId],
         title: 'Support',
         maxParticipants: 2,
         displayName: 'Support',
         displayPhoto: company?.logoUrl ?? null,
+        // The staff member's own card shows who they are calling, not "Support" (owner, 2026-12-10).
+        peer: { name: memberName, photo: thread.member?.profilePhoto ?? null },
       };
     }
 
@@ -72,14 +79,14 @@ export class SupportCallScope implements CallScopeResolver {
     const handlerId = await this.supportChat.activeHandlerId(threadId);
     // Handled by someone who can still take calls: only they ring. Otherwise every support staff member, as before.
     const ringIds = handlerId && staff.some((person) => person.id === handlerId) ? [handlerId] : staff.map((person) => person.id);
-    const memberName =
-      thread.member?.name?.trim() || user.name?.trim() || 'Member';
     return {
       ringUserIds: ringIds,
       title: `Support call · ${memberName}`,
       maxParticipants: 2,
       displayName: memberName,
       displayPhoto: thread.member?.profilePhoto ?? null,
+      // The member's own card shows Support (the company logo), never their own name.
+      peer: { name: 'Support', photo: company?.logoUrl ?? null },
     };
   }
 

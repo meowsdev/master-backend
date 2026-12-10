@@ -39,6 +39,11 @@ export interface CallScopeAccess {
   displayName: string;
   /** This user's picture in the call (profile photo; staff in a support call show the company logo). null = initial. */
   displayPhoto?: string | null;
+  /**
+   * DIRECT calls: the other side, as the caller should see them while it rings (the member's name and photo when
+   * staff call out; "Support" and the company logo when a member calls in). Left out for GROUP calls.
+   */
+  peer?: { name: string; photo?: string | null };
 }
 
 /**
@@ -84,6 +89,8 @@ export interface CallSummary {
   kind: CallKind;
   title: string;
   caller: { userId: string; name: string; photo?: string | null };
+  /** DIRECT calls: who the caller called, for the caller's own card while it rings. */
+  peer?: { name: string; photo?: string | null } | null;
   createdAt: string;
   /** When a second person joined; null while it is still only ringing. */
   startedAt: string | null;
