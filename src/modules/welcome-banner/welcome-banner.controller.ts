@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Delete,
   Get,
@@ -59,7 +60,7 @@ export class AdminWelcomeBannerController {
   @Post()
   @ApiOperation({
     summary:
-      'Add a slide: file = image / video / audio, cover = optional picture for audio',
+      'Add a slide: file = image / audio (cover = optional picture for audio), or youtubeUrl = a YouTube link for a video',
   })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -72,11 +73,12 @@ export class AdminWelcomeBannerController {
         limits: { fileSize: WELCOME_MEDIA_MAX_BYTES.VIDEO },
         storage: memoryStorage(),
         fileFilter: (_req, file, done) => {
-          const isAllowed = /^(image|video|audio)\//.test(file.mimetype);
+          // Video is not uploaded any more (it is a YouTube link), so only pictures and audio are taken.
+          const isAllowed = /^(image|audio)\//.test(file.mimetype);
           done(
             isAllowed
               ? null
-              : new BadRequestException('শুধু ছবি, ভিডিও বা অডিও দেওয়া যাবে।'),
+              : new BadRequestException('শুধু ছবি বা অডিও দেওয়া যাবে।'),
             isAllowed,
           );
         },
@@ -86,12 +88,14 @@ export class AdminWelcomeBannerController {
   create(
     @UploadedFiles()
     files: { file?: UploadedMedia[]; cover?: UploadedMedia[] } | undefined,
+    @Body() body: { youtubeUrl?: string } | undefined,
     @Req() req: { user: { id: string } },
   ) {
     return this.banners.create(
       req.user.id,
       files?.file?.[0],
       files?.cover?.[0],
+      body?.youtubeUrl,
     );
   }
 

@@ -71,6 +71,40 @@ export function detectWelcomeMedia(
   return null;
 }
 
+/**
+ * A YouTube link an admin pasted → the canonical watch URL we store, or null if it is not YouTube.
+ * Accepts watch?v=, youtu.be/, /shorts/, /embed/ and /live/ links, with or without extra query parameters.
+ * Only the 11-character video id is kept, so nothing else from the pasted link is stored or shown.
+ */
+export function parseYouTubeUrl(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.length > 300) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(
+      trimmed.startsWith('http') ? trimmed : `https://${trimmed}`,
+    );
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+  const path = parsed.pathname.split('/').filter(Boolean);
+  let id: string | null = null;
+  if (host === 'youtu.be') id = path[0] ?? null;
+  else if (
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtube-nocookie.com'
+  ) {
+    if (path[0] === 'watch') id = parsed.searchParams.get('v');
+    else if (['shorts', 'embed', 'live', 'v'].includes(path[0] ?? ''))
+      id = path[1] ?? null;
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id)
+    ? `https://www.youtube.com/watch?v=${id}`
+    : null;
+}
+
 const OWN_FILE =
   /^\/uploads\/welcome-media\/[0-9a-f-]{36}\.(jpg|png|webp|mp4|webm|m4a|ogg|wav|mp3)$/;
 /** Only our own uploads are ever deleted from disk. */

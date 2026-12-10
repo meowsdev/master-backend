@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   detectWelcomeMedia,
   isWelcomeMediaUrl,
+  parseYouTubeUrl,
   WELCOME_BANNER_MAX,
   WELCOME_BANNER_PUBLIC_LIMIT,
   WELCOME_MEDIA_DIR,
@@ -32,8 +33,10 @@ const SELECT = {
 } as const;
 
 /**
- * The logged-out welcome banner: slides (image, video, or audio with a cover picture) uploaded by an admin. Guests
- * see the newest WELCOME_BANNER_PUBLIC_LIMIT; at most WELCOME_BANNER_MAX are kept, so an admin deletes one to add more.
+ * The logged-out welcome banner: slides added by an admin — an uploaded picture, an uploaded audio (with an optional
+ * cover picture), or a YouTube link for a video (kind VIDEO, the watch URL in `url`; nothing is uploaded for it).
+ * Guests see the newest WELCOME_BANNER_PUBLIC_LIMIT; at most WELCOME_BANNER_MAX are kept, so an admin deletes one to
+ * add more. Video files uploaded before 2026-12-10 still play; only new video uploads are refused.
  */
 @Injectable()
 export class WelcomeBannerService {
@@ -61,13 +64,37 @@ export class WelcomeBannerService {
     adminId: string,
     file: UploadedMedia | undefined,
     cover: UploadedMedia | undefined,
+    youtubeUrl?: string,
   ) {
+    // A video is a YouTube link (no upload); pictures and audio are still files.
+    if (youtubeUrl?.trim()) {
+      const watchUrl = parseYouTubeUrl(youtubeUrl);
+      if (!watchUrl)
+        throw new BadRequestException(
+          'ঠিক YouTube লিংক দিন (youtube.com/watch?v=... বা youtu.be/...)।',
+        );
+      await this.guardCount();
+      return this.prisma.welcomeBanner.create({
+        data: {
+          kind: 'VIDEO',
+          url: watchUrl,
+          coverUrl: null,
+          createdById: adminId,
+        },
+        select: SELECT,
+      });
+    }
     if (!file?.buffer?.length)
       throw new BadRequestException('একটা ছবি, ভিডিও বা অডিও বেছে নিন।');
     const media = detectWelcomeMedia(file.buffer, file.mimetype);
     if (!media)
       throw new BadRequestException(
-        'শুধু JPG/PNG/WebP ছবি, MP4/WebM ভিডিও বা MP3/M4A/OGG/WAV অডিও দেওয়া যাবে।',
+        'শুধু JPG/PNG/WebP ছবি বা MP3/M4A/OGG/WAV অডিও দেওয়া যাবে।',
+      );
+    // Video is no longer uploaded (owner, 2026-12-10): a video slide is a YouTube link.
+    if (media.kind === 'VIDEO')
+      throw new BadRequestException(
+        'ভিডিও আপলোড করা যায় না; YouTube লিংক দিন।',
       );
     if (file.size > WELCOME_MEDIA_MAX_BYTES[media.kind]) {
       throw new BadRequestException(
@@ -87,11 +114,7 @@ export class WelcomeBannerService {
           'কভার হবে 5 MB-এর মধ্যে একটা JPG/PNG/WebP ছবি।',
         );
     }
-    const count = await this.prisma.welcomeBanner.count();
-    if (count >= WELCOME_BANNER_MAX)
-      throw new BadRequestException(
-        `সর্বোচ্চ ${WELCOME_BANNER_MAX}টা রাখা যায়। নতুন দিতে একটা পুরোনো মুছুন।`,
-      );
+    await this.guardCount();
 
     await mkdir(WELCOME_MEDIA_DIR, { recursive: true });
     const url = await this.save(file.buffer, media.extension);
@@ -121,6 +144,15 @@ export class WelcomeBannerService {
       );
     }
     return { id };
+  }
+
+  /** At most WELCOME_BANNER_MAX slides are kept, whatever kind they are. */
+  private async guardCount() {
+    const count = await this.prisma.welcomeBanner.count();
+    if (count >= WELCOME_BANNER_MAX)
+      throw new BadRequestException(
+        `সর্বোচ্চ ${WELCOME_BANNER_MAX}টা রাখা যায়। নতুন দিতে একটা পুরোনো মুছুন।`,
+      );
   }
 
   private async save(buffer: Buffer, extension: string) {

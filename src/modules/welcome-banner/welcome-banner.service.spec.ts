@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { detectWelcomeMedia, isWelcomeMediaUrl } from './welcome-media';
+import {
+  detectWelcomeMedia,
+  isWelcomeMediaUrl,
+  parseYouTubeUrl,
+} from './welcome-media';
 import { WelcomeBannerService } from './welcome-banner.service';
 
 jest.mock('fs/promises', () => ({
@@ -55,6 +59,27 @@ describe('welcome media', () => {
     expect(detectWelcomeMedia(Buffer.from('<html>'), 'image/png')).toBeNull();
   });
 
+  it('reads a video id out of every YouTube link shape, and nothing else', () => {
+    for (const link of [
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=x',
+      'youtu.be/dQw4w9WgXcQ',
+      'https://m.youtube.com/shorts/dQw4w9WgXcQ',
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+      '  https://www.youtube.com/live/dQw4w9WgXcQ  ',
+    ])
+      expect(parseYouTubeUrl(link)).toBe(
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      );
+    for (const link of [
+      '',
+      'https://vimeo.com/123456',
+      'https://www.youtube.com/watch?v=short',
+      'https://evil.com/youtube.com/watch?v=dQw4w9WgXcQ',
+      'javascript:alert(1)',
+    ])
+      expect(parseYouTubeUrl(link)).toBeNull();
+  });
+
   it('only treats its own uploads as deletable files', () => {
     expect(
       isWelcomeMediaUrl(
@@ -74,20 +99,40 @@ describe('WelcomeBannerService', () => {
     );
   });
 
-  it('saves a video slide', async () => {
+  it('saves a video slide from a YouTube link, and refuses a video upload', async () => {
     const { service } = build();
     const slide = await service.create(
       'admin',
-      { buffer: mp4, mimetype: 'video/mp4', size: mp4.length },
       undefined,
+      undefined,
+      'https://youtu.be/dQw4w9WgXcQ?t=30',
     );
-    expect(slide).toMatchObject({ kind: 'VIDEO', coverUrl: null });
-    expect((slide as { url: string }).url).toMatch(
-      /^\/uploads\/welcome-media\/[0-9a-f-]{36}\.mp4$/,
-    );
+    expect(slide).toMatchObject({
+      kind: 'VIDEO',
+      coverUrl: null,
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    });
+    await expect(
+      build().service.create(
+        'admin',
+        { buffer: mp4, mimetype: 'video/mp4', size: mp4.length },
+        undefined,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      build().service.create('admin', undefined, undefined, 'not a link'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      build(10).service.create(
+        'admin',
+        undefined,
+        undefined,
+        'https://youtu.be/dQw4w9WgXcQ',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('keeps at most ten and refuses a fake file or a cover on a video', async () => {
+  it('keeps at most ten and refuses a fake file or a cover on a picture', async () => {
     await expect(
       build(10).service.create(
         'admin',
@@ -105,7 +150,7 @@ describe('WelcomeBannerService', () => {
     await expect(
       build().service.create(
         'admin',
-        { buffer: mp4, mimetype: 'video/mp4', size: 12 },
+        { buffer: jpeg, mimetype: 'image/jpeg', size: 8 },
         { buffer: jpeg, mimetype: 'image/jpeg', size: 8 },
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
