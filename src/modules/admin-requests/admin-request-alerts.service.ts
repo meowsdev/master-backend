@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
+import { NotificationsService } from '../notifications/notifications.service';
 import { DUE_CASH_STATUS } from '../provider-wallet/due-cash.service';
 
 /** Who asks for the counts or the list. Without one (old callers), everything is counted, as for an admin. */
@@ -32,6 +33,13 @@ export interface AdminRequestAlert {
   /** One short line for the popup, e.g. "কাজ শেষ · #A1B2C3 · Provaider". */
   text?: string;
 }
+
+/** The first words of an admin's bell line, by the kind of request. */
+const ADMIN_REQUEST_TITLE: Record<AdminRequestKind, string> = {
+  STATUS: 'নতুন রিকোয়েস্ট',
+  WITHDRAWAL: 'নতুন উইথড্র রিকোয়েস্ট',
+  EXPENSE: 'নতুন খরচের অনুরোধ',
+};
 
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
 
@@ -58,6 +66,7 @@ export class AdminRequestAlertsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
@@ -72,7 +81,9 @@ export class AdminRequestAlertsService {
   private dueCashWhere(viewer?: RequestViewer) {
     return {
       status: DUE_CASH_STATUS.PENDING,
-      ...(viewer && viewer.role !== UserRole.ADMIN ? { receiverId: viewer.id } : {}),
+      ...(viewer && viewer.role !== UserRole.ADMIN
+        ? { receiverId: viewer.id }
+        : {}),
     };
   }
 
@@ -318,7 +329,7 @@ export class AdminRequestAlertsService {
 
   // ---- Answers: tell whoever asked ----
 
-  async statusRequestDecided(requestId: string, deciderId: string | null) {
+  async statusRequestDecided(requestId: string) {
     await this.safely('status decision message', async () => {
       const request = await this.prisma.orderStatusRequest.findUnique({
         where: { id: requestId },
@@ -337,11 +348,14 @@ export class AdminRequestAlertsService {
       const isApproved = request.state === 'APPROVED';
       const head = `অর্ডার #${request.order.referenceCode}: আপনার "${label}" অনুরোধ ${isApproved ? 'অনুমোদন করা হয়েছে' : 'বাতিল করা হয়েছে'}।`;
       const note = request.decisionNote?.trim();
-      await this.toMember(
-        request.requestedById,
-        note ? `${head}\n${isApproved ? 'নোট' : 'কারণ'}: ${note}` : head,
-        deciderId,
-      );
+      // The bell, not the Support chat (owner, 2026-12-10): Support stays a real conversation.
+      await this.notifications.notify({
+        userId: request.requestedById,
+        type: 'STATUS_REQUEST',
+        title: head,
+        body: note ? `${isApproved ? 'নোট' : 'কারণ'}: ${note}` : null,
+        orderId: request.orderId,
+      });
       await this.toAdmins({
         kind: 'STATUS',
         action: 'ANSWERED',
@@ -396,13 +410,25 @@ export class AdminRequestAlertsService {
   // ---- Plumbing ----
 
   private async toAdmins(alert: AdminRequestAlert) {
-    if (!this.events) return;
     const admins = await this.prisma.user.findMany({
       where: { role: UserRole.ADMIN },
       select: { id: true },
     });
-    for (const admin of admins)
-      this.events.publishToUser(admin.id, ADMIN_REQUEST_EVENT, alert);
+    for (const admin of admins) {
+      this.events?.publishToUser(admin.id, ADMIN_REQUEST_EVENT, alert);
+      // A waiting request is also kept in the admin's bell, so one that came in while they were away is still
+      // there, unread, with the order behind it (owner, 2026-12-10).
+      if (alert.action === 'CREATED' && alert.text)
+        await this.notifications.notify({
+          userId: admin.id,
+          type: alert.kind === 'WITHDRAWAL' ? 'WITHDRAWAL' : 'STATUS_REQUEST',
+          title: `${ADMIN_REQUEST_TITLE[alert.kind]}: ${alert.text}`,
+          body: alert.orderId
+            ? 'অনুমোদনের অপেক্ষায়। দেখতে এখানে চাপুন।'
+            : 'অনুমোদনের অপেক্ষায়।',
+          orderId: alert.orderId ?? null,
+        });
+    }
   }
 
   /** A message in the member's Support chat (they read it later even if offline), and the usual live Support alert. */

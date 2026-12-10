@@ -20,10 +20,19 @@ export const AUDIENCE_ROLES = [
   'CUSTOMER',
   'PROVIDER',
   'TECHNICIAN',
+  'COUNSELOR',
+  /** Every office account: admin, manager, support, HR and counselor. */
+  'STAFF',
+  /** Customers, providers and technicians (what "সবাই" has always meant here). */
   'ALL',
+  /** Every account of every role, office staff included. */
+  'EVERYONE',
 ] as const;
 export const VERIFICATIONS = ['ALL', 'VERIFIED', 'UNVERIFIED'] as const;
 export const PICK_MODES = ['ALL', 'TOP', 'SELECTED'] as const;
+/** Where it lands: the person's Support chat, or their notification bell. */
+export const BROADCAST_CHANNELS = ['MESSAGE', 'NOTIFICATION'] as const;
+export type BroadcastChannel = (typeof BROADCAST_CHANNELS)[number];
 export type AudienceRole = (typeof AUDIENCE_ROLES)[number];
 export type Verification = (typeof VERIFICATIONS)[number];
 export type PickMode = (typeof PICK_MODES)[number];
@@ -73,6 +82,17 @@ export class BroadcastAudienceDto {
 }
 
 export class CreateBroadcastDto extends BroadcastAudienceDto {
+  @ApiPropertyOptional({ enum: BROADCAST_CHANNELS, default: 'MESSAGE' })
+  @IsOptional()
+  @IsIn(BROADCAST_CHANNELS)
+  channel?: BroadcastChannel;
+
+  @ApiPropertyOptional({ description: 'NOTIFICATION only: its one-line title' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  title?: string;
+
   @ApiProperty()
   @IsString()
   @IsNotEmpty()

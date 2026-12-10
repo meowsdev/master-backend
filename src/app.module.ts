@@ -53,6 +53,7 @@ import { OrderTimingModule } from './modules/order-timing/order-timing.module';
 import { BroadcastModule } from './modules/broadcast/broadcast.module';
 import { WelcomeBannerModule } from './modules/welcome-banner/welcome-banner.module';
 import { AdminRequestsModule } from './modules/admin-requests/admin-requests.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CallsModule } from './modules/calls/calls.module';
 
 @Module({
@@ -69,6 +70,7 @@ import { CallsModule } from './modules/calls/calls.module';
     BroadcastModule,
     WelcomeBannerModule,
     AdminRequestsModule,
+    NotificationsModule,
     ChatModule,
     SupportChatModule,
     CallsModule,

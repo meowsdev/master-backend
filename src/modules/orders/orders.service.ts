@@ -914,7 +914,7 @@ export class OrdersService {
   /** Admin (or the hour's auto-approval): approve a waiting request; then whoever asked is told, and admins' counts refresh. */
   async approveStatusRequest(requestId: string, admin: { id: string; role: UserRole; name?: string | null }, edits: ApproveStatusRequestDto = {}) {
     const result = await this.approveWaitingRequest(requestId, admin, edits);
-    void this.alerts?.statusRequestDecided(requestId, admin.id || null);
+    void this.alerts?.statusRequestDecided(requestId);
     return result;
   }
 
@@ -1121,7 +1121,7 @@ export class OrdersService {
       data: { state: 'REJECTED', decidedById: admin.id, decidedByName: admin.name ?? null, decidedAt: new Date(), decisionNote },
     });
     if (rejected.count === 0) throw new ConflictException('This request was already answered, or does not exist');
-    void this.alerts?.statusRequestDecided(requestId, admin.id || null);
+    void this.alerts?.statusRequestDecided(requestId);
     const request = await this.prisma.orderStatusRequest.findUniqueOrThrow({ where: { id: requestId }, select: { orderId: true } });
     return this.findOne(request.orderId);
   }

@@ -27,6 +27,7 @@ function build(
     person('c2', 'CUSTOMER'),
     person('c3', 'CUSTOMER'),
   ],
+  storedExtra: Record<string, unknown> = {},
 ) {
   let messageNo = 0;
   const tx = {
@@ -55,6 +56,9 @@ function build(
     viaSms: true,
     appSent: 0,
     createdAt: new Date(),
+    channel: 'MESSAGE',
+    title: null,
+    ...storedExtra,
   };
   const prisma = {
     user: { findMany: jest.fn().mockResolvedValue(people) },
@@ -81,14 +85,21 @@ function build(
       findMany: jest.fn().mockResolvedValue([{ id: 'b1' }]),
     },
     supportMessage: { findMany: jest.fn().mockResolvedValue([]) },
+    notification: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
+  const notifications = { notify: jest.fn().mockResolvedValue({ id: 'n1' }) };
   return {
     prisma,
     tx,
     events,
-    service: new BroadcastService(prisma as never, events),
+    notifications,
+    service: new BroadcastService(
+      prisma as never,
+      notifications as never,
+      events,
+    ),
   };
 }
 
@@ -203,6 +214,91 @@ describe('BroadcastService', () => {
     prisma.broadcast.updateMany.mockResolvedValue({ count: 0 });
     await expect(service.sendDue()).resolves.toBe(0);
     expect(tx.supportMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('sends a NOTIFICATION broadcast to the bell, not the Support chat', async () => {
+    const { service, prisma, tx, notifications } = build(undefined, {
+      channel: 'NOTIFICATION',
+      title: 'এই সপ্তাহে ২০% ছাড়',
+      viaSms: false,
+    });
+    await expect(service.sendDue()).resolves.toBe(1);
+    expect(tx.supportMessage.create).not.toHaveBeenCalled();
+    expect(notifications.notify).toHaveBeenCalledTimes(3);
+    expect(notifications.notify).toHaveBeenCalledWith({
+      userId: 'c2',
+      type: 'INFO',
+      title: 'এই সপ্তাহে ২০% ছাড়',
+      body: 'অফার!',
+    });
+    expect(prisma.broadcast.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher
+        data: expect.objectContaining({ status: 'SENT', appSent: 3 }),
+      }),
+    );
+  });
+
+  it('skips people who already have that notification when a half-sent one resumes', async () => {
+    const { service, prisma, notifications } = build(undefined, {
+      channel: 'NOTIFICATION',
+      title: 'এই সপ্তাহে ২০% ছাড়',
+    });
+    prisma.notification.findMany.mockResolvedValue([{ userId: 'c2' }]);
+    await service.sendDue();
+    expect(notifications.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('a notification needs a title', async () => {
+    const { service } = build();
+    await expect(
+      service.create('admin', {
+        audienceRole: 'CUSTOMER',
+        channel: 'NOTIFICATION',
+        message: 'hi',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('asks for office accounts when the audience is STAFF, and for everyone with EVERYONE', async () => {
+    const { service, prisma } = build();
+    await service.resolveRecipients({ audienceRole: 'STAFF' });
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              role: {
+                in: ['ADMIN', 'MANAGER', 'SUPPORT', 'HR', 'COUNSELOR'],
+              },
+            },
+          ]) as unknown,
+        },
+      }),
+    );
+    await service.resolveRecipients({ audienceRole: 'EVERYONE' });
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            {
+              role: {
+                in: [
+                  'CUSTOMER',
+                  'PROVIDER',
+                  'TECHNICIAN',
+                  'ADMIN',
+                  'MANAGER',
+                  'SUPPORT',
+                  'HR',
+                  'COUNSELOR',
+                ],
+              },
+            },
+          ]) as unknown,
+        },
+      }),
+    );
   });
 
   it('only cancels one that has not started', async () => {

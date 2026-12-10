@@ -35,11 +35,17 @@ function build() {
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
+  const notifications = { notify: jest.fn().mockResolvedValue({ id: 'n1' }) };
   return {
     prisma,
     tx,
     events,
-    service: new AdminRequestAlertsService(prisma as never, events),
+    notifications,
+    service: new AdminRequestAlertsService(
+      prisma as never,
+      notifications as never,
+      events,
+    ),
   };
 }
 
@@ -166,8 +172,8 @@ describe('AdminRequestAlertsService', () => {
     expect(sentTo).toContainEqual(['a1', 'adminRequest']);
   });
 
-  it('tells the requester why a request was rejected', async () => {
-    const { service, prisma, tx } = build();
+  it('tells the requester why a request was rejected, as a notification', async () => {
+    const { service, prisma, tx, notifications } = build();
     prisma.orderStatusRequest.findUnique.mockResolvedValue({
       orderId: 'o1',
       requestedById: 'p1',
@@ -177,15 +183,37 @@ describe('AdminRequestAlertsService', () => {
       decisionNote: 'কাস্টমার রাজি নয়',
       order: { referenceCode: 'AB12CD' },
     });
-    await service.statusRequestDecided('r1', 'a1');
-    expect(tx.supportMessage.create).toHaveBeenCalledWith({
-      data: {
-        threadId: 't1',
-        senderId: 'a1',
-        text: 'অর্ডার #AB12CD: আপনার "Hold" অনুরোধ বাতিল করা হয়েছে।\nকারণ: কাস্টমার রাজি নয়',
-      },
-      select: { id: true, createdAt: true },
+    await service.statusRequestDecided('r1');
+    expect(notifications.notify).toHaveBeenCalledWith({
+      userId: 'p1',
+      type: 'STATUS_REQUEST',
+      title: 'অর্ডার #AB12CD: আপনার "Hold" অনুরোধ বাতিল করা হয়েছে।',
+      body: 'কারণ: কাস্টমার রাজি নয়',
+      orderId: 'o1',
     });
+    // Nothing is written into the member's Support chat any more (owner, 2026-12-10).
+    expect(tx.supportMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a new request in every admin\u2019s bell, with its order', async () => {
+    const { service, prisma, notifications } = build();
+    prisma.orderStatusRequest.findUnique.mockResolvedValue({
+      orderId: 'o1',
+      toStatus: 'COMPLETED',
+      onHold: false,
+      requestedByName: 'Provaider',
+      order: { referenceCode: 'AB12CD' },
+    });
+    await service.statusRequestCreated('r1');
+    expect(notifications.notify).toHaveBeenCalledTimes(2);
+    expect(notifications.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'a1',
+        type: 'STATUS_REQUEST',
+        title: 'নতুন রিকোয়েস্ট: কাজ শেষ · #AB12CD · Provaider',
+        orderId: 'o1',
+      }),
+    );
   });
 
   it('never throws: a failure is only logged', async () => {

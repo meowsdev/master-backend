@@ -10,6 +10,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
+import { NotificationsService } from '../notifications/notifications.service';
 import { BroadcastAudienceDto, CreateBroadcastDto } from './dto/broadcast.dto';
 
 const MEMBER_ROLES: UserRole[] = [
@@ -17,6 +18,24 @@ const MEMBER_ROLES: UserRole[] = [
   UserRole.PROVIDER,
   UserRole.TECHNICIAN,
 ];
+/** The office accounts (owner, 2026-12-10: notices can go to staff too). */
+const STAFF_ROLES: UserRole[] = [
+  UserRole.ADMIN,
+  UserRole.MANAGER,
+  UserRole.SUPPORT,
+  UserRole.HR,
+  UserRole.COUNSELOR,
+];
+
+/** Which roles one audience means. */
+function rolesOf(
+  audienceRole: BroadcastAudienceDto['audienceRole'],
+): UserRole[] {
+  if (audienceRole === 'ALL') return MEMBER_ROLES;
+  if (audienceRole === 'STAFF') return STAFF_ROLES;
+  if (audienceRole === 'EVERYONE') return [...MEMBER_ROLES, ...STAFF_ROLES];
+  return [audienceRole];
+}
 /** Messages written per database transaction while sending. */
 const SEND_BATCH = 50;
 /** A broadcast stuck in SENDING longer than this (the server restarted mid-send) is picked up again. */
@@ -49,6 +68,7 @@ export class BroadcastService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
@@ -100,8 +120,13 @@ export class BroadcastService {
   async create(adminId: string, dto: CreateBroadcastDto) {
     const message = dto.message.trim();
     if (!message) throw new BadRequestException('মেসেজ লিখুন।');
+    const channel = dto.channel ?? 'MESSAGE';
+    const title = dto.title?.trim() || null;
+    if (channel === 'NOTIFICATION' && !title)
+      throw new BadRequestException('নোটিফিকেশনের টাইটেল লিখুন।');
     const viaApp = dto.viaApp ?? true;
-    const viaSms = dto.viaSms ?? false;
+    // A notification lives in the app only; SMS stays with the Support-chat message.
+    const viaSms = channel === 'NOTIFICATION' ? false : (dto.viaSms ?? false);
     if (!viaApp && !viaSms)
       throw new BadRequestException('কিভাবে যাবে বেছে নিন: অ্যাপ বা SMS।');
     const pickMode = dto.pickMode ?? 'ALL';
@@ -125,6 +150,8 @@ export class BroadcastService {
     const broadcast = await this.prisma.broadcast.create({
       data: {
         createdById: adminId,
+        channel,
+        title,
         message,
         audienceRole: dto.audienceRole,
         verification: dto.verification ?? 'ALL',
@@ -217,7 +244,37 @@ export class BroadcastService {
       });
 
       let appSent = broadcast.appSent;
-      if (broadcast.viaApp) {
+      if (broadcast.viaApp && broadcast.channel === 'NOTIFICATION') {
+        // The bell: one notification each, kept with its own read mark. People who already got this one (a restart
+        // mid-send) are skipped, so nobody gets it twice.
+        const title = broadcast.title ?? shortPreview(broadcast.message);
+        const already = new Set(
+          (
+            await this.prisma.notification.findMany({
+              where: {
+                title,
+                userId: { in: recipients.map((person) => person.id) },
+                createdAt: { gte: broadcast.createdAt },
+              },
+              select: { userId: true },
+            })
+          ).map((row) => row.userId),
+        );
+        for (const person of recipients) {
+          if (already.has(person.id)) continue;
+          const written = await this.notifications.notify({
+            userId: person.id,
+            type: 'INFO',
+            title,
+            body: broadcast.message,
+          });
+          if (written) appSent += 1;
+        }
+        await this.prisma.broadcast.update({
+          where: { id },
+          data: { appSent },
+        });
+      } else if (broadcast.viaApp) {
         // Already written to (a restart mid-send): the same text from the same sender since it was created.
         const already = new Set(
           (
@@ -338,10 +395,7 @@ export class BroadcastService {
     audience: Pick<BroadcastAudienceDto, 'audienceRole' | 'verification'>,
     search?: string,
   ) {
-    const roles =
-      audience.audienceRole === 'ALL'
-        ? MEMBER_ROLES
-        : [audience.audienceRole as UserRole];
+    const roles = rolesOf(audience.audienceRole);
     const verified: Prisma.UserWhereInput = {
       OR: [
         {
@@ -349,7 +403,9 @@ export class BroadcastService {
           providerProfile: { kyc: { status: 'APPROVED' } },
         },
         {
-          role: { in: [UserRole.CUSTOMER, UserRole.TECHNICIAN] },
+          role: {
+            in: [UserRole.CUSTOMER, UserRole.TECHNICIAN, ...STAFF_ROLES],
+          },
           isVerified: true,
         },
       ],

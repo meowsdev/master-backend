@@ -192,6 +192,7 @@ model User {
   moderationsDone        UserModerationLog[]  @relation("ModerationActor")
   orderAssignmentsDone   OrderAssignmentLog[] @relation("OrderAssignmentActor")
   ordersCreated          Order[]              @relation("OrderCreatedBy")
+  notifications          Notification[]       @relation("UserNotifications")
 
   @@index([mobileNumber, name])
 }
@@ -823,6 +824,7 @@ model Order {
   walletCredits   WalletCredit[]
 
   dueCashPayments DueCashPayment[]
+  notifications   Notification[]   @relation("OrderNotifications")
 
   @@index([providerId])
   @@index([customerId])
@@ -1680,8 +1682,12 @@ model UnservedOrderRequest {
 model Broadcast {
   id             String    @id @default(uuid())
   createdById    String
+  /// MESSAGE (written into each person's Support chat) or NOTIFICATION (the bell). Older rows are MESSAGE.
+  channel        String    @default("MESSAGE") @db.VarChar(20)
+  /// NOTIFICATION only: the one line shown in the bell and the popup.
+  title          String?   @db.VarChar(160)
   message        String    @db.Text
-  /// CUSTOMER, PROVIDER, TECHNICIAN or ALL.
+  /// CUSTOMER, PROVIDER, TECHNICIAN, COUNSELOR, STAFF (office accounts), ALL (members) or EVERYONE.
   audienceRole   String    @db.VarChar(20)
   /// ALL, VERIFIED or UNVERIFIED (providers: KYC approved; others: verified phone).
   verification   String    @default("ALL") @db.VarChar(20)
@@ -1813,4 +1819,29 @@ model DueCashPayment {
   @@index([providerId, status])
   @@index([orderId])
   @@index([receiverId, status])
+}
+
+/// One line of news for one person: an order request answered, and later anything else worth telling them
+/// (owner, 2026-12-10). It replaces the system messages that used to be written into their Support chat, so
+/// Support stays a real conversation. Kept in the database, so it is there after being offline, with its own
+/// read mark. Nothing is ever written back to a notification.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  /// What it is about: STATUS_REQUEST, WITHDRAWAL, ORDER, INFO. A plain string: a new kind needs no migration.
+  type      String    @default("INFO") @db.VarChar(30)
+  title     String    @db.VarChar(160)
+  /// The rest of the words (a note or a reason), when there are any.
+  body      String?   @db.Text
+  /// The order to open when it is clicked.
+  orderId   String?
+  /// When the person read it. Null means unread.
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User   @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation("OrderNotifications", fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
 }
