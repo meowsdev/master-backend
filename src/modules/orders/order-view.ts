@@ -156,6 +156,62 @@ function reviewView(order: ReviewSource, viewer: Viewer) {
   };
 }
 
+/** Who is on an order, for the avatar row in the chat header and on the order card. */
+export type OrderPersonRole = 'CUSTOMER' | 'PROVIDER' | 'TECHNICIAN' | 'COUNSELOR' | 'ADMIN';
+
+export interface OrderPerson {
+  userId: string;
+  role: OrderPersonRole;
+  name: string | null;
+  photoUrl: string | null;
+}
+
+type OfficeUser = NamedUser & { role?: string | null };
+
+interface PeopleSource {
+  customer?: { user?: NamedUser | null } | null;
+  provider?: { companyName?: string | null; user?: NamedUser | null } | null;
+  technician?: { user?: NamedUser | null } | null;
+  counselor?: OfficeUser | null;
+  createdBy?: OfficeUser | null;
+}
+
+/**
+ * The order's people, each with the id their profile is opened by (owner, 2026-12-10). The customer, the provider and
+ * the technician are already named in the response, so they are in it for everyone. Who in the office looks after the
+ * order (the counselor, and an office account that made it) is office information: staff see it, so do the provider
+ * and technician on the order (they need their counselor to hand a customer over), never the customer.
+ */
+export function buildOrderPeople(order: PeopleSource, viewer: Viewer): OrderPerson[] {
+  const people: OrderPerson[] = [];
+  const add = (role: OrderPersonRole, user: NamedUser | null | undefined, name?: string | null) => {
+    if (!user?.id) return;
+    people.push({ userId: user.id, role, name: name || user.name || user.username || null, photoUrl: user.profilePhoto ?? null });
+  };
+
+  add('CUSTOMER', order.customer?.user);
+  add('PROVIDER', order.provider?.user, order.provider?.companyName?.trim() || null);
+  add('TECHNICIAN', order.technician?.user);
+
+  const isStaffViewer = Boolean(viewer?.role && isOrderStaff(viewer.role as UserRole));
+  const isWorkerOnOrder =
+    isWorkerRole(viewer?.role) && Boolean(viewer?.id) && (order.provider?.user?.id === viewer?.id || order.technician?.user?.id === viewer?.id);
+  if (!isStaffViewer && !isWorkerOnOrder) return people;
+
+  add('COUNSELOR', order.counselor);
+  const creator = order.createdBy;
+  const isOfficeCreator = Boolean(creator?.role && isOrderStaff(creator.role as UserRole));
+  if (creator?.id && isOfficeCreator && creator.id !== order.counselor?.id) add('ADMIN', creator);
+  return people;
+}
+
+/** The creator's name only, as every role has always received it: never their id, photo or role. */
+function creatorView(order: object) {
+  if (!('createdBy' in order)) return {};
+  const creator = (order as { createdBy?: OfficeUser | null }).createdBy;
+  return { createdBy: creator ? { name: creator.name ?? null } : null };
+}
+
 const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
   const source = order as OrderLike;
   return {
@@ -179,6 +235,11 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     ),
     /** Arrival / work deadlines and lateness (order-timing); null for untimed or untaken orders. */
     timing: safeTiming(order),
+    /** The avatar row's people (header and order card), each already filtered for this viewer. */
+    people: buildOrderPeople(order as PeopleSource, viewer),
+    // The counselor relation is only loaded to build `people`; it never goes out on its own.
+    counselor: undefined,
+    ...creatorView(order),
     ...customServiceView(order as CustomServiceSource),
     ...reviewView(order as ReviewSource, viewer),
     // Which counselor looks after the order is office information: staff only. The follow-up time is for staff and

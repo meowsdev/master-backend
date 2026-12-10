@@ -1,6 +1,6 @@
 import { OrderStatus } from '@prisma/client';
 import { of } from 'rxjs';
-import { buildAssigneeLabels, buildAssignmentCard, isOrderAccepted, OrderViewInterceptor } from './order-view';
+import { buildAssigneeLabels, buildAssignmentCard, buildOrderPeople, isOrderAccepted, OrderViewInterceptor } from './order-view';
 
 describe('buildAssigneeLabels', () => {
   const provider = { companyName: 'SmartCool', user: { username: 'khaled15' } };
@@ -198,5 +198,46 @@ describe("OrderViewInterceptor: an unverified customer's phone number", () => {
       (await view(offered, { id: 'prov', role: 'PROVIDER' }))
         .customerPhoneForWorker,
     ).toBeNull();
+  });
+});
+
+describe('buildOrderPeople: the avatar row', () => {
+  const order = {
+    customer: { user: { id: 'cust', name: 'Rafi', profilePhoto: 'c.jpg' } },
+    provider: { companyName: 'Super Fix', user: { id: 'prov', name: 'Manik' } },
+    technician: { user: { id: 'tech', name: 'Hamid', profilePhoto: 't.jpg' } },
+    counselor: { id: 'coun', name: 'Nadia', profilePhoto: 'n.jpg' },
+    createdBy: { id: 'adm', name: 'Owner', role: 'ADMIN', profilePhoto: 'a.jpg' },
+  };
+
+  it('gives staff everyone, the provider by their company name', () => {
+    const people = buildOrderPeople(order, { id: 'adm', role: 'ADMIN' });
+    expect(people).toEqual([
+      { userId: 'cust', role: 'CUSTOMER', name: 'Rafi', photoUrl: 'c.jpg' },
+      { userId: 'prov', role: 'PROVIDER', name: 'Super Fix', photoUrl: null },
+      { userId: 'tech', role: 'TECHNICIAN', name: 'Hamid', photoUrl: 't.jpg' },
+      { userId: 'coun', role: 'COUNSELOR', name: 'Nadia', photoUrl: 'n.jpg' },
+      { userId: 'adm', role: 'ADMIN', name: 'Owner', photoUrl: 'a.jpg' },
+    ]);
+  });
+
+  it('gives the order’s provider and technician the counselor too', () => {
+    for (const viewer of [{ id: 'prov', role: 'PROVIDER' }, { id: 'tech', role: 'TECHNICIAN' }]) {
+      expect(buildOrderPeople(order, viewer).map((person) => person.role)).toContain('COUNSELOR');
+    }
+  });
+
+  it('never gives the office people to the customer, or to a provider who is not on the order', () => {
+    for (const viewer of [{ id: 'cust', role: 'CUSTOMER' }, { id: 'other', role: 'PROVIDER' }, undefined]) {
+      expect(buildOrderPeople(order, viewer).map((person) => person.role)).toEqual(['CUSTOMER', 'PROVIDER', 'TECHNICIAN']);
+    }
+  });
+
+  it('leaves out an office creator who is already the counselor, and a technician nobody assigned', () => {
+    const people = buildOrderPeople(
+      { ...order, technician: null, createdBy: { id: 'coun', name: 'Nadia', role: 'COUNSELOR' } },
+      { id: 'adm', role: 'ADMIN' },
+    );
+    expect(people.map((person) => person.role)).toEqual(['CUSTOMER', 'PROVIDER', 'COUNSELOR']);
   });
 });

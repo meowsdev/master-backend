@@ -2,8 +2,11 @@ import { OrderStatus, Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 
 export const ORDER_RELATIONS_INCLUDE = {
-  // The "created by" tag every role sees: the name only, never the creator's number.
-  createdBy: { select: { name: true } },
+  // The "created by" tag every role sees: the name only, never the creator's number. The id, photo and role are
+  // read by order-view's `people` (the avatar row), which only shows an office creator to staff and the partner.
+  createdBy: { select: { id: true, name: true, profilePhoto: true, role: true } },
+  // The counselor looking after the order, for `people`. order-view drops this relation from every response.
+  counselor: { select: { id: true, name: true, username: true, profilePhoto: true } },
   // Explicit fields: the customer must never receive the provider's wallet, earnings or blocked flag.
   provider: {
     select: {
