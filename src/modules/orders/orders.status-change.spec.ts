@@ -110,7 +110,8 @@ describe("an order's status box", () => {
       await expect(service.changeStatus('o1', { status: 'PENDING' as never, reason: 'because' }, provider)).rejects.toBeInstanceOf(BadRequestException);
       expect(updateStatus).not.toHaveBeenCalled();
     }
-    for (const user of [{ id: 'cust', role: 'CUSTOMER' }, { id: 'm', role: 'MANAGER' }, { id: 's', role: 'SUPPORT' }, { id: 'x', role: 'PROVIDER' }]) {
+    // The order's own customer is not here: their cancel is a request now (owner, 2026-12-10), tested below.
+    for (const user of [{ id: 'other-customer', role: 'CUSTOMER' }, { id: 'm', role: 'MANAGER' }, { id: 's', role: 'SUPPORT' }, { id: 'x', role: 'PROVIDER' }]) {
       const { service, updateStatus } = build();
       await expect(service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'because' }, user as never)).rejects.toBeInstanceOf(ForbiddenException);
       expect(updateStatus).not.toHaveBeenCalled();
@@ -219,5 +220,70 @@ describe('an admin answering a hold / cancel request', () => {
       { id: 'l1', reason: 'পৌঁছেছেন, কাজ শুরু', isMine: true },
       { id: 'l2', reason: 'পার্টনার বদল: X', isMine: false },
     ]);
+  });
+});
+
+describe("a customer's own cancel request", () => {
+  const customer = { id: 'cust', role: 'CUSTOMER', name: 'Rahim' } as never;
+  const stranger = { id: 'someone', role: 'CUSTOMER', name: 'Karim' } as never;
+
+  it('is saved as a waiting request, never applied, on a running order and on a pending one', async () => {
+    for (const orderStatus of ['IN_PROGRESS', 'ACCEPTED', 'PENDING']) {
+      const { service, prisma, updateStatus } = build({ ...ORDER, orderStatus });
+      await service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'ভুল করে অর্ডার দিয়েছি' }, customer);
+      expect(updateStatus).not.toHaveBeenCalled();
+      expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          orderId: 'o1',
+          requestedById: 'cust',
+          requestedByRole: 'CUSTOMER',
+          toStatus: 'CANCELLED',
+          onHold: false,
+          reason: 'ভুল করে অর্ডার দিয়েছি',
+        }),
+      });
+    }
+  });
+
+  it('asks the customer nothing about money, whatever they send', async () => {
+    const { service, prisma } = build();
+    await service.changeStatus(
+      'o1',
+      { status: 'CANCELLED' as never, reason: 'আর দরকার নেই', customerPaid: true, paidAmount: 5000 } as never,
+      customer,
+    );
+    expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ customerPaid: null, customerPaidAmount: null }),
+    });
+  });
+
+  it('waits for the one already waiting, and is refused on a finished order', async () => {
+    const waiting = build(ORDER, { waitingRequest: true });
+    await expect(
+      waiting.service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'আবার বলছি' }, customer),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const done = build({ ...ORDER, orderStatus: 'COMPLETED' });
+    await expect(
+      done.service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'এখন বাতিল চাই' }, customer),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('is refused to a customer who is not the one on the order', async () => {
+    const { service, prisma } = build();
+    await expect(
+      service.changeStatus('o1', { status: 'CANCELLED' as never, reason: 'অন্যের অর্ডার' }, stranger),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('is left out of the hour-long auto-approval: staff always decide it', async () => {
+    const { service, prisma } = build();
+    await service.autoApproveDueRequests();
+    expect(prisma.orderStatusRequest.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ requestedByRole: { not: 'CUSTOMER' } }),
+      }),
+    );
   });
 });

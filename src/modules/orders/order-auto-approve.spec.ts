@@ -17,11 +17,13 @@ describe('auto-approving hold / cancel requests', () => {
     return { service, prisma, approve };
   }
 
-  it('looks only at requests an hour old, of providers with auto-approval on', async () => {
+  it("looks only at requests an hour old, of providers with auto-approval on, and never a customer's", async () => {
     const { service, prisma } = build([]);
     await service.autoApproveDueRequests(NOW);
     expect(prisma.orderStatusRequest.findMany.mock.calls[0][0].where).toEqual({
       state: 'PENDING',
+      // A customer's own cancel request always waits for staff (owner, 2026-12-10).
+      requestedByRole: { not: 'CUSTOMER' },
       createdAt: { lte: new Date('2026-12-05T11:00:00Z') },
       order: { provider: { autoApproveRequests: true } },
     });

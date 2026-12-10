@@ -754,9 +754,15 @@ export class OrdersService {
     const order = await this.findOne(id);
     const isCancel = data.status !== undefined && normalizeOrderStatus(data.status) === OrderStatus.CANCELLED;
     // Asked on a hold or a cancel only, and only once someone has the order (a pending one was never worked on).
-    const answer = (isCancel || data.onHold === true) && order.providerId && order.orderStatus !== OrderStatus.PENDING ? this.closeAnswerOf(data, isCancel) : null;
-    if (answer && answer.expenses.length > 0) await this.expenses?.checkAtClose(order.id, answer.expenses, answer.paidAmount);
     const isAssigned = order.provider?.user?.id === user.id || order.technician?.user?.id === user.id;
+    // The customer of this order: they may ask for a cancel, which staff approve (owner, 2026-12-10).
+    const isOrdersCustomer = user.role === UserRole.CUSTOMER && order.customer?.user?.id === user.id;
+    // Money (what the customer paid, the parts used) is the worker's and staff's to answer, never the customer's.
+    const answer =
+      !isOrdersCustomer && (isCancel || data.onHold === true) && order.providerId && order.orderStatus !== OrderStatus.PENDING
+        ? this.closeAnswerOf(data, isCancel)
+        : null;
+    if (answer && answer.expenses.length > 0) await this.expenses?.checkAtClose(order.id, answer.expenses, answer.paidAmount);
     const isStatusStaff = isStatusStaffRole(user.role);
     const isHoldStaff = isHoldStaffRole(user.role);
     const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
@@ -775,8 +781,23 @@ export class OrdersService {
       if (isAssigned && status === OrderStatus.CANCELLED && isRunning) {
         return this.requestStatusChange(order, { status: OrderStatus.CANCELLED }, user, reason, answer);
       }
+      /*
+       * The customer asks to cancel their own order and staff decide (owner, 2026-12-10): from the moment it is
+       * placed until it is finished, so a mistaken order can be stopped before a provider even takes it. Nothing
+       * about money is taken from the customer: the staff who approve settle any cash, as on a provider's request.
+       */
+      if (isOrdersCustomer && status === OrderStatus.CANCELLED) {
+        if (!isRunning && order.orderStatus !== OrderStatus.PENDING) {
+          throw new BadRequestException('This order can no longer be cancelled');
+        }
+        return this.requestStatusChange(order, { status: OrderStatus.CANCELLED }, user, reason);
+      }
       throw new ForbiddenException(
-        isAssigned ? 'You can hold, resume or cancel a running order; complete it with Work Complete' : 'Only an admin can change the status of this order',
+        isAssigned
+          ? 'You can hold, resume or cancel a running order; complete it with Work Complete'
+          : isOrdersCustomer
+            ? 'You can ask to cancel this order; staff decide the rest'
+            : 'Only an admin can change the status of this order',
       );
     }
 
@@ -922,7 +943,9 @@ export class OrdersService {
     try {
       const order = await this.findOne(request.orderId);
       const isRunning = order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
-      if (!isRunning) throw new BadRequestException('The order is no longer running; reject this request instead');
+      // A customer's cancel can come in before anyone has taken the order, so a waiting one is approved then too.
+      const isPendingCancel = order.orderStatus === OrderStatus.PENDING && request.toStatus === OrderStatus.CANCELLED;
+      if (!isRunning && !isPendingCancel) throw new BadRequestException('The order is no longer running; reject this request instead');
       const requester = { id: request.requestedById, role: request.requestedByRole, name: request.requestedByName };
       const change = request.toStatus ? { status: request.toStatus } : { onHold: true };
       if (answer && answer.expenses.length > 0) await this.expenses?.checkAtClose(order.id, answer.expenses, answer.paidAmount);
@@ -1062,10 +1085,16 @@ export class OrdersService {
    * Auto-approval: a provider's / technician's hold or cancel request that waited an hour, on an order whose provider
    * has auto-approval turned on by an admin, is approved as an admin would (payment and costs settled the same way).
    * One failing request (e.g. the order stopped running) is left waiting for an admin and does not stop the others.
+   * A customer's own cancel request is never auto-approved (owner, 2026-12-10): staff always decide that one.
    */
   async autoApproveDueRequests(now = new Date()) {
     const due = await this.prisma.orderStatusRequest.findMany({
-      where: { state: 'PENDING', createdAt: { lte: new Date(now.getTime() - AUTO_APPROVE_AFTER_MS) }, order: { provider: { autoApproveRequests: true } } },
+      where: {
+        state: 'PENDING',
+        requestedByRole: { not: UserRole.CUSTOMER },
+        createdAt: { lte: new Date(now.getTime() - AUTO_APPROVE_AFTER_MS) },
+        order: { provider: { autoApproveRequests: true } },
+      },
       select: { id: true },
       take: 50,
     });
