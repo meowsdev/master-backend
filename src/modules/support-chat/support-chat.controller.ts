@@ -81,6 +81,12 @@ export class SupportChatController {
     return this.support.releaseLock(req.user, threadId);
   }
 
+  @Get('threads/:threadId/read-state')
+  @ApiOperation({ summary: 'How far the other side has read this thread (the chat ticks)' })
+  readState(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string) {
+    return this.support.getReadState(req.user, threadId);
+  }
+
   @Post('threads/:threadId/read')
   @HttpCode(HttpStatus.OK)
   read(@Req() req: AuthenticatedRequest, @Param('threadId', new ParseUUIDPipe()) threadId: string) {

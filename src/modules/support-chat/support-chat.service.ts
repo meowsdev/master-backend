@@ -414,6 +414,22 @@ export class SupportChatService {
     return (await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? null;
   }
 
+  /**
+   * Read ticks of this thread (owner, 2026-12-12), the same idea as an order chat's: how far the **other** side has
+   * read it. A member learns only that "Support" has read, never which staff member; staff learn how far the member
+   * has read. Read-only: nothing is written here.
+   */
+  async getReadState(viewer: Viewer, threadId: string): Promise<{ otherReadAt: Date | null }> {
+    const thread = await this.loadAuthorizedThread(viewer, threadId);
+    const marks = await this.prisma.supportThread.findUnique({
+      where: { id: threadId },
+      select: { lastStaffReadAt: true, lastMemberReadAt: true },
+    });
+    // Staff look at the member's mark; the member looks at the staff's shared one.
+    const otherReadAt = viewer.id === thread.memberId ? marks?.lastStaffReadAt : marks?.lastMemberReadAt;
+    return { otherReadAt: otherReadAt ?? null };
+  }
+
   async markRead(viewer: Viewer, threadId: string) {
     const thread = await this.loadAuthorizedThread(viewer, threadId);
     const isStaff = isSupportStaff(viewer.role);
