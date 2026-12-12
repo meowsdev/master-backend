@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { ManualPaymentService } from './manual-payment.service';
 
 const PENDING_ORDER = {
@@ -215,5 +215,56 @@ describe('ManualPaymentService', () => {
         { id: 'p1', role: 'PROVIDER' },
       ),
     ).rejects.toThrow('এর বেশি পাঠানো যাবে না');
+  });
+});
+
+/*
+ * Who took the money on this order (owner, 2026-12-12): office information only — the customer and the provider
+ * never see it.
+ */
+describe('payment receipts', () => {
+  const reviewedAt = new Date('2026-12-12T10:00:00.000Z');
+  const decidedAt = new Date('2026-12-12T12:00:00.000Z');
+
+  const withRows = () =>
+    build({
+      manualPayment: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'mp1', amount: 4500, tipAmount: 100, transactionId: 'CL7A4B2XYZ', reviewedAt, reviewedById: 'staff-1' },
+        ]),
+      },
+      orderStatusRequest: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'sr1', toStatus: 'COMPLETED', billAmount: 2000, tipAmount: 0, customerPaidAmount: 2000, decidedById: 'staff-2', decidedByName: 'পুরনো নাম', decidedAt },
+        ]),
+      },
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'staff-1', name: 'Counselor Karim', mobileNumber: '01711111111', role: 'COUNSELOR' },
+          { id: 'staff-2', name: 'Admin Rahim', mobileNumber: '01722222222', role: 'ADMIN' },
+        ]),
+      },
+    });
+
+  it('tells staff who approved each payment, online and cash', async () => {
+    const { service } = withRows();
+    const rows = await service.receipts('order-1', ADMIN);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      method: 'ONLINE',
+      amount: 4500,
+      confirmedBy: { name: 'Counselor Karim', phone: '01711111111', role: 'COUNSELOR' },
+    });
+    expect(rows[1]).toMatchObject({
+      method: 'CASH',
+      amount: 2000,
+      confirmedBy: { name: 'Admin Rahim', phone: '01722222222', role: 'ADMIN' },
+    });
+  });
+
+  it('is refused to the customer and to the provider', async () => {
+    const { service } = withRows();
+    await expect(service.receipts('order-1', CUSTOMER)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.receipts('order-1', { id: 'p1', role: 'PROVIDER' as never })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

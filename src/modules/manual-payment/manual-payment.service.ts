@@ -14,6 +14,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { isOrderStaff } from '../auth/role-policy';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
@@ -225,6 +226,101 @@ export class ManualPaymentService {
       throw new BadRequestException(
         `বাকি ${taka(due)}, এর বেশি পাঠানো যাবে না।`,
       );
+  }
+
+  /**
+   * Who took the money on this order (owner, 2026-12-12). Office information: the customer and the provider never
+   * see it, every office role does.
+   * - online: the staff member who checked the bKash send money and approved it;
+   * - cash: the staff member who approved the cash Work Complete (or a cancel the customer had paid cash on).
+   */
+  async receipts(orderId: string, actor: Actor) {
+    if (!isOrderStaff(actor.role)) {
+      throw new ForbiddenException(
+        'Only office staff can see who took the payment',
+      );
+    }
+    const [online, decided] = await Promise.all([
+      this.prisma.manualPayment.findMany({
+        where: { orderId, status: MANUAL_PAYMENT_STATUS.APPROVED },
+        orderBy: { reviewedAt: 'asc' },
+        select: {
+          id: true,
+          amount: true,
+          tipAmount: true,
+          transactionId: true,
+          reviewedAt: true,
+          reviewedById: true,
+        },
+      }),
+      this.prisma.orderStatusRequest.findMany({
+        where: {
+          orderId,
+          state: 'APPROVED',
+          OR: [{ toStatus: OrderStatus.COMPLETED }, { customerPaid: true }],
+        },
+        orderBy: { decidedAt: 'asc' },
+        select: {
+          id: true,
+          toStatus: true,
+          billAmount: true,
+          tipAmount: true,
+          customerPaidAmount: true,
+          decidedById: true,
+          decidedByName: true,
+          decidedAt: true,
+        },
+      }),
+    ]);
+
+    const staffIds = [
+      ...online.map((row) => row.reviewedById),
+      ...decided.map((row) => row.decidedById),
+    ].filter((id): id is string => Boolean(id));
+    const staff = staffIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: staffIds } },
+          select: { id: true, name: true, mobileNumber: true, role: true },
+        })
+      : [];
+    const byId = new Map(staff.map((person) => [person.id, person]));
+    const asPerson = (id: string | null, fallbackName?: string | null) => {
+      const person = id ? byId.get(id) : undefined;
+      if (!person) return fallbackName ? { name: fallbackName, phone: null, role: null } : null;
+      return {
+        name: person.name ?? fallbackName ?? null,
+        phone: person.mobileNumber,
+        role: person.role,
+      };
+    };
+
+    return [
+      ...online.map((row) => ({
+        id: row.id,
+        method: 'ONLINE' as const,
+        amount: Number(row.amount),
+        tipAmount: Number(row.tipAmount),
+        transactionId: row.transactionId,
+        confirmedAt: row.reviewedAt,
+        confirmedBy: asPerson(row.reviewedById),
+      })),
+      ...decided.map((row) => ({
+        id: row.id,
+        method: 'CASH' as const,
+        amount: Number(
+          row.toStatus === OrderStatus.COMPLETED
+            ? (row.billAmount ?? row.customerPaidAmount ?? 0)
+            : (row.customerPaidAmount ?? 0),
+        ),
+        tipAmount: Number(row.tipAmount ?? 0),
+        transactionId: null,
+        confirmedAt: row.decidedAt,
+        confirmedBy: asPerson(row.decidedById, row.decidedByName),
+      })),
+    ].sort(
+      (first, second) =>
+        (first.confirmedAt?.getTime() ?? 0) - (second.confirmedAt?.getTime() ?? 0),
+    );
   }
 
   // ---- The office's side ----

@@ -70,6 +70,18 @@ export class ManualPaymentController {
   mine(@Req() req: AuthenticatedRequest, @Query('orderId') orderId?: string) {
     return this.payments.mine(req.user.id, orderId);
   }
+
+  @Get('order/:orderId/receipts')
+  @ApiOperation({
+    summary:
+      'Who took the money on this order (office staff only): the staff member who approved each online or cash payment',
+  })
+  receipts(
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.payments.receipts(orderId, req.user);
+  }
 }
 
 /** Office staff: check the bKash account, then approve or reject. */
