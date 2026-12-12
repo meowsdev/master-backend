@@ -63,6 +63,24 @@ export class CompleteOrderDto {
   @ValidateNested({ each: true })
   @Type(() => ExpenseItemDto)
   expenses?: ExpenseItemDto[];
+
+  /**
+   * Digital orders only, and required for them: the finished work's drive / document link. It is saved as the
+   * order's delivery, which the customer can open once they have paid. Ignored for a Home & Field order.
+   */
+  @ApiPropertyOptional({ example: 'https://drive.google.com/file/d/abc123/view' })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(500)
+  deliveryLink?: string;
+
+  /** What was delivered, if it differs from the completion note. */
+  @ApiPropertyOptional({ example: 'সোর্স ফাইল ও PNG দেওয়া হয়েছে।' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  deliveryNote?: string;
 }
 
 export class FinishRevisionDto {

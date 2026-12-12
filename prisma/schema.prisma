@@ -101,6 +101,14 @@ enum PaymentStatus {
   REFUNDED
 }
 
+/// The two kinds of service (docs/digital-service.md). HOME: the provider goes to the customer's address on a day
+/// and a slot. DIGITAL: everything happens online, with no address, no visit and no arrival. Every row defaults to
+/// HOME, so nothing that exists today changes.
+enum ServiceKind {
+  HOME
+  DIGITAL
+}
+
 /// Level 0 -> Level 1 -> Level 2 -> Top Rated (rules in provider-leveling/level-rules.ts, targets in LevelSetting).
 enum ProviderLevel {
   LEVEL_0
@@ -236,7 +244,14 @@ model CustomerProfile {
 model ProviderProfile {
   id                   String        @id @default(uuid())
   userId               String        @unique
+  /// Which kind of work this provider does (docs/digital-service.md). One kind only (owner, 2026-12-12).
+  kind                 ServiceKind   @default(HOME)
   bio                  String?
+  /// Digital providers only (docs/digital-service.md), from their verification form: the work links they gave
+  /// (the portfolio first, then LinkedIn and the rest) and their CV, as a link or as an uploaded private file.
+  portfolioLinks       String[]
+  cvLink               String?
+  cvFileKey            String?       @db.VarChar(120)
   rating               Decimal       @default(0.0) @db.Decimal(3, 2)
   /// Shown to customers in order tabs; has priority over the username.
   companyName          String?       @db.VarChar(120)
@@ -410,30 +425,32 @@ model RefreshToken {
 /// Level 2 of the catalog, the MAIN SERVICE (e.g. "AC Servicing"). One chat per customer per main service;
 /// its orders are tabs inside that chat. Belongs to a ServiceGroup (level 1, the top-bar category).
 model ServiceCategory {
-  id               String    @id @default(uuid())
+  id               String      @id @default(uuid())
+  /// Which of the two tabs this category belongs to (docs/digital-service.md). An admin picks it when creating it.
+  kind             ServiceKind @default(HOME)
   groupId          String?
-  imageUrl         String?   @db.VarChar(500)
+  imageUrl         String?     @db.VarChar(500)
   /// Overview tab defaults for every sub-service of this main service ("What's included / excluded").
-  included         String[]  @default([])
-  excluded         String[]  @default([])
+  included         String[]    @default([])
+  excluded         String[]    @default([])
   /// Long text for the Details tab; a sub-service's own details win over this.
-  details          String?   @db.Text
+  details          String?     @db.Text
   /// "How to order" steps; empty = the app's standard three steps.
-  howToOrder       String[]  @default([])
-  name             String    @unique @db.VarChar(100)
-  slug             String    @unique
+  howToOrder       String[]    @default([])
+  name             String      @unique @db.VarChar(100)
+  slug             String      @unique
   description      String?
-  iconUrl          String?   @db.VarChar(255)
-  isFixedPrice     Boolean   @default(false)
-  basePrice        Decimal   @default(0.0) @db.Decimal(10, 2)
-  isActive         Boolean   @default(true)
-  isDeleted        Boolean   @default(false)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  icon             String?   @db.VarChar(16)
-  shortDescription String?   @db.VarChar(160)
-  isPopular        Boolean   @default(false)
-  sortOrder        Int       @default(0)
+  iconUrl          String?     @db.VarChar(255)
+  isFixedPrice     Boolean     @default(false)
+  basePrice        Decimal     @default(0.0) @db.Decimal(10, 2)
+  isActive         Boolean     @default(true)
+  isDeleted        Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  icon             String?     @db.VarChar(16)
+  shortDescription String?     @db.VarChar(160)
+  isPopular        Boolean     @default(false)
+  sortOrder        Int         @default(0)
   deletedAt        DateTime?
 
   group        ServiceGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
@@ -449,17 +466,20 @@ model ServiceCategory {
 
 /// Level 1 of the catalog, the CATEGORY in the top bar (e.g. "AC Repair Services", "Cleaning Solution").
 model ServiceGroup {
-  id        String    @id @default(uuid())
-  name      String    @unique @db.VarChar(100)
-  nameBn    String?   @db.VarChar(150)
-  slug      String    @unique @db.VarChar(120)
-  iconUrl   String?   @db.VarChar(500)
-  sortOrder Int       @default(0)
-  isActive  Boolean   @default(true)
-  isDeleted Boolean   @default(false)
+  id        String      @id @default(uuid())
+  /// Which of the two tabs this chip belongs to (docs/digital-service.md). A main service created under it takes
+  /// the same kind, so an admin never picks it by hand.
+  kind      ServiceKind @default(HOME)
+  name      String      @unique @db.VarChar(100)
+  nameBn    String?     @db.VarChar(150)
+  slug      String      @unique @db.VarChar(120)
+  iconUrl   String?     @db.VarChar(500)
+  sortOrder Int         @default(0)
+  isActive  Boolean     @default(true)
+  isDeleted Boolean     @default(false)
   deletedAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   categories ServiceCategory[]
 
@@ -724,6 +744,9 @@ model CustomerRetention {
 
 model Order {
   id                      String        @id @default(uuid())
+  /// Copied from the order's category when it is placed, and never read from the category again: a category moved
+  /// between the two tabs must not change how an order already running under the old rules behaves.
+  serviceKind             ServiceKind   @default(HOME)
   /// Customer-facing reference, e.g. A94K2B. Random, unique, never reused.
   referenceCode           String        @unique @db.VarChar(6)
   completedAt             DateTime?
@@ -825,6 +848,7 @@ model Order {
   reassignments   OrderReassignment[]
   walletCredits   WalletCredit[]
 
+  deliveries      OrderDelivery[]
   dueCashPayments DueCashPayment[]
   manualPayments  ManualPayment[]
   notifications   Notification[]   @relation("OrderNotifications")
@@ -1253,6 +1277,25 @@ model CustomerRating {
 
 /// Money the customer paid before the final settlement (before the work starts or in the middle of it).
 /// The final payment is the order's due, so these amounts are already subtracted from it.
+/// A digital order's delivered work: the drive / document / repository link the provider sends when the work is
+/// finished (owner, 2026-12-12). The customer always sees that the delivery arrived and the note with it, but the
+/// link itself stays hidden until the order is paid in full: digital work is paid online, so the money comes first.
+model OrderDelivery {
+  id          String   @id @default(uuid())
+  orderId     String
+  /// The link to the finished work (Google Drive, Dropbox, a document, a repository...).
+  link        String   @db.VarChar(500)
+  /// What was delivered, in the provider's own words.
+  note        String?  @db.VarChar(500)
+  /// Who sent it: the order's provider, its technician, or staff on their behalf.
+  createdById String
+  createdAt   DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
 model OrderAdvancePayment {
   id             String      @id @default(uuid())
   orderId        String

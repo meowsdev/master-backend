@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
-import { KycStatus, Prisma, UserRole } from '@prisma/client';
+import { KycStatus, Prisma, ServiceKind, UserRole } from '@prisma/client';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -66,6 +66,19 @@ const KYC_SELECT = {
  * rejects it with a reason, and the provider can fix and send it again. Until it is approved a new provider gets no
  * orders; providers who were working before KYC was required keep getting them through their grace period.
  */
+/** A digital provider may add work links (portfolio, LinkedIn, GitHub...). All optional (owner, 2026-12-12). */
+const MAX_PORTFOLIO_LINKS = 6;
+
+const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value.trim());
+
+/** The links as they are kept: trimmed, empty ones dropped, each a real web link, at most six. */
+function cleanLinks(links: string[] | undefined): string[] {
+  const kept = (links ?? []).map((link) => link.trim()).filter(Boolean);
+  if (kept.some((link) => !isWebLink(link)))
+    throw new BadRequestException('Every link must start with http:// or https://');
+  return kept.slice(0, MAX_PORTFOLIO_LINKS);
+}
+
 @Injectable()
 export class ProviderKycService {
   constructor(
@@ -81,6 +94,13 @@ export class ProviderKycService {
         id: true,
         kycGraceUntil: true,
         isAutoVerified: true,
+        // Which kind of provider this is (docs/digital-service.md): the form follows it.
+        kind: true,
+        bio: true,
+        experienceYears: true,
+        portfolioLinks: true,
+        cvLink: true,
+        cvFileKey: true,
         // Also what the account's profile is filled from when the KYC is sent (owner, 2026-12-10).
         user: {
           select: {
@@ -114,6 +134,12 @@ export class ProviderKycService {
           ? null
           : provider.kycGraceUntil,
       hasServiceAreas: provider._count.serviceAreas > 0,
+      kind: provider.kind,
+      bio: provider.bio,
+      experienceYears: provider.experienceYears,
+      portfolioLinks: provider.portfolioLinks,
+      cvLink: provider.cvLink,
+      cvFileKey: provider.cvFileKey,
       accountName: provider.user.name,
       // The login number, to start the form's phone field with.
       accountPhone: provider.user.mobileNumber,
@@ -125,11 +151,18 @@ export class ProviderKycService {
    * can fill in the KYC. They stay a customer; once an admin approves, Switch Account can take them to provider.
    * Safe to call again.
    */
-  async apply(userId: string) {
+  async apply(userId: string, kind: ServiceKind = ServiceKind.HOME) {
+    const existing = await this.prisma.providerProfile.findUnique({
+      where: { userId },
+      select: { kyc: { select: { status: true } } },
+    });
     await this.prisma.providerProfile.upsert({
       where: { userId },
-      create: { userId },
-      update: {},
+      create: { userId, kind },
+      // Applying again before the office has approved anything may still change the kind; once approved it is
+      // fixed, and only the office can move it.
+      update:
+        existing?.kyc?.status === KycStatus.APPROVED ? {} : { kind },
     });
     return this.findMine(userId);
   }
@@ -141,8 +174,18 @@ export class ProviderKycService {
       throw new ConflictException(
         'Your verification is already approved. Contact support to change it.',
       );
-    if (provider._count.serviceAreas === 0)
+    // A digital provider works everywhere, so no area is asked of them (docs/digital-service.md). What is asked
+    // instead: their work links and a CV (owner, 2026-12-12).
+    const isDigital = provider.kind === ServiceKind.DIGITAL;
+    if (!isDigital && provider._count.serviceAreas === 0)
       throw new BadRequestException('Choose at least one area where you work');
+    const links = isDigital ? cleanLinks(dto.portfolioLinks) : [];
+    if (isDigital) {
+      if (!dto.cvLink?.trim() && !dto.cvFileKey?.trim())
+        throw new BadRequestException('Give a CV link or upload your CV');
+      if (dto.cvLink?.trim() && !isWebLink(dto.cvLink))
+        throw new BadRequestException('The CV link must start with http:// or https://');
+    }
 
     const fields = this.checkedForm(dto, userId, provider.user.mobileNumber);
     // The terms they accepted must be the ones in force: if the admin published new ones while the form was open,
@@ -177,6 +220,25 @@ export class ProviderKycService {
       }),
       // The profile is filled from this form, so it never has to be typed again.
       ...this.profileFromKyc(userId, provider.user, fields),
+      // A digital provider says what they are good at, and shows it, instead of saying where they work.
+      ...(isDigital
+        ? [
+            this.prisma.providerProfile.update({
+              where: { id: provider.id },
+              data: {
+                ...(dto.bio !== undefined
+                  ? { bio: dto.bio.trim() || null }
+                  : {}),
+                ...(dto.experienceYears !== undefined
+                  ? { experienceYears: dto.experienceYears }
+                  : {}),
+                portfolioLinks: links,
+                cvLink: dto.cvLink?.trim() || null,
+                cvFileKey: dto.cvFileKey?.trim() || null,
+              },
+            }),
+          ]
+        : []),
     ]);
     return this.findMine(userId);
   }

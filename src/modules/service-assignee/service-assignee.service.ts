@@ -200,14 +200,21 @@ export class ServiceAssigneeService {
   private async assertAssignableUser(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, role: true, status: true },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        // Someone who applied to be a provider still has the customer role until an admin approves them; their
+        // verification form asks for their skills, so they may set them (owner, 2026-12-12).
+        providerProfile: { select: { id: true } },
+      },
     });
 
     if (!user || user.status !== 'ACTIVE') {
       throw new BadRequestException('Assignable user is not active');
     }
 
-    if (!ASSIGNABLE_ROLES.includes(user.role)) {
+    if (!ASSIGNABLE_ROLES.includes(user.role) && !user.providerProfile) {
       throw new BadRequestException('User role cannot be assigned to service');
     }
   }

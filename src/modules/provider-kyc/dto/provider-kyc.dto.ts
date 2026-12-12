@@ -1,17 +1,32 @@
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { ServiceKind } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsEnum,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
+
+/**
+ * Which kind of work the applicant signs up for (docs/digital-service.md): HOME goes to the customer's address,
+ * DIGITAL delivers online. Left out: HOME, as every provider was before the two kinds existed.
+ */
+export class ApplyAsProviderDto {
+  @ApiPropertyOptional({ enum: ServiceKind, default: ServiceKind.HOME })
+  @IsOptional()
+  @IsEnum(ServiceKind)
+  kind?: ServiceKind;
+}
 
 /** Someone in the family to call when the provider cannot be reached on their own number. */
 export class EmergencyContactDto {
@@ -85,6 +100,49 @@ export class SubmitProviderKycDto {
   @IsString()
   @MaxLength(40)
   tradeLicenseNo?: string;
+
+  /**
+   * Digital providers only (docs/digital-service.md): instead of work areas they say what they are good at. Both
+   * go on the provider's profile; a Home & Field form never sends them.
+   */
+  @ApiPropertyOptional({ maxLength: 600 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  bio?: string;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 60 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  experienceYears?: number;
+
+  /**
+   * Digital providers only: their work links, the portfolio first, then LinkedIn and the rest (owner,
+   * 2026-12-12). Three are asked for, up to six are kept.
+   */
+  @ApiPropertyOptional({ type: [String], maxItems: 6 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  portfolioLinks?: string[];
+
+  /** Digital providers only: their CV as a link, or as an uploaded private file (one of the two is asked for). */
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  cvLink?: string;
+
+  @ApiPropertyOptional({ maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  cvFileKey?: string;
 
   @ApiProperty({ type: [EmergencyContactDto], minItems: 2, maxItems: 3 })
   @IsArray()

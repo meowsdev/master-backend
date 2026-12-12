@@ -306,8 +306,23 @@ describe('a customer applying to be a provider on the same number', () => {
       (prisma.providerProfile as Record<string, jest.Mock>).upsert,
     ).toHaveBeenCalledWith({
       where: { userId: USER },
-      create: { userId: USER },
-      update: {},
+      create: { userId: USER, kind: 'HOME' },
+      update: { kind: 'HOME' },
+    });
+  });
+
+  it('keeps the kind they chose, so the digital form opens (docs/digital-service.md)', async () => {
+    const { service, prisma } = build();
+    (prisma.providerProfile as Record<string, jest.Mock>).upsert = jest
+      .fn()
+      .mockResolvedValue({});
+    await service.apply(USER, 'DIGITAL');
+    expect(
+      (prisma.providerProfile as Record<string, jest.Mock>).upsert,
+    ).toHaveBeenCalledWith({
+      where: { userId: USER },
+      create: { userId: USER, kind: 'DIGITAL' },
+      update: { kind: 'DIGITAL' },
     });
   });
 });

@@ -323,9 +323,14 @@ export class OrderPlaceFieldsDto {
   })
   scheduledDate!: string;
 
-  @ApiProperty({ example: '09:00 AM - 11:00 AM' })
+  /**
+   * The visit window. A digital order has none (docs/digital-service.md): its scheduledDate is the delivery
+   * deadline. A Home & Field order without one is still refused, by assertValidSchedule, with the same message.
+   */
+  @ApiPropertyOptional({ example: '09:00 AM - 11:00 AM' })
+  @IsOptional()
   @IsString()
-  timeSlot!: string;
+  timeSlot?: string;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

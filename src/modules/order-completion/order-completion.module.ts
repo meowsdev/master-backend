@@ -6,6 +6,7 @@ import { OrderCompletionService } from './order-completion.service';
 import { PaymentGateway } from './payment-gateway';
 import { OrderExpenseClaimModule } from '../order-expense-claim/order-expense-claim.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { OrderDeliveryModule } from '../order-delivery/order-delivery.module';
 
 @Module({
   imports: [
@@ -13,6 +14,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
     OrderExpenseClaimModule,
     AdminRequestsModule,
     NotificationsModule,
+    // A digital order's Work Complete saves the delivery link through it.
+    OrderDeliveryModule,
   ],
   controllers: [OrderCompletionController],
   providers: [OrderCompletionService, PaymentGateway],

@@ -50,6 +50,7 @@ import { LegalEscalationModule } from './modules/legal-escalation/legal-escalati
 import { LocationsModule } from './modules/locations/locations.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderQuoteModule } from './modules/order-quote/order-quote.module';
+import { OrderDeliveryModule } from './modules/order-delivery/order-delivery.module';
 import { OrderScheduleChangeModule } from './modules/order-schedule-change/order-schedule-change.module';
 import { OrderTimingModule } from './modules/order-timing/order-timing.module';
 import { BroadcastModule } from './modules/broadcast/broadcast.module';
@@ -69,6 +70,7 @@ import { CallsModule } from './modules/calls/calls.module';
     CatalogModule,
     OrderQuoteModule,
     OrderTimingModule,
+    OrderDeliveryModule,
     OrderScheduleChangeModule,
     BroadcastModule,
     WelcomeBannerModule,

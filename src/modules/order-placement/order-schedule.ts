@@ -51,12 +51,19 @@ export function dhakaToday(now = new Date()): string {
   return new Date(now.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * A booking's day, and for a Home & Field order its visit window too.
+ *
+ * `requireSlot: false` is only for a digital order (docs/digital-service.md): nobody visits, so the customer picks
+ * a delivery deadline, one date and no window. Everything else, including every HOME path, keeps the slot check.
+ */
 export function assertValidSchedule(
   date: string,
   timeSlot: string,
   now = new Date(),
+  { requireSlot = true }: { requireSlot?: boolean } = {},
 ) {
-  if (!ACCEPTED_SLOTS.includes(timeSlot)) {
+  if (requireSlot && !ACCEPTED_SLOTS.includes(timeSlot)) {
     throw new BadRequestException(
       'Please choose one of the available time slots',
     );

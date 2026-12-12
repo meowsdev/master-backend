@@ -1,7 +1,7 @@
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { phoneLookupVariants } from '../../common/phone';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { OrderCreator, OrderStatus, Prisma, PriceUnit, UserRole } from '@prisma/client';
+import { OrderCreator, OrderStatus, Prisma, PriceUnit, ServiceKind, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LocationsService } from '../locations/locations.service';
 import { OrderOrigin, OrdersService } from '../orders/orders.service';
@@ -506,8 +506,8 @@ export class OrderPlacementService {
 
   async placeCartOrder(dto: PlaceCartOrderDto, user: { id: string; role: UserRole }, origin?: OrderOrigin) {
     assertNoPhoneNumber(dto.description);
-    const { picked, quote } = await this.priceCart(dto);
-    this.assertPlace(dto);
+    const { picked, quote, kind } = await this.priceCart(dto);
+    this.assertPlace(dto, kind);
 
     const serviceIds = [...new Set(picked.map((item) => item.variant.serviceId))];
     const firstName = picked[0].variant.service.name;
@@ -552,9 +552,9 @@ export class OrderPlacementService {
    */
   async placeCustomerCustomOrder(dto: CustomerCustomOrderDto, user: { id: string; role: UserRole }) {
     assertNoPhoneNumber(dto.description);
-    const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true, name: true } });
+    const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true, name: true, kind: true } });
     if (!category) throw new NotFoundException('Service not found');
-    this.assertPlace(dto);
+    this.assertPlace(dto, category.kind);
 
     const serviceId = await ensureCategoryCustomService(this.prisma, category.id);
     const order = await this.createOrder(
@@ -593,15 +593,19 @@ export class OrderPlacementService {
       upazilaId: dto.upazilaId,
       addressDetail: dto.addressDetail,
       scheduledDate: dto.scheduledDate,
-      timeSlot: dto.timeSlot,
+      // A digital order has no visit window (docs/digital-service.md); its date is the delivery deadline.
+      timeSlot: dto.timeSlot ?? '',
     };
   }
 
-  private assertPlace(dto: OrderPlaceFieldsDto) {
+  private assertPlace(dto: OrderPlaceFieldsDto, kind: ServiceKind = ServiceKind.HOME) {
     if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
       throw new BadRequestException('Please choose a valid district and upazila');
     }
-    assertValidSchedule(dto.scheduledDate, dto.timeSlot);
+    // Home & Field: a day and a visit window, as always. Digital: the day alone, the delivery deadline.
+    assertValidSchedule(dto.scheduledDate, dto.timeSlot ?? '', new Date(), {
+      requireSlot: kind !== ServiceKind.DIGITAL,
+    });
     if ((dto.imageUrls ?? []).some((url) => !UPLOAD_URL_PATTERN.test(url))) {
       throw new BadRequestException('Unsupported image attachment');
     }
@@ -623,7 +627,7 @@ export class OrderPlacementService {
         upazilaId: dto.upazilaId,
         addressDetail: dto.addressDetail.trim(),
         scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
-        timeSlot: dto.timeSlot,
+        timeSlot: dto.timeSlot ?? '',
         imageUrls: dto.imageUrls ?? [],
         priceBreakdown: detail.lines as unknown as Prisma.InputJsonValue,
       },
@@ -651,6 +655,9 @@ export class OrderPlacementService {
     const category = await this.prisma.serviceCategory.findFirst({
       where: { id: dto.categoryId, isActive: true, isDeleted: false },
       select: {
+        // Which of the two kinds of service this cart is (docs/digital-service.md): HOME books a visit window,
+        // DIGITAL a delivery deadline.
+        kind: true,
         questions: {
           where: { isActive: true },
           select: { id: true, text: true, options: { select: { id: true, label: true, unitPrice: true, isCountable: true } } },
@@ -669,7 +676,7 @@ export class OrderPlacementService {
       })),
       this.resolveAnswers(dto, category.questions),
     );
-    return { picked, quote };
+    return { picked, quote, kind: category.kind };
   }
 
   private async priceSelection(dto: QuoteOrderDto) {

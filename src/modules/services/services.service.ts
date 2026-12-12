@@ -36,8 +36,17 @@ export class ServicesService {
       throw new BadRequestException('Category already exists');
     }
 
+    // The chip (ServiceGroup) the admin had open decides the tab (docs/digital-service.md), so a category made on
+    // the Digital tab is digital without anyone picking it. No chip: whatever was sent, else HOME as before.
+    const group = data.groupId
+      ? await this.prisma.serviceGroup.findUnique({
+          where: { id: data.groupId },
+          select: { kind: true },
+        })
+      : null;
+
     return this.prisma.serviceCategory.create({
-      data: { ...data, slug },
+      data: { ...data, slug, ...(group ? { kind: group.kind } : {}) },
     });
   }
 

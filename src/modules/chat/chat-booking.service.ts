@@ -38,9 +38,11 @@ export class ChatBookingService {
         });
       }
 
-      // 2. Validate service
+      // 2. Validate service. Its category also says which of the two kinds this order is
+      // (docs/digital-service.md); the kind is copied onto the order and never read from the category again.
       const service = await tx.service.findUnique({
         where: { id: data.serviceId },
+        include: { category: { select: { kind: true } } },
       });
       if (!service) {
         throw new NotFoundException('Service not found');
@@ -99,6 +101,7 @@ export class ChatBookingService {
       const order = await tx.order.create({
         data: {
           referenceCode: await findFreeReferenceCode(tx),
+          serviceKind: service.category.kind,
           customerId: customerProfile.id,
           providerId: providerProfileId,
           serviceId: service.id,

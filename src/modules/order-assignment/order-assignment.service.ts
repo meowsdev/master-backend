@@ -8,9 +8,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  KycStatus,
   OfferStatus,
   OrderStatus,
   Prisma,
+  ServiceKind,
   UserRole,
   UserStatus,
 } from '@prisma/client';
@@ -63,9 +65,29 @@ export class OrderAssignmentService {
       if (block) throw new ConflictException(block);
     }
 
+    // A digital order goes to digital providers, a Home & Field order to Home & Field ones (owner, 2026-12-12).
+    // Every provider who existed before the two kinds is HOME, so this list reads as it always did.
+    const isDigitalOrder = order.serviceKind === ServiceKind.DIGITAL;
     const providers = await this.prisma.providerProfile.findMany({
       where: {
-        user: { role: UserRole.PROVIDER },
+        kind: order.serviceKind,
+        /*
+         * A Home & Field order asks for accounts that are on the provider side right now, as it always has.
+         * A digital order also lists someone whose provider side is approved but who is sitting on their customer
+         * side (Switch Account): nothing about digital work needs them to be switched over, and waiting for them
+         * to log in and switch would leave an order with nobody to give it to (owner, 2026-12-12).
+         */
+        ...(isDigitalOrder
+          ? {
+              OR: [
+                { user: { role: UserRole.PROVIDER } },
+                {
+                  user: { role: UserRole.CUSTOMER },
+                  kyc: { status: KycStatus.APPROVED },
+                },
+              ],
+            }
+          : { user: { role: UserRole.PROVIDER } }),
         ...(isReassign ? { id: { not: order.providerId } } : {}),
       },
       select: {
@@ -103,22 +125,28 @@ export class OrderAssignmentService {
           order.customerUserId,
           order.isCustomService,
         );
-        const location = order.location;
+        // A digital provider works everywhere, so the order's place does not count for or against them.
+        const isDigital = isDigitalOrder;
+        const location = isDigital ? null : order.location;
         return {
           ...provider,
           rating: Number(rating),
           blockedReason,
           canAssign: blockedReason === null,
-          coversUpazila: Boolean(
-            location &&
-            serviceAreas.some((area) => area.upazilaId === location.upazilaId),
-          ),
-          coversDistrict: Boolean(
-            location &&
-            serviceAreas.some(
-              (area) => area.districtId === location.districtId,
+          coversUpazila:
+            isDigital ||
+            Boolean(
+              location &&
+              serviceAreas.some((area) => area.upazilaId === location.upazilaId),
             ),
-          ),
+          coversDistrict:
+            isDigital ||
+            Boolean(
+              location &&
+              serviceAreas.some(
+                (area) => area.districtId === location.districtId,
+              ),
+            ),
           hasOpenOffer: orderOffers.some(
             (offer) => offer.status === OfferStatus.OFFERED,
           ),
@@ -342,6 +370,8 @@ export class OrderAssignmentService {
         arrivedAt: true,
         completedAt: true,
         serviceId: true,
+        // Which of the two kinds the order is (docs/digital-service.md): only providers of that kind may take it.
+        serviceKind: true,
         service: { select: { name: true } },
         customer: { select: { userId: true } },
         bookingDetail: {
@@ -365,6 +395,7 @@ export class OrderAssignmentService {
       arrivedAt: order.arrivedAt,
       completedAt: order.completedAt,
       serviceId: order.serviceId,
+      serviceKind: order.serviceKind,
       // An admin's custom order is named by what the admin typed, not by the hidden service it hangs off.
       serviceName: detail?.customServiceName
         ? `${detail.customServiceName}: ${detail.subServiceName}`

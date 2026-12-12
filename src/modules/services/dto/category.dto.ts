@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { ServiceKind } from '@prisma/client';
+import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class CreateCategoryDto {
   @ApiProperty({ example: 'AC Repair Services' })
@@ -31,6 +32,12 @@ export class CreateCategoryDto {
   @IsUUID()
   @IsOptional()
   groupId?: string;
+
+  /** Which tab it belongs to (docs/digital-service.md). Left out: HOME, as every category was before. */
+  @ApiProperty({ enum: ServiceKind, required: false, default: ServiceKind.HOME })
+  @IsEnum(ServiceKind)
+  @IsOptional()
+  kind?: ServiceKind;
 }
 
 export class UpdateCategoryDto {
@@ -56,4 +63,10 @@ export class UpdateCategoryDto {
   @IsString()
   @IsOptional()
   iconUrl?: string;
+
+  /** Which tab it belongs to (docs/digital-service.md). Left out: HOME, as every category was before. */
+  @ApiProperty({ enum: ServiceKind, required: false, default: ServiceKind.HOME })
+  @IsEnum(ServiceKind)
+  @IsOptional()
+  kind?: ServiceKind;
 }

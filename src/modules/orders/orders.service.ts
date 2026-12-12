@@ -7,7 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { UserRole, OrderStatus, OrderCreator, Prisma } from '@prisma/client';
+import { UserRole, OrderStatus, OrderCreator, Prisma, ServiceKind } from '@prisma/client';
 import type { OrderStatusRequest } from '@prisma/client';
 import { changeWalletBalance } from '../provider-wallet/wallet-ledger';
 import {
@@ -195,6 +195,16 @@ export class OrdersService {
       );
     }
 
+    // The main service decides which chat the order is a tab of, and which of the two kinds the order is
+    // (docs/digital-service.md): the kind is read once here, copied onto the order below, and never read from the
+    // category again. It also decides who may be asked: a digital order goes to digital providers only.
+    const serviceRow = await this.prisma.service.findUnique({
+      where: { id: data.serviceId },
+      select: { categoryId: true, category: { select: { kind: true } } },
+    });
+    // Missing category (a custom service): HOME, as every order was before the two kinds existed.
+    const serviceKind = serviceRow?.category?.kind ?? ServiceKind.HOME;
+
     // 2. Matching. Without a named provider the order is offered to a group of eligible providers at once
     // (see OrderDispatchService); the first to accept gets it. A provider with no matching skill is never asked.
     // A provider's own order goes to them alone: it is never offered to other providers.
@@ -223,6 +233,7 @@ export class OrdersService {
         serviceIds: options.serviceIds,
         customerUserId: customerRow?.userId,
         location: serviceLocation,
+        serviceKind,
       });
       const standIn =
         eligibleIds[0] ??
@@ -247,6 +258,7 @@ export class OrdersService {
         serviceIds: options.serviceIds,
         customerUserId: customerRow?.userId,
         location: serviceLocation,
+        serviceKind,
       });
       // A Permanent provider (company employee) covering the upazila counts too: offers never reach them, the first
       // dispatch below gives them the order straight away (owner, 2026-12-09).
@@ -305,12 +317,6 @@ export class OrdersService {
       ...calculateOrderPrices({ ...data, commissionPercent }),
       commissionRate: commissionPercent,
     };
-    // The main service decides which chat the order is a tab of.
-    const serviceRow = await this.prisma.service.findUnique({
-      where: { id: data.serviceId },
-      select: { categoryId: true },
-    });
-
     const createdOrder = await createWithUniqueReference((referenceCode) =>
       this.prisma.order.create({
         data: {
@@ -320,6 +326,7 @@ export class OrdersService {
           technicianId,
           serviceId: data.serviceId,
           categoryId: serviceRow?.categoryId ?? null,
+          serviceKind,
           isPricePending: options.isPricePending ?? false,
           ...(unassigned?.status === 'HOLD'
             ? {

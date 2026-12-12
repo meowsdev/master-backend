@@ -14,6 +14,7 @@ import {
   PaymentMode,
   PaymentStatus,
   Prisma,
+  ServiceKind,
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -45,6 +46,8 @@ import {
   approvedClaimData,
 } from '../order-expense-claim/order-expense-claim.service';
 import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
+import { OrderDeliveryService } from '../order-delivery/order-delivery.service';
+import { assertDigitalCompletion } from './digital-completion';
 
 type Actor = { id: string; role: UserRole };
 /** A Work Complete as the admin approves it: the bill, the cash tip and the parts / costs. */
@@ -57,6 +60,8 @@ type Tx = Prisma.TransactionClient;
 
 const ORDER_SELECT = {
   id: true,
+  // Digital work is paid online only and is handed over as a link (owner, 2026-12-12).
+  serviceKind: true,
   orderStatus: true,
   // A held order is resumed before Work Complete or Revision Done.
   isOnHold: true,
@@ -88,6 +93,7 @@ export class OrderCompletionService {
     @Optional() private readonly expenses?: OrderExpenseClaimService,
     @Optional() private readonly alerts?: AdminRequestAlertsService,
     @Optional() private readonly notifier?: OrderNotifierService,
+    @Optional() private readonly delivery?: OrderDeliveryService,
   ) {}
 
   /**
@@ -117,6 +123,16 @@ export class OrderCompletionService {
     return order;
   }
 
+  /** Digital orders follow their own completion rules; a Home & Field order answers false and is untouched. */
+  private async isDigitalOrder(orderId: string): Promise<boolean> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { serviceKind: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    return order.serviceKind === ServiceKind.DIGITAL;
+  }
+
   /**
    * Provider (or the assigned technician) says the work is done and how the customer will pay.
    * - Cash: nothing closes yet. The bill, the tip and the costs go to an admin as one Work Complete request (like a
@@ -125,11 +141,22 @@ export class OrderCompletionService {
    * - Online: as before, the customer's Accept & Pay completes the order.
    */
   async complete(orderId: string, dto: CompleteOrderDto, actor: Actor) {
+    const isDigital = await this.isDigitalOrder(orderId);
+    if (isDigital) assertDigitalCompletion(dto);
     if (dto.paymentMode === 'CASH')
       return this.requestCashCompletion(orderId, dto, actor);
     const result = await this.withCosts(orderId, dto.expenses, actor, () =>
       this.completeWork(orderId, dto, actor),
     );
+    // The finished work's link, saved only once the completion itself went through. The customer sees that it
+    // arrived but can open it only after paying (order-delivery).
+    if (isDigital && dto.deliveryLink) {
+      await this.delivery?.recordFromCompletion(
+        orderId,
+        { link: dto.deliveryLink, note: dto.deliveryNote ?? dto.note },
+        actor,
+      );
+    }
     // The Work Complete note, in the status history like a cancel's reason (online: the customer still pays).
     const note = dto.note?.trim();
     if (note) {

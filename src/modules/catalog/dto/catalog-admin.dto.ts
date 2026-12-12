@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { PriceUnit } from '@prisma/client';
+import { PriceUnit, ServiceKind } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -47,6 +47,15 @@ export class CreateServiceGroupDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /**
+   * Which of the two tabs this chip belongs to (docs/digital-service.md). The web sends the tab the admin had open,
+   * so nobody picks it by hand. Left out: HOME, as every chip was before.
+   */
+  @ApiPropertyOptional({ enum: ServiceKind, default: ServiceKind.HOME })
+  @IsOptional()
+  @IsEnum(ServiceKind)
+  kind?: ServiceKind;
 }
 export class UpdateServiceGroupDto extends PartialType(CreateServiceGroupDto) {}
 

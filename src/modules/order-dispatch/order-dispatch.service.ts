@@ -8,7 +8,13 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { OfferStatus, OrderStatus, Prisma, UserRole } from '@prisma/client';
+import {
+  OfferStatus,
+  OrderStatus,
+  Prisma,
+  ServiceKind,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { USER_EVENT_PUBLISHER } from './user-events';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
@@ -140,23 +146,42 @@ export class OrderDispatchService {
       serviceIds?: string[];
       customerUserId?: string;
       location?: ServiceLocation | null;
+      /**
+       * Which of the two kinds the order is (docs/digital-service.md). Given, only providers of that kind are
+       * asked; a digital order also skips the area check, because a digital provider works everywhere. Left out
+       * (an older caller), nothing changes: every kind is asked, exactly as before.
+       */
+      serviceKind?: ServiceKind;
     },
     alreadyOfferedIds: string[] = [],
     client: Tx | PrismaService = this.prisma,
     take = providersPerWave(),
   ) {
-    if (!order.location)
-      return this.queryProviders(order, alreadyOfferedIds, client, take, {});
+    const kindFilter: Prisma.ProviderProfileWhereInput = order.serviceKind
+      ? { kind: order.serviceKind }
+      : {};
+    if (!order.location || order.serviceKind === ServiceKind.DIGITAL)
+      return this.queryProviders(
+        order,
+        alreadyOfferedIds,
+        client,
+        take,
+        kindFilter,
+      );
 
     const inUpazila = await this.queryProviders(
       order,
       alreadyOfferedIds,
       client,
       take,
-      { serviceAreas: { some: { upazilaId: order.location.upazilaId } } },
+      {
+        ...kindFilter,
+        serviceAreas: { some: { upazilaId: order.location.upazilaId } },
+      },
     );
     if (inUpazila.length > 0) return inUpazila;
     return this.queryProviders(order, alreadyOfferedIds, client, take, {
+      ...kindFilter,
       serviceAreas: { some: { districtId: order.location.districtId } },
     });
   }
@@ -171,6 +196,7 @@ export class OrderDispatchService {
       serviceId: string;
       serviceIds?: string[];
       customerUserId?: string;
+      serviceKind?: ServiceKind;
     },
     alreadyOfferedIds: string[],
     client: Tx | PrismaService,
@@ -215,6 +241,7 @@ export class OrderDispatchService {
       serviceId: string;
       serviceIds?: string[];
       customerUserId?: string;
+      serviceKind?: ServiceKind;
     },
     alreadyOfferedIds: string[],
     client: Tx | PrismaService,
@@ -245,7 +272,15 @@ export class OrderDispatchService {
         // Verified (KYC approved), or a provider from before KYC was required who is still in their grace period.
         AND: [kycAllowsOrdersWhere()],
         user: {
-          role: UserRole.PROVIDER,
+          /*
+           * Home & Field: only accounts on the provider side right now, as always. Digital: an approved provider
+           * sitting on their customer side counts too (owner, 2026-12-12) — kycAllowsOrdersWhere above already
+           * makes sure the provider side is verified.
+           */
+          role:
+            order.serviceKind === ServiceKind.DIGITAL
+              ? { in: [UserRole.PROVIDER, UserRole.CUSTOMER] }
+              : UserRole.PROVIDER,
           status: 'ACTIVE',
           isRestricted: false,
           ...(order.customerUserId
@@ -272,6 +307,8 @@ export class OrderDispatchService {
       serviceIds?: string[];
       customerUserId?: string;
       location?: ServiceLocation | null;
+      /** Given, only an employee of that kind is picked (docs/digital-service.md). */
+      serviceKind?: ServiceKind;
     },
     client: Tx | PrismaService = this.prisma,
   ): Promise<string | null> {
@@ -285,6 +322,7 @@ export class OrderDispatchService {
         );
     const employees = await client.providerProfile.findMany({
       where: {
+        ...(order.serviceKind ? { kind: order.serviceKind } : {}),
         isCompanyEmployee: true,
         serviceAreas: { some: { upazilaId: order.location.upazilaId } },
         // A due never stops an employee (their cash goes to a counselor), so a negative wallet does not count here.
@@ -387,6 +425,9 @@ export class OrderDispatchService {
           orderStatus: true,
           isOnHold: true,
           serviceId: true,
+          // Which of the two kinds it is (docs/digital-service.md): only providers of that kind are asked, and a
+          // digital order is not narrowed by area.
+          serviceKind: true,
           items: { select: { subServiceId: true } },
           customer: { select: { userId: true } },
           bookingDetail: { select: { districtId: true, upazilaId: true } },
@@ -428,6 +469,7 @@ export class OrderDispatchService {
               : undefined),
           customerUserId: order.customer.userId,
           location: knownLocation ?? order.bookingDetail,
+          serviceKind: order.serviceKind,
         },
         tx,
       );
@@ -474,6 +516,7 @@ export class OrderDispatchService {
               : undefined),
           customerUserId: order.customer.userId,
           location: knownLocation ?? order.bookingDetail,
+          serviceKind: order.serviceKind,
         },
         askedThisRound.map((offer) => offer.providerId),
         tx,

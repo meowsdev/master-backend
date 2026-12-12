@@ -49,6 +49,9 @@ export class CatalogService {
         nameBn: true,
         slug: true,
         iconUrl: true,
+        // Which of the two tabs the chip belongs to (docs/digital-service.md). HOME for every chip that existed
+        // before digital service, so the Home & Field tab lists exactly what it listed before.
+        kind: true,
         _count: { select: { categories: { where: LIVE } } },
       },
     });
@@ -75,6 +78,9 @@ export class CatalogService {
         iconUrl: true,
         imageUrl: true,
         isPopular: true,
+        // Which of the two tabs it belongs to (docs/digital-service.md); the web filters on it. Always HOME until
+        // an admin makes a digital category, so this list reads exactly as it did before.
+        kind: true,
         groupId: true,
         group: { select: { id: true, name: true, nameBn: true } },
         services: {

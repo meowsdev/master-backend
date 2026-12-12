@@ -47,10 +47,11 @@ export const providerAccountWhere = (): Prisma.ProviderProfileWhereInput => ({
  * so a file is reachable only through GET /provider-kyc/files/:key, which checks who is asking.
  */
 export const KYC_FILE_DIR = join(process.cwd(), 'private-uploads', 'kyc');
-export const KYC_FILE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+// .pdf is for a digital provider's CV only (docs/digital-service.md); the picture fields still ask for pictures.
+export const KYC_FILE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
 
 /** A file key is "<the uploader's user id>_<random>.<ext>": the owner is part of the name and cannot be forged. */
-const KEY_PATTERN = /^([0-9a-f-]{36})_[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/i;
+const KEY_PATTERN = /^([0-9a-f-]{36})_[0-9a-f-]{36}\.(jpg|jpeg|png|webp|pdf)$/i;
 
 export function kycFileOwner(key: string): string | null {
   return KEY_PATTERN.exec(key)?.[1] ?? null;

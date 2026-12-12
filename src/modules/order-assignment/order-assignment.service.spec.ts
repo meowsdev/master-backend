@@ -313,6 +313,82 @@ describe('OrderAssignmentService.listAssignable', () => {
       coversDistrict: true,
     });
   });
+
+  it('asks only for providers of the order\'s own kind (docs/digital-service.md)', async () => {
+    const { service, prisma } = build();
+    const findMany = jest.fn().mockResolvedValue([]);
+    (
+      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
+    ).providerProfile.findMany = findMany;
+    (
+      prisma as unknown as { order: { findUnique: jest.Mock } }
+    ).order.findUnique = jest
+      .fn()
+      .mockResolvedValue({ ...order, serviceKind: 'DIGITAL' });
+
+    await service.listAssignable('o1');
+    const where = findMany.mock.calls[0][0].where as {
+      kind: string;
+      OR: Array<Record<string, unknown>>;
+    };
+    expect(where.kind).toBe('DIGITAL');
+    // On a digital order an approved provider still sitting on their customer side is listed too.
+    expect(where.OR).toEqual([
+      { user: { role: 'PROVIDER' } },
+      { user: { role: 'CUSTOMER' }, kyc: { status: 'APPROVED' } },
+    ]);
+  });
+
+  it('a Home & Field order still asks only for accounts on the provider side', async () => {
+    const { service, prisma } = build();
+    const findMany = jest.fn().mockResolvedValue([]);
+    (
+      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
+    ).providerProfile.findMany = findMany;
+    (
+      prisma as unknown as { order: { findUnique: jest.Mock } }
+    ).order.findUnique = jest
+      .fn()
+      .mockResolvedValue({ ...order, serviceKind: 'HOME' });
+
+    await service.listAssignable('o1');
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      kind: 'HOME',
+      user: { role: 'PROVIDER' },
+    });
+  });
+
+  it('counts a digital provider as covering the place: they work everywhere', async () => {
+    const { service, prisma } = build();
+    (
+      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
+    ).providerProfile.findMany = jest.fn().mockResolvedValue([
+      {
+        ...goodProvider,
+        id: 'digital',
+        companyName: 'digital',
+        rating: 4,
+        user: { ...goodProvider.user, id: 'u-digital' },
+        isAvailable: true,
+        // No work area at all, as a digital provider has none.
+        serviceAreas: [],
+        orderOffers: [],
+      },
+    ]);
+    (
+      prisma as unknown as { order: { findUnique: jest.Mock } }
+    ).order.findUnique = jest
+      .fn()
+      .mockResolvedValue({ ...order, serviceKind: 'DIGITAL' });
+
+    const rows = await service.listAssignable('o1');
+    expect(rows[0]).toMatchObject({
+      id: 'digital',
+      canAssign: true,
+      coversUpazila: true,
+      coversDistrict: true,
+    });
+  });
 });
 
 describe('OrderAssignmentService.setFollowUp', () => {

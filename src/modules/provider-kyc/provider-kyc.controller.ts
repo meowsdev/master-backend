@@ -33,6 +33,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   AdminVerifyProviderKycDto,
+  ApplyAsProviderDto,
   ReviewProviderKycDto,
   SubmitProviderKycDto,
 } from './dto/provider-kyc.dto';
@@ -73,8 +74,8 @@ export class ProviderKycController {
     summary:
       'CUSTOMER: start becoming a provider on the same number (opens the KYC); nothing changes until an admin approves',
   })
-  apply(@Req() req: AuthenticatedRequest) {
-    return this.kyc.apply(req.user.id);
+  apply(@Req() req: AuthenticatedRequest, @Body() dto: ApplyAsProviderDto) {
+    return this.kyc.apply(req.user.id, dto.kind);
   }
 
   @Post('me/documents')
@@ -107,7 +108,7 @@ export class ProviderKycController {
           isAllowed
             ? null
             : new BadRequestException(
-                'Only JPG, PNG or WEBP pictures are allowed',
+                'Only a JPG, PNG or WEBP picture, or a PDF for the CV, is allowed',
               ),
           isAllowed,
         );
@@ -214,7 +215,7 @@ export class ProviderKycController {
           isAllowed
             ? null
             : new BadRequestException(
-                'Only JPG, PNG or WEBP pictures are allowed',
+                'Only a JPG, PNG or WEBP picture, or a PDF for the CV, is allowed',
               ),
           isAllowed,
         );

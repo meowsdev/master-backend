@@ -77,7 +77,17 @@ export class CatalogAdminService {
 
   async updateGroup(id: string, dto: UpdateServiceGroupDto) {
     await this.mustExist('group', id);
-    return this.prisma.serviceGroup.update({ where: { id }, data: dto });
+    const group = await this.prisma.serviceGroup.update({
+      where: { id },
+      data: dto,
+    });
+    // The chip decides the tab, so its main services follow it rather than drift into the other tab.
+    if (dto.kind)
+      await this.prisma.serviceCategory.updateMany({
+        where: { groupId: id, kind: { not: dto.kind } },
+        data: { kind: dto.kind },
+      });
+    return group;
   }
 
   async deleteGroup(id: string) {
@@ -96,7 +106,19 @@ export class CatalogAdminService {
   async updateMainService(id: string, dto: UpdateMainServiceCatalogDto) {
     await this.mustExist('mainService', id);
     if (dto.groupId) await this.mustExist('group', dto.groupId);
-    return this.prisma.serviceCategory.update({ where: { id }, data: dto });
+    // Moved into another chip, it takes that chip's tab (docs/digital-service.md): the admin never picks the tab.
+    const kind = dto.groupId
+      ? (
+          await this.prisma.serviceGroup.findUnique({
+            where: { id: dto.groupId },
+            select: { kind: true },
+          })
+        )?.kind
+      : undefined;
+    return this.prisma.serviceCategory.update({
+      where: { id },
+      data: kind ? { ...dto, kind } : dto,
+    });
   }
 
   async updateSubService(id: string, dto: UpdateSubServiceCatalogDto) {
