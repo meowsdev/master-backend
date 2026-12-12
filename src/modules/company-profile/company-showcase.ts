@@ -54,6 +54,12 @@ export interface CompanyShowcase {
     playStoreUrl: string | null;
     appStoreUrl: string | null;
   };
+  /**
+   * The Support chat's own face for a member (owner, 2026-12-12): the picture, the headline and the sub-head a
+   * customer, provider or technician sees on their Support chat. Any of them left empty falls back to the company
+   * profile's logo, name and tagline, which is what the chat showed before.
+   */
+  support: { name: string; tagline: string; logoUrl: string | null };
   /** The hotline at the end: one line and the number to call. */
   hotline: { text: string; phone: string | null };
   /** Social media pages, shown as small icons beside the logo; an empty one is not shown. */
@@ -94,12 +100,44 @@ export const EMPTY_SHOWCASE: CompanyShowcase = {
   howItWorks: { title: '', steps: [], videoUrl: null },
   stories: { title: '', items: [] },
   app: { title: '', text: '', playStoreUrl: null, appStoreUrl: null },
+  support: { name: '', tagline: '', logoUrl: null },
   hotline: { text: '', phone: null },
   social: EMPTY_SOCIAL,
   customCard: { title: '', subtitle: '', color: null, iconUrl: null },
 };
 
 export const CUSTOM_CARD_LIMITS = { title: 60, subtitle: 100 } as const;
+
+/** How long the Support chat's headline and sub-head may be. */
+export const SUPPORT_LIMITS = { name: 60, tagline: 120 } as const;
+
+/** What Support calls itself to a member: the head, the sub-head and the picture. */
+export interface SupportIdentity {
+  name: string;
+  tagline: string;
+  logoUrl: string | null;
+}
+
+/**
+ * The Support identity an admin set in Settings > সাপোর্ট, falling back field by field to the company profile's
+ * name, tagline and logo (owner, 2026-12-12). Every place a member meets Support reads it from here: the chat
+ * header and chat list (web), and the call card, the ring and the call's history line (calls/support-call.scope).
+ */
+export function supportIdentityOf(
+  profile: {
+    name: string | null;
+    tagline: string | null;
+    logoUrl: string | null;
+    showcase: unknown;
+  } | null,
+): SupportIdentity {
+  const support = cleanShowcase(profile?.showcase).support;
+  return {
+    name: support.name || profile?.name?.trim() || '',
+    tagline: support.tagline || profile?.tagline?.trim() || '',
+    logoUrl: support.logoUrl || profile?.logoUrl || null,
+  };
+}
 
 /** A #RRGGBB colour in capitals, or null. */
 export function safeHexColor(value: unknown): string | null {
@@ -161,6 +199,7 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
   const howItWorks = asObject(source.howItWorks);
   const stories = asObject(source.stories);
   const app = asObject(source.app);
+  const support = asObject(source.support);
   const hotline = asObject(source.hotline);
   const social = asObject(source.social);
   const customCard = asObject(source.customCard);
@@ -221,6 +260,11 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
       text: text(app.text, 160),
       playStoreUrl: safeUrl(app.playStoreUrl),
       appStoreUrl: safeUrl(app.appStoreUrl),
+    },
+    support: {
+      name: text(support.name, SUPPORT_LIMITS.name),
+      tagline: text(support.tagline, SUPPORT_LIMITS.tagline),
+      logoUrl: safeUrl(support.logoUrl),
     },
     hotline: { text: text(hotline.text, 120), phone: safePhone(hotline.phone) },
     social: Object.fromEntries(

@@ -12,6 +12,7 @@ import {
 } from '../../support-chat/support-chat.service';
 import { CallScopeAccess, CallScopeResolver, CallUser } from '../call.types';
 import { CallLog, callLogPreview, callLogText } from '../call-log';
+import { supportIdentityOf } from '../../company-profile/company-showcase';
 
 /*
  * 1-to-1 call in a support thread (staff ⇄ one provider, technician or customer). Same rule as the support chat:
@@ -20,7 +21,9 @@ import { CallLog, callLogPreview, callLogText } from '../call-log';
  * - staff call: only that member rings;
  * - support lock: while one staff member handles the thread, a member's call rings only them (the web also hides
  *   the call button from other staff; not refused here, since resolve also runs when answering and joining);
- * - members never learn which staff member they talk to: staff are shown as "Support", as in the chat.
+ * - members never learn which staff member they talk to: staff are shown as the Support identity an admin set in
+ *   Settings > সাপোর্ট (its picture and head), exactly as the support chat's header and chat list show it; nothing
+ *   set there falls back to the company profile, and then to the word "Support".
  */
 @Injectable()
 export class SupportCallScope implements CallScopeResolver {
@@ -50,19 +53,24 @@ export class SupportCallScope implements CallScopeResolver {
       thread.member?.name?.trim() ||
       (isStaff ? 'Member' : user.name?.trim() || 'Member');
 
-    // Staff are "Support" to the member, so they show the company logo, as the support chat does.
-    const company = await this.prisma.companyProfile.findUnique({
+    /*
+     * Staff are "Support" to the member: the same picture and head the member sees on the Support chat (owner,
+     * 2026-12-12), so changing it in Settings changes the call card, the ring and the call's history line too.
+     */
+    const profile = await this.prisma.companyProfile.findUnique({
       where: { id: 'default' },
-      select: { logoUrl: true },
+      select: { name: true, tagline: true, logoUrl: true, showcase: true },
     });
+    const support = supportIdentityOf(profile);
+    const supportName = support.name || 'Support';
 
     if (isStaff) {
       return {
         ringUserIds: [thread.memberId],
-        title: 'Support',
+        title: supportName,
         maxParticipants: 2,
-        displayName: 'Support',
-        displayPhoto: company?.logoUrl ?? null,
+        displayName: supportName,
+        displayPhoto: support.logoUrl,
         // The staff member's own card shows who they are calling, not "Support" (owner, 2026-12-10).
         peer: { name: memberName, photo: thread.member?.profilePhoto ?? null },
       };
@@ -81,12 +89,12 @@ export class SupportCallScope implements CallScopeResolver {
     const ringIds = handlerId && staff.some((person) => person.id === handlerId) ? [handlerId] : staff.map((person) => person.id);
     return {
       ringUserIds: ringIds,
-      title: `Support call · ${memberName}`,
+      title: `${supportName} call · ${memberName}`,
       maxParticipants: 2,
       displayName: memberName,
       displayPhoto: thread.member?.profilePhoto ?? null,
       // The member's own card shows Support (the company logo), never their own name.
-      peer: { name: 'Support', photo: company?.logoUrl ?? null },
+      peer: { name: supportName, photo: support.logoUrl },
     };
   }
 
