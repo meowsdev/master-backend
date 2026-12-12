@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
-import { assertOrderMove, orderMoveContext, orderMoveProblem } from './order-transitions';
+import { assertOrderMove, holdProblem, orderMoveContext, orderMoveProblem } from './order-transitions';
 import { OrdersService } from './orders.service';
 
 const { PENDING, ACCEPTED, IN_PROGRESS, COMPLETED, CANCELLED, DISPUTED } = OrderStatus;
@@ -100,5 +100,24 @@ describe('the orders service keeps to it, for admins too', () => {
     const { service, prisma } = build({ ...base, orderStatus: CANCELLED });
     await expect(service.acceptPrice('o1')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.order.update).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * Digital work with an agreed price is never paused (owner, 2026-12-12, the way Fiverr works): once the price is
+ * fixed the deadline clock runs, so the order is either finished or cancelled.
+ */
+describe('holdProblem', () => {
+  it('refuses a hold on digital work whose price is agreed', () => {
+    expect(holdProblem({ serviceKind: 'DIGITAL', isPricePending: false })).toContain('হোল্ড');
+  });
+
+  it('allows it while the digital price is still being agreed', () => {
+    expect(holdProblem({ serviceKind: 'DIGITAL', isPricePending: true })).toBeNull();
+  });
+
+  it('leaves Home & Field holds alone', () => {
+    expect(holdProblem({ serviceKind: 'HOME', isPricePending: false })).toBeNull();
+    expect(holdProblem({})).toBeNull();
   });
 });

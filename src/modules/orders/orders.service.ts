@@ -44,7 +44,11 @@ import { acceptanceStamp, completionStamp } from './order-view';
 import { shiftOnResume } from '../order-timing/timing-rules';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
-import { assertOrderMove, orderMoveContext } from './order-transitions';
+import {
+  assertOrderMove,
+  holdProblem,
+  orderMoveContext,
+} from './order-transitions';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { ApproveStatusRequestDto } from './dto/approve-status-request.dto';
 import {
@@ -1109,6 +1113,9 @@ export class OrdersService {
       );
 
     if (data.onHold) {
+      // Digital work with an agreed price is never paused: it is finished or cancelled (order-transitions.ts).
+      const problem = holdProblem(order);
+      if (problem) throw new BadRequestException(problem);
       const reason = data.reason?.trim() ?? '';
       if (reason.length < 3)
         throw new BadRequestException('Write why the order is on hold');
@@ -1298,6 +1305,9 @@ export class OrdersService {
         throw new BadRequestException(
           'Only an accepted or in-progress order can be held or resumed',
         );
+      // Nothing to ask for on digital work that is already priced: it cannot be held at all.
+      const holdRefused = holdProblem(order);
+      if (holdRefused) throw new BadRequestException(holdRefused);
       return this.requestStatusChange(
         order,
         { onHold: true },

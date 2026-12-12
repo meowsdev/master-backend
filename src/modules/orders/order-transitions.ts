@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, ServiceKind } from '@prisma/client';
 
 /*
  * The one place that says which way an order may move. Orders only go forward:
@@ -73,4 +73,18 @@ export function orderMoveContext(order: {
     isInRevision: Boolean(order.revisions?.some((revision) => revision.revisionStatus === 'REQUESTED' || revision.revisionStatus === 'ACCEPTED')),
     isPricePending: Boolean(order.isPricePending),
   };
+}
+
+/**
+ * Digital work whose price is agreed cannot be paused (owner, 2026-12-12, the way Fiverr works): the clock to the
+ * delivery deadline is running, so from there the order is either finished or cancelled. Returns why a hold is
+ * refused, or null when it is allowed. Home & Field holds are untouched.
+ */
+export function holdProblem(order: {
+  serviceKind?: ServiceKind | null;
+  isPricePending?: boolean | null;
+}): string | null {
+  return order.serviceKind === ServiceKind.DIGITAL && !order.isPricePending
+    ? 'ডিজিটাল কাজের দাম ঠিক হয়ে গেছে: অর্ডারটি আর হোল্ড করা যাবে না — শেষ করুন অথবা বাতিল করুন'
+    : null;
 }
