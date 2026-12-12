@@ -10,6 +10,7 @@ import {
   OrderCreator,
   OrderStatus,
   Prisma,
+  ServiceKind,
   QuoteStatus,
   UserRole,
 } from '@prisma/client';
@@ -22,6 +23,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { shiftOnResume, slotWindow } from '../order-timing/timing-rules';
+import { assertValidSchedule } from '../order-placement/order-schedule';
 import {
   CreateOrderQuoteDto,
   OrderQuoteItemDto,
@@ -59,6 +61,8 @@ const QUOTABLE_STATUSES: OrderStatus[] = [
 
 const ORDER_SELECT = {
   id: true,
+  // A digital order's price is one amount and may carry a new delivery deadline (owner, 2026-12-12).
+  serviceKind: true,
   orderStatus: true,
   isPricePending: true,
   advancePaid: true,
@@ -198,6 +202,23 @@ export class OrderQuoteService {
     return order;
   }
 
+  /**
+   * The delivery deadline sent with a digital order's price. Home & Field never has one here: its visit day is
+   * moved with a schedule change, which the other side approves.
+   */
+  private resolveDeadline(
+    order: { serviceKind: ServiceKind },
+    deadline?: string,
+  ): Date | null {
+    if (!deadline) return null;
+    if (order.serviceKind !== ServiceKind.DIGITAL)
+      throw new BadRequestException(
+        'Only a digital order carries a delivery deadline with its price',
+      );
+    assertValidSchedule(deadline, '', new Date(), { requireSlot: false });
+    return new Date(`${deadline}T00:00:00.000Z`);
+  }
+
   async send(orderId: string, dto: CreateOrderQuoteDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
     const isQuotation = isQuotationOrder(order);
@@ -237,6 +258,7 @@ export class OrderQuoteService {
 
     assertQuoteHasNoPhoneNumber(dto);
     const { items, totalAmount } = buildQuoteItems(dto.items);
+    const deadline = this.resolveDeadline(order, dto.deadline);
     const resume = liftAutoHold(order);
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -248,6 +270,12 @@ export class OrderQuoteService {
       // A new price restarts the 72 hours, so the hold they ran out into is lifted.
       if (resume)
         await tx.order.update({ where: { id: orderId }, data: resume });
+      // A digital order's new delivery deadline goes with the price the customer is accepting.
+      if (deadline)
+        await tx.orderBookingDetail.update({
+          where: { orderId },
+          data: { scheduledDate: deadline },
+        });
       return tx.orderQuote.create({
         data: {
           orderId,

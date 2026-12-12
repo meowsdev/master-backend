@@ -76,18 +76,22 @@ export class PlaceOrderDto extends QuoteOrderDto {
   @MaxLength(1000)
   description?: string;
 
-  @ApiProperty()
+  /** Home & Field: required (the service refuses the order without it). Digital: no place at all. */
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsInt()
-  districtId!: number;
+  districtId?: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsInt()
-  upazilaId!: number;
+  upazilaId?: number;
 
-  @ApiProperty({ maxLength: 300 })
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
   @IsString()
   @MaxLength(300)
-  addressDetail!: string;
+  addressDetail?: string;
 
   @ApiProperty({ example: '2026-11-20' })
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
@@ -95,9 +99,11 @@ export class PlaceOrderDto extends QuoteOrderDto {
   })
   scheduledDate!: string;
 
-  @ApiProperty({ example: '09:00 AM - 11:00 AM' })
+  /** The visit window. A digital order has none: its date is the delivery deadline. */
+  @ApiPropertyOptional({ example: '09:00 AM - 11:00 AM' })
+  @IsOptional()
   @IsString()
-  timeSlot!: string;
+  timeSlot?: string;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
@@ -237,18 +243,22 @@ export class AdminCustomOrderDto {
   @Max(MAX_ORDER_DURATION_MIN)
   durationMin?: number;
 
-  @ApiProperty()
+  /** Home & Field: required. A digital order has no place at all (owner, 2026-12-12); the service checks it. */
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsInt()
-  districtId!: number;
+  districtId?: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsInt()
-  upazilaId!: number;
+  upazilaId?: number;
 
-  @ApiProperty({ maxLength: 300 })
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
   @IsString()
   @MaxLength(300)
-  addressDetail!: string;
+  addressDetail?: string;
 
   /** Not asked for an Unassigned order (unassignedStatus): its visit day is chosen when staff send it to a provider. */
   @ApiProperty({ example: '2026-11-20' })
@@ -302,20 +312,29 @@ export class QuoteCartDto {
   answers?: AnswerDto[];
 }
 
-/** Where and when: the same for a cart order and a custom order. */
+/**
+ * Where and when: the same for a cart order and a custom order.
+ *
+ * The place is optional here for one reason only: a digital order has none (owner, 2026-12-12) — nobody goes
+ * anywhere. Every Home & Field order is still refused without a valid district, upazila and address; that check
+ * moved one step in, to the service (`resolvePlace`), where the order's kind is known.
+ */
 export class OrderPlaceFieldsDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
+  @IsOptional()
   @IsInt()
-  districtId!: number;
+  districtId?: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
+  @IsOptional()
   @IsInt()
-  upazilaId!: number;
+  upazilaId?: number;
 
-  @ApiProperty({ maxLength: 300 })
+  @ApiPropertyOptional({ maxLength: 300, description: 'Home & Field: required. Digital: left out' })
+  @IsOptional()
   @IsString()
   @MaxLength(300)
-  addressDetail!: string;
+  addressDetail?: string;
 
   @ApiProperty({ example: '2026-11-20' })
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
@@ -408,7 +427,6 @@ export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
  */
 export class QuotationOrderDto extends OmitType(AdminCustomOrderDto, [
   'price',
-  'categoryId',
   'unassignedStatus',
   'unassignedReason',
   'followUpDate',

@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { OrderCompletionModule } from '../order-completion/order-completion.module';
 import { OrderDeliveryController } from './order-delivery.controller';
 import { OrderDeliveryService } from './order-delivery.service';
 
@@ -9,7 +10,12 @@ import { OrderDeliveryService } from './order-delivery.service';
  * Digital orders only; Home & Field never reaches it.
  */
 @Module({
-  imports: [PrismaModule, NotificationsModule],
+  imports: [
+    PrismaModule,
+    NotificationsModule,
+    // Sending the work asks the customer to pay, through the completion service (and that module imports this one).
+    forwardRef(() => OrderCompletionModule),
+  ],
   controllers: [OrderDeliveryController],
   providers: [OrderDeliveryService],
   exports: [OrderDeliveryService],

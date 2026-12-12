@@ -13,6 +13,8 @@ const digitalOrder = (over: Record<string, unknown> = {}) => ({
   orderStatus: OrderStatus.IN_PROGRESS,
   paymentStatus: PaymentStatus.UNPAID,
   dueAmount: 2000,
+  completedAt: null,
+  revisions: [],
   customer: { userId: CUSTOMER.id },
   provider: { userId: PROVIDER.id },
   technician: null,
@@ -31,14 +33,17 @@ function makeService(order: Record<string, unknown> | null) {
   ];
   const prisma = {
     order: { findUnique: jest.fn().mockResolvedValue(order) },
+    serviceRevision: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     orderDelivery: {
       findMany: jest.fn().mockResolvedValue(rows),
       create: jest.fn().mockImplementation(({ data }: { data: unknown }) => ({ id: 'new-1', ...(data as object) })),
     },
   };
+  const completion = { requestOnlinePaymentForDelivery: jest.fn().mockResolvedValue(undefined) };
   return {
     prisma,
-    service: new OrderDeliveryService(prisma as never, { notifyOrder: jest.fn() } as never),
+    completion,
+    service: new OrderDeliveryService(prisma as never, { notifyOrder: jest.fn() } as never, completion as never),
   };
 }
 
@@ -113,5 +118,65 @@ describe('assertDigitalCompletion', () => {
   it('requires the delivery link', () => {
     expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE' })).toThrow(BadRequestException);
     expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE', deliveryLink: 'https://example.com/a' })).not.toThrow();
+  });
+});
+
+
+/*
+ * Handing the work over is the completion request on a digital order (owner, 2026-12-12): the customer then pays
+ * from the delivery card, and that payment completes the order through the usual path.
+ */
+describe('sending the work asks the customer to pay', () => {
+  it('the provider sends a link: the order starts waiting for the online payment', async () => {
+    const { service, completion } = makeService(digitalOrder());
+    await service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, PROVIDER);
+    expect(completion.requestOnlinePaymentForDelivery).toHaveBeenCalledWith('order-1', PROVIDER);
+  });
+
+  it('staff sending a link do not finish anybody’s work', async () => {
+    const { service, completion } = makeService(digitalOrder());
+    await service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, ADMIN);
+    expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
+  });
+
+  it('a corrected file after the order closed changes nothing', async () => {
+    const { service, completion } = makeService(digitalOrder({ orderStatus: OrderStatus.COMPLETED, paymentStatus: PaymentStatus.PAID, dueAmount: 0 }));
+    await service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, PROVIDER);
+    expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
+  });
+
+  it('the link is still saved when the order cannot wait for a payment', async () => {
+    const { service, prisma, completion } = makeService(digitalOrder());
+    completion.requestOnlinePaymentForDelivery.mockRejectedValue(new Error('Already waiting for the customer to pay online'));
+    await expect(service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, PROVIDER)).resolves.toBeDefined();
+    expect(prisma.orderDelivery.create).toHaveBeenCalled();
+  });
+});
+
+/* A digital order can be sent back before it is accepted; sending the redone work ends that revision. */
+describe('a revision asked for before the work was accepted', () => {
+  it('the redone work closes the revision and asks for the payment again', async () => {
+    const { service, prisma, completion } = makeService(
+      digitalOrder({ revisions: [{ id: 'rev-1', revisionStatus: 'REQUESTED' }] }),
+    );
+    await service.add('order-1', { link: 'https://drive.google.com/file/d/new/view' }, PROVIDER);
+    expect(prisma.serviceRevision.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: ['rev-1'] } } }),
+    );
+    expect(completion.requestOnlinePaymentForDelivery).toHaveBeenCalled();
+  });
+
+  it('a warranty revision (the order was already settled) is left to "Revision Done"', async () => {
+    const { service, prisma, completion } = makeService(
+      digitalOrder({
+        completedAt: new Date('2026-12-10T10:00:00.000Z'),
+        dueAmount: 0,
+        paymentStatus: PaymentStatus.PAID,
+        revisions: [{ id: 'rev-2', revisionStatus: 'REQUESTED' }],
+      }),
+    );
+    await service.add('order-1', { link: 'https://drive.google.com/file/d/fix/view' }, PROVIDER);
+    expect(prisma.serviceRevision.updateMany).not.toHaveBeenCalled();
+    expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
   });
 });

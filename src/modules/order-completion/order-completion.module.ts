@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AdminRequestsModule } from '../admin-requests/admin-requests.module';
 import { OrderCompletionController } from './order-completion.controller';
@@ -14,8 +14,9 @@ import { OrderDeliveryModule } from '../order-delivery/order-delivery.module';
     OrderExpenseClaimModule,
     AdminRequestsModule,
     NotificationsModule,
-    // A digital order's Work Complete saves the delivery link through it.
-    OrderDeliveryModule,
+    // A digital order's Work Complete saves the delivery link through it (and that module calls back into this
+    // one when the link is sent from the chat).
+    forwardRef(() => OrderDeliveryModule),
   ],
   controllers: [OrderCompletionController],
   providers: [OrderCompletionService, PaymentGateway],

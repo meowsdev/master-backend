@@ -44,6 +44,11 @@ export const ACCEPTED_SLOTS: readonly string[] = [
 ];
 
 const MAX_DAYS_AHEAD = 30;
+/**
+ * A digital order has a delivery deadline, not a visit, and that can be months away (owner, 2026-12-12: 50, 60,
+ * 70 days). Only the deadline path (requireSlot: false) uses it; a Home & Field booking still opens 30 days ahead.
+ */
+const MAX_DEADLINE_DAYS_AHEAD = 365;
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 
 /** Today's calendar date in Dhaka (UTC+6), as YYYY-MM-DD, whatever the server's timezone. */
@@ -69,15 +74,12 @@ export function assertValidSchedule(
     );
   }
   const today = dhakaToday(now);
-  const limit = dhakaToday(
-    new Date(now.getTime() + MAX_DAYS_AHEAD * 86_400_000),
-  );
+  const daysAhead = requireSlot ? MAX_DAYS_AHEAD : MAX_DEADLINE_DAYS_AHEAD;
+  const limit = dhakaToday(new Date(now.getTime() + daysAhead * 86_400_000));
   // ISO dates compare correctly as plain strings.
   if (date < today)
     throw new BadRequestException('Booking date cannot be in the past');
   if (date > limit) {
-    throw new BadRequestException(
-      `Bookings open only ${MAX_DAYS_AHEAD} days ahead`,
-    );
+    throw new BadRequestException(`Bookings open only ${daysAhead} days ahead`);
   }
 }

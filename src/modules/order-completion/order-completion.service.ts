@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
   Optional,
@@ -93,7 +95,9 @@ export class OrderCompletionService {
     @Optional() private readonly expenses?: OrderExpenseClaimService,
     @Optional() private readonly alerts?: AdminRequestAlertsService,
     @Optional() private readonly notifier?: OrderNotifierService,
-    @Optional() private readonly delivery?: OrderDeliveryService,
+    @Optional()
+    @Inject(forwardRef(() => OrderDeliveryService))
+    private readonly delivery?: OrderDeliveryService,
   ) {}
 
   /**
@@ -173,6 +177,38 @@ export class OrderCompletionService {
           ).slice(0, 500),
         },
       });
+    }
+    return result;
+  }
+
+  /**
+   * Digital work (owner, 2026-12-12): handing the link over is the completion request. The link is already saved
+   * and nothing else is asked, so the order simply starts waiting for the customer's online payment — and that
+   * payment finishes it through the very path a Work Complete uses.
+   */
+  async requestOnlinePaymentForDelivery(orderId: string, actor: Actor) {
+    const order = await this.loadOrder(orderId);
+    const isWaiting =
+      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+      order.paymentAndTip.confirmationStatus === ConfirmationStatus.PENDING;
+    const result = isWaiting
+      ? order.paymentAndTip
+      : await this.completeWork(
+          orderId,
+          { paymentMode: 'ONLINE' } as CompleteOrderDto,
+          actor,
+        );
+    /*
+     * Nothing is left to pay (the customer paid the bill in advance): there is no payment to wait for, so handing
+     * the work over finishes the order there and then. Without this the order stayed Active for ever, with a
+     * ৳0 payment card nobody could send (owner, 2026-12-12).
+     */
+    const fresh = await this.loadOrder(orderId);
+    if (
+      fresh.orderStatus === OrderStatus.IN_PROGRESS &&
+      Number(fresh.dueAmount) <= 0
+    ) {
+      return this.confirmManualOnlinePayment(orderId, 0);
     }
     return result;
   }

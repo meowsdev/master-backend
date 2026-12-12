@@ -17,14 +17,16 @@ export class RequestScheduleChangeDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Date must be YYYY-MM-DD' })
   scheduledDate!: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: '03:00 PM - 04:00 PM',
-    description: 'One of the hour windows from the options endpoint',
+    description:
+      'One of the hour windows from the options endpoint. Home & Field: required. Digital: left out — only the delivery deadline day moves.',
   })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(40)
-  timeSlot!: string;
+  timeSlot?: string;
 
   @ApiPropertyOptional({
     example: 'ওই সময়ে বাসায় থাকব না',

@@ -26,6 +26,16 @@ const MAX_QUANTITY: Record<PriceUnit, number> = {
   PER_SQFT: 10_000,
 };
 
+/**
+ * Where a digital order is "done": nowhere. It has no district, upazila or address (owner, 2026-12-12), but the
+ * booking detail's columns are required, so an online job is stored with no area and this one word as its address.
+ * Nothing reads it as a real place: digital orders are never matched or filtered by area.
+ */
+const ONLINE_PLACE = { districtId: 0, upazilaId: 0, addressDetail: 'অনলাইন' };
+
+/** District, upazila and address as the booking row stores them. */
+type OrderPlace = { districtId: number; upazilaId: number; addressDetail: string };
+
 @Injectable()
 export class OrderPlacementService {
   private readonly logger = new Logger(OrderPlacementService.name);
@@ -63,6 +73,8 @@ export class OrderPlacementService {
         id: true,
         name: true,
         iconUrl: true,
+        // Which of the two kinds the main service is: a digital one is booked with a deadline and no place.
+        kind: true,
         services: {
           where: { isActive: true, isDeleted: false, isCustom: false },
           orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -177,9 +189,10 @@ export class OrderPlacementService {
     if (!mainServiceName || !subServiceName) throw new BadRequestException('Write the main service and the sub-service');
     // Providers read all of these, so none may carry a phone number.
     [mainServiceName, subServiceName, dto.description].forEach((text) => assertNoPhoneNumber(text));
-    if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
-      throw new BadRequestException('Please choose a valid district and upazila');
-    }
+    // A digital custom order is delivered online: no district, no upazila, no address (owner, 2026-12-12).
+    const category = dto.categoryId ? await this.categoryOrFail(dto.categoryId) : null;
+    const isDigital = category?.kind === ServiceKind.DIGITAL;
+    const place = this.resolvePlace(dto, isDigital);
     // Staff's Unassigned order (owner, 2026-12-08): nobody is asked. HOLD waits for a follow-up with the customer, then
     // staff send it to a provider (choosing the visit's day there); CANCELLED is kept as a cancelled order.
     const unassigned = dto.unassignedStatus;
@@ -198,28 +211,24 @@ export class OrderPlacementService {
     } else if (unassigned === 'CANCELLED') {
       schedule = { date: dhakaToday(), slot: TIME_SLOTS[0] };
     } else {
-      assertValidSchedule(dto.scheduledDate, dto.timeSlot);
-      schedule = { date: dto.scheduledDate, slot: dto.timeSlot };
+      // Digital: the date is the delivery deadline and there is no visit window.
+      assertValidSchedule(dto.scheduledDate, dto.timeSlot ?? '', new Date(), { requireSlot: !isDigital });
+      schedule = { date: dto.scheduledDate, slot: isDigital ? '' : dto.timeSlot };
     }
 
     // A catalog main service (the Services tab's Custom card): the order is that service's custom request, like a
     // customer's own (its chat tab, its providers). Without one: the hidden custom service, offered to everyone.
-    let categoryServiceId: string | null = null;
-    if (dto.categoryId) {
-      const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true } });
-      if (!category) throw new NotFoundException('Service not found');
-      categoryServiceId = await ensureCategoryCustomService(this.prisma, category.id);
-    }
+    const categoryServiceId = category ? await ensureCategoryCustomService(this.prisma, category.id) : null;
 
     const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
     const serviceId = categoryServiceId ?? (await ensureCustomService(this.prisma));
-    const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
+    const location = this.serviceLocationOf(place, isDigital);
     // No price given: like a customer's custom order, it waits for the price the provider sends after the visit.
     const isPricePending = dto.price === undefined;
     const price = dto.price ?? 0;
     const order = await this.createOrder(
       () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(unassigned ? { unassigned: { status: unassigned, reason: reason || 'প্রোভাইডার পরে ঠিক করা হবে', followUpAt } } : {}) }),
-      () => ({ ...this.draftPlace({ ...dto, scheduledDate: schedule.date, timeSlot: schedule.slot }, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
+      () => ({ ...this.draftPlace({ ...dto, ...place, scheduledDate: schedule.date, timeSlot: schedule.slot }, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 
     const priceLine = { label: subServiceName, unitPrice: price, count: 1, amount: price };
@@ -246,9 +255,9 @@ export class OrderPlacementService {
             customServiceName: mainServiceName,
             quantity: 1,
             description: dto.description?.trim() || null,
-            districtId: dto.districtId,
-            upazilaId: dto.upazilaId,
-            addressDetail: dto.addressDetail.trim(),
+            districtId: place.districtId,
+            upazilaId: place.upazilaId,
+            addressDetail: place.addressDetail,
             scheduledDate: new Date(`${schedule.date}T00:00:00.000Z`),
             timeSlot: schedule.slot,
             imageUrls: [],
@@ -272,7 +281,8 @@ export class OrderPlacementService {
       }
     }
 
-    await this.rememberAddress(customerId, dto);
+    // An online job has no address to remember on the customer's profile.
+    if (!isDigital) await this.rememberAddress(customerId, place);
     return { order, quote: { lines: priceLines, total: price } };
   }
 
@@ -348,19 +358,31 @@ export class OrderPlacementService {
     // Providers and the customer read all of these, so none may carry a phone number.
     [mainServiceName, subServiceName, dto.description].forEach((text) => assertNoPhoneNumber(text));
     assertQuoteHasNoPhoneNumber(dto);
-    if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
-      throw new BadRequestException('Please choose a valid district and upazila');
-    }
-    assertValidSchedule(dto.scheduledDate, dto.timeSlot);
+
+    /*
+     * A digital quotation (owner, 2026-12-12) is the work written out, one total and a deadline in days: no place
+     * and no visit window are asked for, so the order is stored as an online job. A Home & Field quotation is
+     * exactly as it always was: it is still refused without a valid district, upazila, address and time slot.
+     * Which of the two it is comes from the chosen main service, as everywhere else.
+     */
+    const category = dto.categoryId ? await this.categoryOrFail(dto.categoryId) : null;
+    const isDigital = category?.kind === ServiceKind.DIGITAL;
+    const place = this.resolvePlace(dto, isDigital);
+    assertValidSchedule(dto.scheduledDate, dto.timeSlot ?? '', undefined, { requireSlot: !isDigital });
     // Checked before anything is saved: a quotation without a counted line has no price to accept.
     const { items, totalAmount } = buildQuoteItems(dto.items);
 
     const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
-    const serviceId = await ensureCustomService(this.prisma);
-    const location = { districtId: dto.districtId, upazilaId: dto.upazilaId };
+    // The chosen main service's own custom service, so a digital quotation is a digital order (its chat tab, its
+    // providers); without one, the hidden custom service as before.
+    const serviceId = category
+      ? await ensureCategoryCustomService(this.prisma, category.id)
+      : await ensureCustomService(this.prisma);
+    // A digital order is not matched by area at all (docs/digital-service.md).
+    const location = this.serviceLocationOf(place, isDigital);
     const order = await this.createOrder(
       () => this.orders.create({ serviceId, originalPrice: 0 }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, isPricePending: true }),
-      () => ({ ...this.draftPlace(dto, customerId, origin), serviceName: `Quotation: ${mainServiceName} · ${subServiceName}`, description: dto.description, lines: items, totalAmount }),
+      () => ({ ...this.draftPlace({ ...dto, ...place }, customerId, origin), serviceName: `Quotation: ${mainServiceName} · ${subServiceName}`, description: dto.description, lines: items, totalAmount }),
     );
 
     try {
@@ -376,11 +398,12 @@ export class OrderPlacementService {
             customServiceName: mainServiceName,
             quantity: 1,
             description: dto.description?.trim() || null,
-            districtId: dto.districtId,
-            upazilaId: dto.upazilaId,
-            addressDetail: dto.addressDetail.trim(),
+            districtId: place.districtId,
+            upazilaId: place.upazilaId,
+            addressDetail: place.addressDetail,
             scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
-            timeSlot: dto.timeSlot,
+            // A digital order has no visit window: the date is the delivery deadline.
+            timeSlot: dto.timeSlot ?? '',
             imageUrls: [],
             priceBreakdown: [],
           },
@@ -401,7 +424,8 @@ export class OrderPlacementService {
       throw error;
     }
 
-    await this.rememberAddress(customerId, dto);
+    // An online job has no address to remember on the customer's profile.
+    if (!isDigital) await this.rememberAddress(customerId, place);
     return { order, quote: { lines: [], total: totalAmount } };
   }
 
@@ -410,10 +434,9 @@ export class OrderPlacementService {
     assertNoPhoneNumber(dto.description);
     const { subService, quote } = await this.priceSelection(dto);
 
-    if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
-      throw new BadRequestException('Please choose a valid district and upazila');
-    }
-    assertValidSchedule(dto.scheduledDate, dto.timeSlot);
+    const isDigital = subService.category.kind === ServiceKind.DIGITAL;
+    const place = this.resolvePlace(dto, isDigital);
+    assertValidSchedule(dto.scheduledDate, dto.timeSlot ?? '', new Date(), { requireSlot: !isDigital });
     const imageUrls = dto.imageUrls ?? [];
     if (imageUrls.some((url) => !UPLOAD_URL_PATTERN.test(url))) {
       throw new BadRequestException('Unsupported image attachment');
@@ -421,8 +444,8 @@ export class OrderPlacementService {
 
     // Reuses the order rules: provider matching and one active order per service.
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId: subService.id, originalPrice: quote.total }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { origin }),
-      () => ({ ...this.draftPlace(dto, user.id, origin), categoryId: subService.categoryId, serviceId: subService.id, serviceName: subService.name, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
+      () => this.orders.create({ serviceId: subService.id, originalPrice: quote.total }, user, this.serviceLocationOf(place, isDigital), { origin }),
+      () => ({ ...this.draftPlace({ ...dto, ...place }, user.id, origin), categoryId: subService.categoryId, serviceId: subService.id, serviceName: subService.name, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
     );
 
     const quantity = quote.lines[0].count;
@@ -447,11 +470,12 @@ export class OrderPlacementService {
             subServiceName: subService.name,
             quantity,
             description: dto.description?.trim() || null,
-            districtId: dto.districtId,
-            upazilaId: dto.upazilaId,
-            addressDetail: dto.addressDetail.trim(),
+            districtId: place.districtId,
+            upazilaId: place.upazilaId,
+            addressDetail: place.addressDetail,
             scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
-            timeSlot: dto.timeSlot,
+            // A digital order has no visit window: its date is the delivery deadline.
+            timeSlot: dto.timeSlot ?? '',
             imageUrls,
             // Surcharge lines (e.g. risky outdoor unit) have no sub-service, so they live here.
             priceBreakdown: quote.lines as unknown as Prisma.InputJsonValue,
@@ -464,7 +488,8 @@ export class OrderPlacementService {
       throw error;
     }
 
-    await this.rememberAddress(user.id, dto);
+    // An online job has no address to remember on the customer's profile.
+    if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote };
   }
 
@@ -473,11 +498,11 @@ export class OrderPlacementService {
    * address), so the next Place Order form starts filled in. The order is already placed, so a failure
    * here is only logged: the customer just types the address again next time.
    */
-  private async rememberAddress(userId: string, dto: Pick<PlaceOrderDto, 'districtId' | 'upazilaId' | 'addressDetail'>) {
-    const addressText = dto.addressDetail.trim();
+  private async rememberAddress(userId: string, place: OrderPlace) {
+    const addressText = place.addressDetail.trim();
     try {
       await this.prisma.$transaction(async (tx) => {
-        await tx.user.update({ where: { id: userId }, data: { districtId: dto.districtId, upazilaId: dto.upazilaId } });
+        await tx.user.update({ where: { id: userId }, data: { districtId: place.districtId, upazilaId: place.upazilaId } });
         const saved = await tx.userAddress.findFirst({ where: { userId, isDefault: true }, select: { id: true } });
         if (saved) await tx.userAddress.update({ where: { id: saved.id }, data: { addressText } });
         else await tx.userAddress.create({ data: { userId, addressText, isDefault: true } });
@@ -507,14 +532,15 @@ export class OrderPlacementService {
   async placeCartOrder(dto: PlaceCartOrderDto, user: { id: string; role: UserRole }, origin?: OrderOrigin) {
     assertNoPhoneNumber(dto.description);
     const { picked, quote, kind } = await this.priceCart(dto);
-    this.assertPlace(dto, kind);
+    const place = this.assertPlace(dto, kind);
+    const isDigital = kind === ServiceKind.DIGITAL;
 
     const serviceIds = [...new Set(picked.map((item) => item.variant.serviceId))];
     const firstName = picked[0].variant.service.name;
     const title = picked.length === 1 ? firstName : `${firstName} +${picked.length - 1}`;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId: serviceIds[0], originalPrice: quote.total }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { serviceIds, origin }),
-      () => ({ ...this.draftPlace(dto, user.id, origin), categoryId: dto.categoryId, serviceId: serviceIds[0], serviceName: title, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
+      () => this.orders.create({ serviceId: serviceIds[0], originalPrice: quote.total }, user, this.serviceLocationOf(place, isDigital), { serviceIds, origin }),
+      () => ({ ...this.draftPlace({ ...dto, ...place }, user.id, origin), categoryId: dto.categoryId, serviceId: serviceIds[0], serviceName: title, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
     );
     try {
       await this.prisma.$transaction([
@@ -534,7 +560,7 @@ export class OrderPlacementService {
             },
           }),
         ),
-        this.bookingDetail(order.id, dto, { subServiceId: serviceIds[0], subServiceName: title, quantity: quote.lines[0].count, description: dto.description, lines: quote.lines }),
+        this.bookingDetail(order.id, dto, { subServiceId: serviceIds[0], subServiceName: title, quantity: quote.lines[0].count, description: dto.description, lines: quote.lines }, place),
       ]);
     } catch (error) {
       // Never leave a priced order behind without the details the provider needs.
@@ -542,7 +568,8 @@ export class OrderPlacementService {
       throw error;
     }
 
-    await this.rememberAddress(user.id, dto);
+    // An online job has no address to remember on the customer's profile.
+    if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote };
   }
 
@@ -554,12 +581,13 @@ export class OrderPlacementService {
     assertNoPhoneNumber(dto.description);
     const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true, name: true, kind: true } });
     if (!category) throw new NotFoundException('Service not found');
-    this.assertPlace(dto, category.kind);
+    const place = this.assertPlace(dto, category.kind);
+    const isDigital = category.kind === ServiceKind.DIGITAL;
 
     const serviceId = await ensureCategoryCustomService(this.prisma, category.id);
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: 0 }, user, { districtId: dto.districtId, upazilaId: dto.upazilaId }, { serviceIds: [serviceId], isPricePending: true }),
-      () => ({ ...this.draftPlace(dto, user.id), categoryId: category.id, serviceName: `Custom: ${category.name}`, description: dto.description }),
+      () => this.orders.create({ serviceId, originalPrice: 0 }, user, this.serviceLocationOf(place, isDigital), { serviceIds: [serviceId], isPricePending: true }),
+      () => ({ ...this.draftPlace({ ...dto, ...place }, user.id), categoryId: category.id, serviceName: `Custom: ${category.name}`, description: dto.description }),
     );
 
     const name = `Custom: ${category.name}`.slice(0, 100);
@@ -568,20 +596,34 @@ export class OrderPlacementService {
         this.prisma.orderItem.create({
           data: { orderId: order.id, subServiceId: serviceId, nameSnapshot: name, unitPriceSnapshot: 0, priceUnitSnapshot: PriceUnit.FIXED, quantity: 1, lineTotal: 0 },
         }),
-        this.bookingDetail(order.id, dto, { subServiceId: serviceId, subServiceName: name, quantity: 1, description: dto.description, lines: [] }),
+        this.bookingDetail(order.id, dto, { subServiceId: serviceId, subServiceName: name, quantity: 1, description: dto.description, lines: [] }, place),
       ]);
     } catch (error) {
       await this.prisma.order.delete({ where: { id: order.id } });
       throw error;
     }
 
-    await this.rememberAddress(user.id, dto);
+    // An online job has no address to remember on the customer's profile.
+    if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote: { lines: [], total: 0 } };
   }
 
-  /** The place, time and who of an order that could not be placed. */
+  /**
+   * The chosen main service, with the kind that decides the order's rules (docs/digital-service.md). Read once,
+   * before anything is saved, so one lookup answers both "does it exist" and "is it digital".
+   */
+  private async categoryOrFail(categoryId: string) {
+    const category = await this.prisma.serviceCategory.findFirst({
+      where: { id: categoryId, isActive: true, isDeleted: false },
+      select: { id: true, kind: true },
+    });
+    if (!category) throw new NotFoundException('Service not found');
+    return category;
+  }
+
   private draftPlace(
-    dto: Pick<OrderPlaceFieldsDto, 'districtId' | 'upazilaId' | 'addressDetail' | 'scheduledDate' | 'timeSlot'>,
+    // Every caller spreads the resolved place over the dto, so an online job carries ONLINE_PLACE here.
+    dto: OrderPlace & Pick<OrderPlaceFieldsDto, 'scheduledDate' | 'timeSlot'>,
     customerUserId: string,
     origin?: OrderOrigin,
   ): Omit<UnservedOrderDraft, 'serviceName'> {
@@ -598,10 +640,30 @@ export class OrderPlacementService {
     };
   }
 
-  private assertPlace(dto: OrderPlaceFieldsDto, kind: ServiceKind = ServiceKind.HOME) {
-    if (!this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
+  /**
+   * Where the order is done. A Home & Field order must name a real district, upazila and address, exactly as it
+   * always had to; a digital order has none at all (owner, 2026-12-12) and is stored as an online job.
+   */
+  private resolvePlace(
+    dto: { districtId?: number; upazilaId?: number; addressDetail?: string },
+    isDigital: boolean,
+  ): OrderPlace {
+    if (isDigital) return { ...ONLINE_PLACE };
+    if (!dto.districtId || !dto.upazilaId || !this.locations.isValidLocation(dto.districtId, dto.upazilaId)) {
       throw new BadRequestException('Please choose a valid district and upazila');
     }
+    const addressDetail = dto.addressDetail?.trim();
+    if (!addressDetail) throw new BadRequestException('Write the address');
+    return { districtId: dto.districtId, upazilaId: dto.upazilaId, addressDetail };
+  }
+
+  /** The area the order is matched in: a digital order is matched by rank only, never by area. */
+  private serviceLocationOf(place: OrderPlace, isDigital: boolean) {
+    return isDigital ? undefined : { districtId: place.districtId, upazilaId: place.upazilaId };
+  }
+
+  private assertPlace(dto: OrderPlaceFieldsDto, kind: ServiceKind = ServiceKind.HOME) {
+    const place = this.resolvePlace(dto, kind === ServiceKind.DIGITAL);
     // Home & Field: a day and a visit window, as always. Digital: the day alone, the delivery deadline.
     assertValidSchedule(dto.scheduledDate, dto.timeSlot ?? '', new Date(), {
       requireSlot: kind !== ServiceKind.DIGITAL,
@@ -609,12 +671,14 @@ export class OrderPlacementService {
     if ((dto.imageUrls ?? []).some((url) => !UPLOAD_URL_PATTERN.test(url))) {
       throw new BadRequestException('Unsupported image attachment');
     }
+    return place;
   }
 
   private bookingDetail(
     orderId: string,
     dto: OrderPlaceFieldsDto,
     detail: { subServiceId: string; subServiceName: string; quantity: number; description?: string; lines: PriceLine[] },
+    place: OrderPlace,
   ) {
     return this.prisma.orderBookingDetail.create({
       data: {
@@ -623,9 +687,9 @@ export class OrderPlacementService {
         subServiceName: detail.subServiceName.slice(0, 200),
         quantity: detail.quantity,
         description: detail.description?.trim() || null,
-        districtId: dto.districtId,
-        upazilaId: dto.upazilaId,
-        addressDetail: dto.addressDetail.trim(),
+        districtId: place.districtId,
+        upazilaId: place.upazilaId,
+        addressDetail: place.addressDetail,
         scheduledDate: new Date(`${dto.scheduledDate}T00:00:00.000Z`),
         timeSlot: dto.timeSlot ?? '',
         imageUrls: dto.imageUrls ?? [],
@@ -686,6 +750,8 @@ export class OrderPlacementService {
         category: {
           select: {
             isActive: true,
+            // Digital work is delivered online: a deadline, no visit window and no place.
+            kind: true,
             questions: {
               where: { isActive: true },
               select: { id: true, text: true, options: { select: { id: true, label: true, unitPrice: true, isCountable: true } } },

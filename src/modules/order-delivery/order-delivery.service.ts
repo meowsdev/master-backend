@@ -1,7 +1,10 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -9,10 +12,12 @@ import {
   OrderStatus,
   PaymentStatus,
   Prisma,
+  RevisionStatus,
   ServiceKind,
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { OrderCompletionService } from '../order-completion/order-completion.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { isOrderStaff } from '../auth/role-policy';
 import { AddOrderDeliveryDto, MAX_DELIVERY_LINK } from './dto/order-delivery.dto';
@@ -28,6 +33,9 @@ const ORDER_SELECT = {
   orderStatus: true,
   paymentStatus: true,
   dueAmount: true,
+  // Set once the order was settled: after that a revision is the warranty one, finished with "Revision Done".
+  completedAt: true,
+  revisions: { select: { id: true, revisionStatus: true } },
   customer: { select: { userId: true } },
   provider: { select: { userId: true } },
   technician: { select: { userId: true } },
@@ -60,9 +68,14 @@ export const isDeliveryPaid = (order: {
  */
 @Injectable()
 export class OrderDeliveryService {
+  private readonly logger = new Logger(OrderDeliveryService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly notifier?: OrderNotifierService,
+    @Optional()
+    @Inject(forwardRef(() => OrderCompletionService))
+    private readonly completion?: OrderCompletionService,
   ) {}
 
   /** One order's deliveries, newest first, already masked for whoever asks. */
@@ -113,7 +126,55 @@ export class OrderDeliveryService {
       select: { id: true, note: true, createdAt: true },
     });
     this.announce(order, actor.id);
+    // Sending the work is the completion request on a digital order: the customer then pays from the card, and
+    // that payment completes the order (owner, 2026-12-12).
+    await this.askForPayment(order, actor);
     return created;
+  }
+
+  /**
+   * Digital only: the worker handed the work over, so the order starts waiting for the customer's online payment
+   * (the same state "কাজ শেষ" puts it in). Best effort — the link is saved either way: staff sending a link do not
+   * complete anybody's work, an order already waiting stays as it is, and an unverified customer, an open revision
+   * or a price still being agreed simply leave the order running, to be finished the usual way.
+   */
+  private async askForPayment(order: LoadedOrder, actor: Actor) {
+    if (!this.completion) return;
+    if (order.orderStatus !== OrderStatus.IN_PROGRESS) return;
+    const isWorker =
+      order.provider?.userId === actor.id ||
+      order.technician?.userId === actor.id;
+    if (!isWorker) return;
+    // Already paid for once: this is the 7-day warranty, which the provider closes with "Revision Done".
+    if (order.completedAt) return;
+    try {
+      // The work was sent back before it was accepted and has now been redone: that revision is over.
+      await this.closeRevisionBeforePayment(order);
+      await this.completion.requestOnlinePaymentForDelivery(order.id, actor);
+    } catch (error) {
+      this.logger.warn(
+        `Order ${order.id} keeps running after its delivery: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** A revision asked for before the work was accepted ends when the redone work is sent (owner, 2026-12-12). */
+  private async closeRevisionBeforePayment(order: LoadedOrder) {
+    const open = order.revisions
+      .filter(
+        (revision) =>
+          revision.revisionStatus === RevisionStatus.REQUESTED ||
+          revision.revisionStatus === RevisionStatus.ACCEPTED,
+      )
+      .map((revision) => revision.id);
+    if (open.length === 0) return;
+    await this.prisma.serviceRevision.updateMany({
+      where: { id: { in: open } },
+      data: {
+        revisionStatus: RevisionStatus.COMPLETED,
+        completedAt: new Date(),
+      },
+    });
   }
 
   /**

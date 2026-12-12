@@ -9,6 +9,7 @@ import {
   OrderStatus,
   OrderStatusRequestState,
   Prisma,
+  ServiceKind,
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -30,6 +31,12 @@ interface Actor {
 /** Nobody answered: the new time stands (owner, 2026-12-10: three hours). */
 export const SCHEDULE_AUTO_APPROVE_MS = 3 * 60 * 60 * 1000;
 
+/**
+ * A digital order moves its delivery deadline, not a visit hour, and the customer is given longer to think about
+ * it: three days, then the new deadline stands (owner, 2026-12-12). Staff can approve it at any time.
+ */
+export const DEADLINE_AUTO_APPROVE_MS = 3 * 24 * 60 * 60 * 1000;
+
 /** Whose approval a change waits for. */
 export type ApproverSide = 'CUSTOMER' | 'PROVIDER';
 
@@ -43,6 +50,7 @@ const CHANGEABLE_STATUSES: OrderStatus[] = [
 const ORDER_SELECT = {
   id: true,
   orderStatus: true,
+  serviceKind: true,
   arrivedAt: true,
   providerId: true,
   counselorId: true,
@@ -59,7 +67,10 @@ const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** "2026-12-14" + "03:00 PM - 04:00 PM" → "14 ডিসেম্বর, 03:00 PM - 04:00 PM", for a notification line. */
 const scheduleText = (date: string, slot: string) =>
-  `${new Date(`${date}T00:00:00.000Z`).toLocaleDateString('bn-BD-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' })}, ${slot}`;
+  `${new Date(`${date}T00:00:00.000Z`).toLocaleDateString('bn-BD-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' })}${slot ? `, ${slot}` : ''}`;
+
+/** A digital deadline runs out at the end of its day, 11:59:59 PM Dhaka time. */
+const endOfDeadlineDay = (date: string) => new Date(`${date}T23:59:59+06:00`);
 
 /**
  * Changing an order's visit day / time (owner, 2026-12-10). Everyone on the order may ask from the chat's + menu:
@@ -145,21 +156,38 @@ export class OrderScheduleChangeService {
     if (!order.bookingDetail)
       throw new BadRequestException('This order has no visit time to change');
 
-    const timeSlot = dto.timeSlot.trim();
-    assertValidSchedule(dto.scheduledDate, timeSlot);
-    const window = slotWindow(dayOf(dto.scheduledDate), timeSlot);
-    if (!window)
-      throw new BadRequestException('Please choose one of the available times');
-    if (window.end <= new Date())
-      throw new BadRequestException(
-        'This time has already passed: choose a later one',
-      );
+    // A digital order has no visit hour: only the delivery deadline day moves, and it runs out at 11:59:59 PM.
+    const isDigital = order.serviceKind === ServiceKind.DIGITAL;
+    const timeSlot = isDigital ? '' : dto.timeSlot?.trim() ?? '';
+    assertValidSchedule(dto.scheduledDate, timeSlot, new Date(), {
+      requireSlot: !isDigital,
+    });
+    if (isDigital) {
+      if (endOfDeadlineDay(dto.scheduledDate) <= new Date())
+        throw new BadRequestException(
+          'This deadline has already passed: choose a later one',
+        );
+    } else {
+      const window = slotWindow(dayOf(dto.scheduledDate), timeSlot);
+      if (!window)
+        throw new BadRequestException(
+          'Please choose one of the available times',
+        );
+      if (window.end <= new Date())
+        throw new BadRequestException(
+          'This time has already passed: choose a later one',
+        );
+    }
     const from = {
       date: isoDay(order.bookingDetail.scheduledDate),
       slot: order.bookingDetail.timeSlot,
     };
     if (from.date === dto.scheduledDate && from.slot === timeSlot) {
-      throw new BadRequestException('This is already the order’s visit time');
+      throw new BadRequestException(
+        isDigital
+          ? 'This is already the order’s deadline'
+          : 'This is already the order’s visit time',
+      );
     }
 
     const waiting = await this.prisma.orderScheduleChange.findFirst({
@@ -197,7 +225,12 @@ export class OrderScheduleChangeService {
           : OrderStatusRequestState.PENDING,
         autoApproveAt: isAtOnce
           ? null
-          : new Date(Date.now() + SCHEDULE_AUTO_APPROVE_MS),
+          : new Date(
+              Date.now() +
+                (isDigital
+                  ? DEADLINE_AUTO_APPROVE_MS
+                  : SCHEDULE_AUTO_APPROVE_MS),
+            ),
         ...(isAtOnce
           ? {
               decidedById: actor.id,
@@ -212,7 +245,7 @@ export class OrderScheduleChangeService {
       await this.applySchedule(orderId, dto.scheduledDate, timeSlot);
       void this.notifier.notifyOrder(orderId, {
         to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
-        text: `শিডিউল বদলানো হয়েছে: ${scheduleText(dto.scheduledDate, timeSlot)}`,
+        text: `${isDigital ? 'ডেডলাইন' : 'শিডিউল'} বদলানো হয়েছে: ${scheduleText(dto.scheduledDate, timeSlot)}`,
         body: dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}` : null,
         exceptUserId: actor.id,
       });
@@ -224,8 +257,8 @@ export class OrderScheduleChangeService {
         approverSide === 'PROVIDER'
           ? ['PROVIDER', 'TECHNICIAN', 'COUNSELOR']
           : ['CUSTOMER', 'COUNSELOR'],
-      text: `শিডিউল বদলের অনুরোধ: ${scheduleText(dto.scheduledDate, timeSlot)}`,
-      body: `${dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}। ` : ''}৩ ঘণ্টার মধ্যে উত্তর না দিলে নতুন সময়টিই চালু হয়ে যাবে।`,
+      text: `${isDigital ? 'ডেডলাইন' : 'শিডিউল'} বদলের অনুরোধ: ${scheduleText(dto.scheduledDate, timeSlot)}`,
+      body: `${dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}। ` : ''}${isDigital ? '৩ দিনের' : '৩ ঘণ্টার'} মধ্যে উত্তর না দিলে নতুন ${isDigital ? 'ডেডলাইনটিই' : 'সময়টিই'} চালু হয়ে যাবে।`,
       exceptUserId: actor.id,
     });
     return created;
@@ -334,7 +367,7 @@ export class OrderScheduleChangeService {
         : 'শিডিউল বদলের অনুরোধ গ্রহণ করা হয়নি',
       body: isApproved
         ? by.isAuto
-          ? 'কেউ উত্তর না দেওয়ায় ৩ ঘণ্টা পরে নিজে থেকেই চালু হয়েছে।'
+          ? `কেউ উত্তর না দেওয়ায় ${order.serviceKind === ServiceKind.DIGITAL ? '৩ দিন' : '৩ ঘণ্টা'} পরে নিজে থেকেই চালু হয়েছে।`
           : null
         : by.note || 'আগের সময়টিই থাকছে।',
       exceptUserId: by.actorId ?? null,

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import {
+  DEADLINE_AUTO_APPROVE_MS,
   OrderScheduleChangeService,
   SCHEDULE_AUTO_APPROVE_MS,
 } from './order-schedule-change.service';
@@ -361,5 +362,62 @@ describe('the three-hour clock', () => {
     await service.autoApproveDue();
     expect(answeredWith(prisma)).toMatchObject({ state: 'REJECTED' });
     expect(prisma.orderBookingDetail.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+
+/*
+ * A digital order moves its delivery deadline, not a visit hour (owner, 2026-12-12): no time window is sent, the
+ * customer is given three days to answer, and staff can still approve it at once.
+ */
+describe('a digital order: moving the delivery deadline', () => {
+  const digital = {
+    serviceKind: 'DIGITAL',
+    bookingDetail: {
+      scheduledDate: new Date('2026-12-20T00:00:00.000Z'),
+      timeSlot: '',
+    },
+  };
+
+  it("the provider's new deadline waits for the customer, with a three-day clock", async () => {
+    const { service, prisma, notifier } = build(digital);
+    const before = Date.now();
+    await service.request(
+      'o1',
+      { scheduledDate: NEXT_DAY, reason: 'আরও কিছু কাজ বাকি' },
+      PROVIDER,
+    );
+    const data = createdWith(prisma);
+    expect(data).toMatchObject({
+      toSlot: '',
+      approverSide: 'CUSTOMER',
+      state: 'PENDING',
+    });
+    const waitMs = (data.autoApproveAt as Date).getTime() - before;
+    expect(waitMs).toBeGreaterThan(DEADLINE_AUTO_APPROVE_MS - 5000);
+    expect(waitMs).toBeLessThan(DEADLINE_AUTO_APPROVE_MS + 5000);
+    expect(waitMs).toBeGreaterThan(SCHEDULE_AUTO_APPROVE_MS);
+    expect(noticeOf(notifier)[0].body).toContain('৩ দিনের');
+  });
+
+  it('an admin moves it at once, and the order carries the new deadline', async () => {
+    const { service, prisma } = build(digital);
+    await service.request('o1', { scheduledDate: NEXT_DAY }, ADMIN);
+    expect(createdWith(prisma)).toMatchObject({ state: 'APPROVED' });
+    expect(prisma.orderBookingDetail.updateMany).toHaveBeenCalled();
+  });
+
+  it('refuses a deadline that has already gone by', async () => {
+    const { service } = build(digital);
+    await expect(
+      service.request('o1', { scheduledDate: '2020-01-01' }, PROVIDER),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('a Home & Field order still needs its hour window', async () => {
+    const { service } = build();
+    await expect(
+      service.request('o1', { scheduledDate: NEXT_DAY }, CUSTOMER),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

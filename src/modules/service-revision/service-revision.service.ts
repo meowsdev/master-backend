@@ -7,7 +7,13 @@ import {
   Optional,
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
-import { OrderStatus, UserRole } from '@prisma/client';
+import {
+  ConfirmationStatus,
+  OrderStatus,
+  PaymentMode,
+  ServiceKind,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ORDER_EVERYONE,
@@ -52,10 +58,15 @@ export class ServiceRevisionService {
       where: { id: data.orderId },
       select: {
         id: true,
+        serviceKind: true,
         orderStatus: true,
         completedAt: true,
         customer: { select: { userId: true } },
         revisions: { select: { revisionStatus: true } },
+        paymentAndTip: {
+          select: { paymentMode: true, confirmationStatus: true },
+        },
+        _count: { select: { deliveries: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -66,6 +77,16 @@ export class ServiceRevisionService {
     }
     if (hasOpenRevision(order.revisions))
       throw new ConflictException('This order is already in revision');
+
+    /*
+     * Digital work is handed over as a link before it is paid for, so the customer may send it back **before**
+     * accepting it as well (owner, 2026-12-12): the order is still running, the work has been delivered and the
+     * bill has not been settled. Afterwards the usual 7-day warranty applies, exactly as it always has.
+     */
+    if (this.isDeliveredNotAccepted(order)) {
+      return this.openBeforePayment(order, data, actor);
+    }
+
     if (order.orderStatus !== OrderStatus.COMPLETED) {
       throw new BadRequestException(
         'Revisions can only be requested for completed orders',
@@ -107,6 +128,59 @@ export class ServiceRevisionService {
     void this.notifier?.notifyOrder(order.id, {
       to: ORDER_EVERYONE,
       text: 'রিভিশনের অনুরোধ এসেছে',
+      body: data.issueDescription.trim().slice(0, 200),
+      exceptUserId: actor.id,
+    });
+    return created;
+  }
+
+  /** A digital order whose work was delivered and is waiting to be accepted (and paid for). */
+  private isDeliveredNotAccepted(order: {
+    serviceKind: ServiceKind;
+    orderStatus: OrderStatus;
+    completedAt: Date | null;
+    _count: { deliveries: number };
+  }) {
+    return (
+      order.serviceKind === ServiceKind.DIGITAL &&
+      order.orderStatus === OrderStatus.IN_PROGRESS &&
+      !order.completedAt &&
+      order._count.deliveries > 0
+    );
+  }
+
+  /**
+   * A revision asked for before the work is accepted: the order is already running, so nothing about its status
+   * changes. The payment it was waiting for is taken back — the customer is not asked to pay for work that is
+   * being redone — and the provider's next delivery asks for it again (order-delivery).
+   */
+  private async openBeforePayment(
+    order: { id: string; paymentAndTip: { paymentMode: PaymentMode; confirmationStatus: ConfirmationStatus } | null },
+    data: CreateServiceRevisionDto,
+    actor: Actor,
+  ) {
+    const created = await this.prisma.serviceRevision.create({
+      data: {
+        orderId: order.id,
+        issueDescription: data.issueDescription.trim(),
+        attachedImages: data.attachedImages ?? [],
+        revisionStatus: 'REQUESTED',
+      },
+    });
+    if (
+      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+      order.paymentAndTip.confirmationStatus === ConfirmationStatus.PENDING
+    ) {
+      await this.prisma.orderPaymentAndTip.deleteMany({
+        where: {
+          orderId: order.id,
+          confirmationStatus: ConfirmationStatus.PENDING,
+        },
+      });
+    }
+    void this.notifier?.notifyOrder(order.id, {
+      to: ORDER_EVERYONE,
+      text: 'কাজটি রিভিশনে পাঠানো হয়েছে',
       body: data.issueDescription.trim().slice(0, 200),
       exceptUserId: actor.id,
     });

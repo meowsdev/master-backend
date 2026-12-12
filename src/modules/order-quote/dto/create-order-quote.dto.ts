@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -84,4 +85,14 @@ export class CreateOrderQuoteDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  /**
+   * Digital orders only (owner, 2026-12-12): a new delivery deadline sent with the price. The order's date moves
+   * to it at once, so the customer sees the deadline they are accepting. Refused on a Home & Field order, whose
+   * visit day is moved with a schedule change instead.
+   */
+  @ApiPropertyOptional({ example: '2027-02-10' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'deadline must be YYYY-MM-DD' })
+  deadline?: string;
 }
