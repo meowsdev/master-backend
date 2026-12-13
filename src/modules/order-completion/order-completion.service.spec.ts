@@ -181,6 +181,42 @@ describe('OrderCompletionService', () => {
     expect(wallet.balance).toBe(1000);
   });
 
+  it('completes a staff cash Work Complete at once, with its costs, and asks nobody to approve it', async () => {
+    const { service, prisma, tx, wallet } = build();
+    await service.complete(
+      'order-1',
+      {
+        paymentMode: 'CASH',
+        billAmount: 2900,
+        tipAmount: 0,
+        expenses: [{ label: 'Parts', amount: 400 }],
+        note: 'Counselor finished it',
+      },
+      ADMIN,
+    );
+    // Straight to settled: no request is made for anyone to approve.
+    expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ orderStatus: 'COMPLETED' }),
+      }),
+    );
+    // The costs given at completion are recorded as approved, so none are left to add later.
+    expect(tx.orderExpenseClaim.create).toHaveBeenCalled();
+    // Commission on (bill - costs), as on an approved partner request.
+    expect(wallet.balance).toBe(1000 - 2500 * 0.1);
+  });
+
+  it('will not let staff step over a Work Complete already waiting for an admin', async () => {
+    const { service, prisma } = build();
+    prisma.orderStatusRequest.findFirst.mockResolvedValue({
+      toStatus: 'COMPLETED',
+    });
+    await expect(
+      service.complete('order-1', { paymentMode: 'CASH' }, ADMIN),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it("uses the order's bill when an older app sends no bill", async () => {
     const { service, prisma } = build();
     await service.complete('order-1', { paymentMode: 'CASH' }, PARTNER);

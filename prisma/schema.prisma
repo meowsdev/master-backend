@@ -275,6 +275,9 @@ model PartnerProfile {
   /// for this partner. Null: the global rate (PlatformSetting.platformOrderCommissionRate) applies. Partners from
   /// before the global rate kept the percent they had.
   commissionRate       Decimal?      @db.Decimal(5, 2)
+  /// This partner's own due limit in taka, set by an admin (owner, 2026-12-13). Empty = the limit everyone
+  /// shares (PlatformSetting.partnerDueLimit).
+  dueLimit             Int?
   isBlockedForNegative Boolean       @default(false)
   /// Admin's toggle (off by default): this partner's (and their specialists') hold / cancel requests and job costs
   /// waiting for an admin are approved on their own after an hour without an answer.
@@ -1662,6 +1665,10 @@ model PlatformSetting {
   /// The company's bKash Personal number every online payment is sent to by hand, while there is no payment
   /// gateway (owner, 2026-12-11). Shown to the payer; an admin may change it.
   bkashNumber                 String   @default("01844909222") @db.VarChar(20)
+  /// How much a partner may owe and still accept work, in taka (owner, 2026-12-13). A due of this much or more
+  /// stops them accepting; below it nothing changes. One partner's own PartnerProfile.dueLimit overrides it,
+  /// and a company employee is never stopped by a due at all.
+  partnerDueLimit             Int      @default(2400)
   updatedAt                   DateTime @updatedAt
   updatedById                 String?
 }

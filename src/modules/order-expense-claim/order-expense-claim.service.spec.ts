@@ -140,6 +140,14 @@ describe('costs after the order is closed', () => {
     });
   });
 
+  it('a counselor cannot add them: they write the costs while completing the work', async () => {
+    const { service, prisma } = build();
+    await expect(
+      service.submit('o1', parts, { id: 'counselor-user', role: 'COUNSELOR' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.orderExpenseClaim.create).not.toHaveBeenCalled();
+  });
+
   it('an admin cannot add them before the order is closed, or while a claim waits', async () => {
     await expect(
       build({ completedAt: null }).service.submit('o1', parts, ADMIN),

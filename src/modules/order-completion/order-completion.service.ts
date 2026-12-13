@@ -52,6 +52,7 @@ import { OrderDeliveryService } from '../order-delivery/order-delivery.service';
 import { assertDigitalCompletion } from './digital-completion';
 import type { Actor } from '../../common/actor';
 import { isWorkingPartner } from '../../common/order-party';
+import { isStatusStaff } from '../auth/role-policy';
 import { loadOrderOrThrow } from '../../common/load-order';
 
 /** A Work Complete as the admin approves it: the bill, the cash tip and the parts / costs. */
@@ -145,7 +146,9 @@ export class OrderCompletionService {
     const isDigital = await this.isDigitalOrder(orderId);
     if (isDigital) assertDigitalCompletion(dto);
     if (dto.paymentMode === 'CASH')
-      return this.requestCashCompletion(orderId, dto, actor);
+      return isStatusStaff(actor.role)
+        ? this.completeCashAsStaff(orderId, dto, actor)
+        : this.requestCashCompletion(orderId, dto, actor);
     const result = await this.withCosts(orderId, dto.expenses, actor, () =>
       this.completeWork(orderId, dto, actor),
     );
@@ -282,7 +285,10 @@ export class OrderCompletionService {
     order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
     actor: Actor,
   ) {
-    const isWorkingOnOrder = isWorkingPartner(order, actor);
+    // Staff who may already set any status (an admin, or a counselor the admin allows) finish the work the
+    // same way the partner does, so the costs are asked for at the one moment the order closes.
+    const isWorkingOnOrder =
+      isWorkingPartner(order, actor) || isStatusStaff(actor.role);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
         'Only the partner handling this order can complete it',
@@ -317,6 +323,49 @@ export class OrderCompletionService {
   }
 
   /** Cash Work Complete: saved for an admin with the bill, tip and costs; the order keeps running until approved. */
+  /**
+   * Staff finish the work themselves (owner, 2026-12-13): the same Work Complete form the partner fills, but
+   * nothing to approve — an admin or counselor IS the approval, so asking them to approve their own request
+   * would only leave the costs to be added afterwards. The figures are settled through the very path an
+   * approved partner request takes, so the money is worked out in exactly one place.
+   */
+  private async completeCashAsStaff(
+    orderId: string,
+    dto: CompleteOrderDto,
+    actor: Actor,
+  ) {
+    const order = await this.loadOrder(orderId);
+    this.assertCompletable(order);
+    // A partner's Work Complete still waiting is answered there, not stepped over here.
+    await this.assertNoWaitingRequest(orderId);
+
+    const settled = await this.settleApprovedCompletion(
+      orderId,
+      {
+        bill: dto.billAmount ?? Number(order.totalPrice),
+        tip: dto.tipAmount ?? 0,
+        expenses: dto.expenses ?? [],
+      },
+      actor,
+      actor,
+    );
+
+    const note = dto.note?.trim();
+    if (note) {
+      await this.prisma.orderStatusLog.create({
+        data: {
+          orderId,
+          changedById: actor.id,
+          changedByRole: actor.role,
+          fromStatus: OrderStatus.IN_PROGRESS,
+          toStatus: OrderStatus.COMPLETED,
+          reason: note.slice(0, 500),
+        },
+      });
+    }
+    return settled;
+  }
+
   private async requestCashCompletion(
     orderId: string,
     dto: CompleteOrderDto,

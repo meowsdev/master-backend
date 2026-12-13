@@ -398,7 +398,12 @@ export class OrderExpenseClaimService {
    * Done or Cancel form; a cost they forgot is added by an admin (they ask one), approved in the same step.
    */
   async addByAdmin(orderId: string, dto: ApproveExpenseClaimDto, actor: Actor) {
-    if (!reviewsCosts(actor.role))
+    /*
+     * Admins only, not counselors (owner, 2026-12-13): a counselor now puts the costs in while completing the
+     * work (order-completion's completeCashAsStaff), so adding them to a closed order afterwards is no longer
+     * their way in. The door stays open for an admin, as the only way to fix a cost left out at completion.
+     */
+    if (actor.role !== UserRole.ADMIN)
       throw new ForbiddenException(
         'Only an admin can add costs to a closed order',
       );
