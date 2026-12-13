@@ -24,13 +24,13 @@ export interface RateLimit {
 /**
  * Caps how often one IP may call a route.
  *
- * Only the OTP routes had any limit; `verify-otp`, `technician-login` and `refresh` had none, so a code
+ * Only the OTP routes had any limit; `verify-otp`, `specialist-login` and `refresh` had none, so a code
  * could be guessed as fast as the network allows. Built on the Redis that is already here rather than on
  * `@nestjs/throttler`, so there is no new dependency and the count is shared if the app ever runs on more
  * than one instance.
  *
  * Fails OPEN. If Redis is unreachable the request goes through, exactly as the logout blacklist does
- * (AGENTS.md section 4): a down cache must never lock real customers out of a live app. The limits below
+ * (AGENTS.md section 4): a down cache must never lock real clients out of a live app. The limits below
  * are deliberately far above what a person does and far below what a script does.
  */
 @Injectable()

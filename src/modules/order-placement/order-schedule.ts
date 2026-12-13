@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { dhakaDay } from '../../common/time';
 
 /**
- * Visit windows a customer can pick: two hours each, 8 AM to 8 PM (owner, 2026-12-10). Served by the form endpoint
+ * Visit windows a client can pick: two hours each, 8 AM to 8 PM (owner, 2026-12-10). Served by the form endpoint
  * so the app hard-codes none.
  */
 export const TIME_SLOTS = [
@@ -60,7 +60,7 @@ export const dhakaToday = dhakaDay;
 /**
  * A booking's day, and for a Home & Field order its visit window too.
  *
- * `requireSlot: false` is only for a digital order (docs/digital-service.md): nobody visits, so the customer picks
+ * `requireSlot: false` is only for a digital order (docs/digital-service.md): nobody visits, so the client picks
  * a delivery deadline, one date and no window. Everything else, including every HOME path, keeps the slot check.
  */
 export function assertValidSchedule(

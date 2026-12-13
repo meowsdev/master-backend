@@ -26,7 +26,7 @@ export class CompleteOrderDto {
   @IsIn(COMPLETION_PAYMENT_MODES)
   paymentMode!: (typeof COMPLETION_PAYMENT_MODES)[number];
 
-  /** Cash only: what the customer handed over as a tip. An online tip is paid in the app, not reported here. */
+  /** Cash only: what the client handed over as a tip. An online tip is paid in the app, not reported here. */
   @ApiPropertyOptional({ example: 100, minimum: 0, maximum: MAX_TIP_AMOUNT })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -36,7 +36,7 @@ export class CompleteOrderDto {
 
   /**
    * Cash only: the bill the job was finished for (the form shows the order's bill, the worker may change it). Left
-   * out by older apps: the order's bill is used. The admin checks it with the customer before approving.
+   * out by older apps: the order's bill is used. The admin checks it with the client before approving.
    */
   @ApiPropertyOptional({ example: 4500, minimum: 0, maximum: 1_000_000 })
   @IsOptional()
@@ -45,7 +45,7 @@ export class CompleteOrderDto {
   @Max(1_000_000)
   billAmount?: number;
 
-  /** What was done, in the provider's / technician's words; shown in the order's status history. Optional for older apps. */
+  /** What was done, in the partner's / specialist's words; shown in the order's status history. Optional for older apps. */
   @ApiPropertyOptional({
     example: 'কম্প্রেসার ক্যাপাসিটর বদলানো হয়েছে, এসি ঠান্ডা হচ্ছে।',
   })
@@ -66,7 +66,7 @@ export class CompleteOrderDto {
 
   /**
    * Digital orders only, and required for them: the finished work's drive / document link. It is saved as the
-   * order's delivery, which the customer can open once they have paid. Ignored for a Home & Field order.
+   * order's delivery, which the client can open once they have paid. Ignored for a Home & Field order.
    */
   @ApiPropertyOptional({ example: 'https://drive.google.com/file/d/abc123/view' })
   @IsOptional()
@@ -84,7 +84,7 @@ export class CompleteOrderDto {
 }
 
 export class FinishRevisionDto {
-  /** Why the order came back after it was completed, in the provider's / technician's words. */
+  /** Why the order came back after it was completed, in the partner's / specialist's words. */
   @ApiProperty({
     example: 'Gas pressure was low; the first service missed a small leak.',
   })
@@ -93,7 +93,7 @@ export class FinishRevisionDto {
   @MaxLength(1000)
   reason!: string;
 
-  /** Was the first job's quality the cause? Kept for the provider's quality record. */
+  /** Was the first job's quality the cause? Kept for the partner's quality record. */
   @ApiProperty({ example: true })
   @IsBoolean()
   wasQualityIssue!: boolean;

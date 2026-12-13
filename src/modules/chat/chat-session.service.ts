@@ -11,23 +11,23 @@ export class ChatSessionService {
 
   async getOrCreateConversation(data: {
     serviceId: string;
-    customerProfileId: string;
-    providerId?: string;
+    clientProfileId: string;
+    partnerId?: string;
   }) {
-    const customerProfile = await this.prisma.customerProfile.findUnique({
+    const clientProfile = await this.prisma.clientProfile.findUnique({
       where: {
-        id: data.customerProfileId,
+        id: data.clientProfileId,
       },
       select: {
         userId: true,
       },
     });
 
-    if (!customerProfile) {
-      throw new NotFoundException('Customer profile not found');
+    if (!clientProfile) {
+      throw new NotFoundException('Client profile not found');
     }
 
-    // One chat per customer per MAIN service: every sub-service of AC Repair shares the
+    // One chat per client per MAIN service: every sub-service of AC Repair shares the
     // same conversation, and each order inside it gets its own tab (Message.orderId).
     const service = await this.prisma.service.findUnique({
       where: { id: data.serviceId },
@@ -40,8 +40,8 @@ export class ChatSessionService {
     return this.prisma.$transaction(async (tx) => {
       let session = await tx.chatSession.findUnique({
         where: {
-          customerProfileId_categoryId: {
-            customerProfileId: data.customerProfileId,
+          clientProfileId_categoryId: {
+            clientProfileId: data.clientProfileId,
             categoryId: service.categoryId,
           },
         },
@@ -54,31 +54,31 @@ export class ChatSessionService {
         },
       });
 
-      // Resolve provider User ID if providerId was supplied (either User ID or ProviderProfile ID)
-      let resolvedProviderUserId: string | null = null;
-      if (data.providerId) {
+      // Resolve partner User ID if partnerId was supplied (either User ID or PartnerProfile ID)
+      let resolvedPartnerUserId: string | null = null;
+      if (data.partnerId) {
         const directUser = await tx.user.findUnique({
-          where: { id: data.providerId },
+          where: { id: data.partnerId },
           select: { id: true },
         });
         if (directUser) {
-          resolvedProviderUserId = directUser.id;
+          resolvedPartnerUserId = directUser.id;
         } else {
-          const provProfile = await tx.providerProfile.findUnique({
-            where: { id: data.providerId },
+          const provProfile = await tx.partnerProfile.findUnique({
+            where: { id: data.partnerId },
             select: { userId: true },
           });
           if (provProfile) {
-            resolvedProviderUserId = provProfile.userId;
+            resolvedPartnerUserId = provProfile.userId;
           }
         }
       }
 
-      // Resolve counselor if this is a customer-counselor flow
+      // Resolve counselor if this is a client-counselor flow
       let assignedCounselorId: string | null = null;
-      let assignedProviderId: string | null = resolvedProviderUserId;
+      let assignedPartnerId: string | null = resolvedPartnerUserId;
 
-      if (!assignedProviderId) {
+      if (!assignedPartnerId) {
         let counselor = await tx.counselorProfile.findFirst({
           where: {
             user: {
@@ -116,17 +116,17 @@ export class ChatSessionService {
         }
       }
 
-      const flowType = assignedProviderId
-        ? 'CUSTOMER_PROVIDER'
-        : 'CUSTOMER_COUNSELOR';
+      const flowType = assignedPartnerId
+        ? 'CLIENT_PARTNER'
+        : 'CLIENT_COUNSELOR';
 
       if (session) {
-        // Ensure customer is registered as active participant
+        // Ensure client is registered as active participant
         await tx.chatParticipant.upsert({
           where: {
             sessionId_userId: {
               sessionId: session.id,
-              userId: customerProfile.userId,
+              userId: clientProfile.userId,
             },
           },
           update: {
@@ -135,7 +135,7 @@ export class ChatSessionService {
           },
           create: {
             sessionId: session.id,
-            userId: customerProfile.userId,
+            userId: clientProfile.userId,
             isActive: true,
           },
         });
@@ -183,12 +183,12 @@ export class ChatSessionService {
           });
         }
 
-        if (resolvedProviderUserId) {
+        if (resolvedPartnerUserId) {
           await tx.chatParticipant.upsert({
             where: {
               sessionId_userId: {
                 sessionId: session.id,
-                userId: resolvedProviderUserId,
+                userId: resolvedPartnerUserId,
               },
             },
             update: {
@@ -197,14 +197,14 @@ export class ChatSessionService {
             },
             create: {
               sessionId: session.id,
-              userId: resolvedProviderUserId,
+              userId: resolvedPartnerUserId,
               isActive: true,
             },
           });
-          if (!session.providerId) {
+          if (!session.partnerId) {
             await tx.chatSession.update({
               where: { id: session.id },
-              data: { providerId: resolvedProviderUserId },
+              data: { partnerId: resolvedPartnerUserId },
             });
           }
         }
@@ -223,15 +223,15 @@ export class ChatSessionService {
 
       session = await tx.chatSession.create({
         data: {
-          customerId: customerProfile.userId,
-          customerProfileId: data.customerProfileId,
+          clientId: clientProfile.userId,
+          clientProfileId: data.clientProfileId,
           categoryId: service.categoryId,
           // The service the chat was opened from; the unique key is the main service.
           serviceId: data.serviceId,
           counselorId: assignedCounselorId,
-          providerId: assignedProviderId,
+          partnerId: assignedPartnerId,
           flowType,
-          assignedAt: assignedCounselorId || assignedProviderId ? new Date() : null,
+          assignedAt: assignedCounselorId || assignedPartnerId ? new Date() : null,
         },
         include: {
           participants: {
@@ -244,7 +244,7 @@ export class ChatSessionService {
         where: {
           sessionId_userId: {
             sessionId: session.id,
-            userId: customerProfile.userId,
+            userId: clientProfile.userId,
           },
         },
         update: {
@@ -253,7 +253,7 @@ export class ChatSessionService {
         },
         create: {
           sessionId: session.id,
-          userId: customerProfile.userId,
+          userId: clientProfile.userId,
           isActive: true,
         },
       });
@@ -287,12 +287,12 @@ export class ChatSessionService {
         });
       }
 
-      if (assignedProviderId) {
+      if (assignedPartnerId) {
         await tx.chatParticipant.upsert({
           where: {
             sessionId_userId: {
               sessionId: session.id,
-              userId: assignedProviderId,
+              userId: assignedPartnerId,
             },
           },
           update: {
@@ -301,7 +301,7 @@ export class ChatSessionService {
           },
           create: {
             sessionId: session.id,
-            userId: assignedProviderId,
+            userId: assignedPartnerId,
             isActive: true,
           },
         });

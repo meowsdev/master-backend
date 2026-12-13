@@ -6,8 +6,8 @@ function build(participants: Array<{ userId: string; role: string }>) {
   const prisma = {
     chatSession: {
       findUnique: jest.fn().mockResolvedValue({
-        customerId: 'customer',
-        providerId: 'old-provider',
+        clientId: 'client',
+        partnerId: 'old-partner',
         counselorId: null,
         participants: participants.map((p) => ({
           userId: p.userId,
@@ -17,8 +17,8 @@ function build(participants: Array<{ userId: string; role: string }>) {
     },
     order: {
       findUnique: jest.fn().mockResolvedValue({
-        provider: { userId: 'provider' },
-        technician: { userId: 'technician' },
+        partner: { userId: 'partner' },
+        specialist: { userId: 'specialist' },
         referenceCode: 'AB12CD',
         service: { name: 'AC repair', category: { name: 'AC Service' } },
       }),
@@ -32,27 +32,27 @@ function build(participants: Array<{ userId: string; role: string }>) {
 }
 
 describe('ChatReadService.members', () => {
-  it("an order tab: the customer, the order's provider and technician, and the staff who joined", async () => {
+  it("an order tab: the client, the order's partner and specialist, and the staff who joined", async () => {
     const { service } = build([
       { userId: 'admin-1', role: 'ADMIN' },
-      { userId: 'old-provider', role: 'PROVIDER' },
+      { userId: 'old-partner', role: 'PARTNER' },
       { userId: 'counselor-1', role: 'COUNSELOR' },
     ]);
     const members = await service.members('s1', 'o1');
     expect(members.sort()).toEqual([
       'admin-1',
+      'client',
       'counselor-1',
-      'customer',
-      'provider',
-      'technician',
+      'partner',
+      'specialist',
     ]);
   });
 
-  it("a pending order's stand-in provider and technician are never told (an Unassigned hold order chats before anyone has it)", async () => {
+  it("a pending order's stand-in partner and specialist are never told (an Unassigned hold order chats before anyone has it)", async () => {
     const { service, prisma } = build([{ userId: 'counselor-1', role: 'COUNSELOR' }]);
-    prisma.order.findUnique.mockResolvedValue({ orderStatus: 'PENDING', provider: { userId: 'provider' }, technician: { userId: 'technician' } } as never);
+    prisma.order.findUnique.mockResolvedValue({ orderStatus: 'PENDING', partner: { userId: 'partner' }, specialist: { userId: 'specialist' } } as never);
     const members = await service.members('s1', 'o1');
-    expect(members.sort()).toEqual(['counselor-1', 'customer']);
+    expect(members.sort()).toEqual(['client', 'counselor-1']);
   });
 
   it('a missing conversation has nobody', async () => {
@@ -67,9 +67,9 @@ describe('ChatReadService.notificationFor', () => {
     id: 'm1',
     sessionId: 's1',
     orderId: 'o1',
-    senderId: 'customer',
+    senderId: 'client',
     createdAt: new Date(),
-    sender: { displayName: 'Rahim', role: 'CUSTOMER' },
+    sender: { displayName: 'Rahim', role: 'CLIENT' },
   };
 
   it('names the order, the service and the sender, with the text', async () => {

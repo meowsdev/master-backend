@@ -8,17 +8,17 @@ import { ORDER_PARTY_SELECT } from '../../common/order-party';
 
 /** Who on an order can be told. */
 export type OrderRecipient =
-  'CUSTOMER' | 'PROVIDER' | 'TECHNICIAN' | 'COUNSELOR';
+  'CLIENT' | 'PARTNER' | 'SPECIALIST' | 'COUNSELOR';
 
 /** Everyone on the order (the counselor included). */
 export const ORDER_EVERYONE: OrderRecipient[] = [
-  'CUSTOMER',
-  'PROVIDER',
-  'TECHNICIAN',
+  'CLIENT',
+  'PARTNER',
+  'SPECIALIST',
   'COUNSELOR',
 ];
 /** The ones doing the work. */
-export const ORDER_WORKERS: OrderRecipient[] = ['PROVIDER', 'TECHNICIAN'];
+export const ORDER_WORKERS: OrderRecipient[] = ['PARTNER', 'SPECIALIST'];
 
 export interface OrderNotice {
   /** Who gets it. */
@@ -36,7 +36,7 @@ export interface OrderNotice {
 
 /**
  * Tells the people on an order what just happened, in their bell (owner, 2026-12-10: nearly every action should
- * reach whoever it concerns — customer, provider, technician, counselor).
+ * reach whoever it concerns — client, partner, specialist, counselor).
  *
  * Best effort, like every other notification: it runs after the action is saved, and a failure here is logged and
  * never undoes or blocks an order, a payment or a chat.
@@ -62,9 +62,9 @@ export class OrderNotifierService {
       });
       if (!order) return;
       const byRole: Record<OrderRecipient, string | null | undefined> = {
-        CUSTOMER: order.customer?.userId,
-        PROVIDER: order.provider?.userId,
-        TECHNICIAN: order.technician?.userId,
+        CLIENT: order.client?.userId,
+        PARTNER: order.partner?.userId,
+        SPECIALIST: order.specialist?.userId,
         COUNSELOR: order.counselorId,
       };
       const userIds = new Set(
@@ -92,7 +92,7 @@ export class OrderNotifierService {
   }
 
   /**
-   * People who are not on the order yet (a provider being offered it, a technician just taken off it): told by id,
+   * People who are not on the order yet (a partner being offered it, a specialist just taken off it): told by id,
    * with the order's number in front, so the bell row still opens the order.
    */
   async notifyUsers(

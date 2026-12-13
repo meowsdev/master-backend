@@ -9,7 +9,7 @@ export class OrderDispatchScheduler {
   private readonly logger = new Logger(OrderDispatchScheduler.name);
   /*
    * This is the fastest cron in the app. Without the guard a single slow round trip let a second run
-   * pick up the same pending orders and offer them to two waves of providers at once.
+   * pick up the same pending orders and offer them to two waves of partners at once.
    */
   private readonly sweep = createSweep(this.logger, 'Offered order(s) to the next group');
 

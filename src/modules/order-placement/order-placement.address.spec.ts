@@ -15,7 +15,7 @@ function build(savedAddress: { id: string } | null) {
   return { remember, tx, prisma };
 }
 
-describe('OrderPlacementService remembers where the customer ordered', () => {
+describe('OrderPlacementService remembers where the client ordered', () => {
   it('saves the district, upazila and address of the first order to the profile', async () => {
     const { remember, tx } = build(null);
     await remember('u-1', dto);

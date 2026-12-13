@@ -13,7 +13,7 @@ const NOW = new Date('2027-01-01T00:00:00Z');
 const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
 
 interface Offer {
-  providerId: string;
+  partnerId: string;
   wave: number;
   status: string;
   expiresAt: Date;
@@ -35,7 +35,7 @@ function build(
     orderStatus: options.orderStatus ?? 'PENDING',
     isOnHold: options.isOnHold ?? false,
     serviceId: 's1',
-    customer: { userId: 'customer-user' },
+    client: { userId: 'client-user' },
     bookingDetail: options.location ?? null,
     offers: options.offers ?? [],
   };
@@ -51,7 +51,7 @@ function build(
         slug: options.isCustomService ? CUSTOM_SERVICE_SLUG : 'ac-servicing',
       }),
     },
-    providerProfile: {
+    partnerProfile: {
       findMany: jest
         .fn()
         .mockResolvedValue(
@@ -60,7 +60,7 @@ function build(
       findUnique: jest.fn().mockResolvedValue({ commissionRate: 15 }),
     },
     orderOffer: { createMany: jest.fn(), updateMany: jest.fn() },
-    // A staff-started round (Send to a provider → Offer) is remembered by its first wave's log rows.
+    // A staff-started round (Send to a partner → Offer) is remembered by its first wave's log rows.
     orderAssignmentLog: {
       findFirst: jest
         .fn()
@@ -70,13 +70,13 @@ function build(
       createMany: jest.fn(),
     },
   };
-  const providerProfile = {
-    findMany: tx.providerProfile.findMany,
+  const partnerProfile = {
+    findMany: tx.partnerProfile.findMany,
     findUnique: jest.fn(),
   };
   const prisma = {
     ...tx,
-    providerProfile,
+    partnerProfile,
     orderOffer: {
       ...tx.orderOffer,
       findUnique: jest.fn(),
@@ -97,7 +97,7 @@ function build(
     gateway,
     ranking as never,
   );
-  // No Permanent provider (company employee) in the area unless a test says so; picking one is tested on its own.
+  // No Permanent partner (company employee) in the area unless a test says so; picking one is tested on its own.
   const pickEmployee = jest
     .spyOn(service, 'pickCompanyEmployee')
     .mockResolvedValue(null);
@@ -112,24 +112,24 @@ describe('OrderDispatchService', () => {
   afterEach(() => jest.useRealTimers());
 
   describe('who is eligible', () => {
-    it("offers an admin's custom order to every available provider, whatever services they have on", async () => {
+    it("offers an admin's custom order to every available partner, whatever services they have on", async () => {
       const { service, tx } = build({ isCustomService: true });
       await service.dispatchNextWave('o1');
-      const where = tx.providerProfile.findMany.mock.calls[0][0].where;
+      const where = tx.partnerProfile.findMany.mock.calls[0][0].where;
       expect(where.user).not.toHaveProperty('serviceAssignments');
       // Everything else about who may be asked stays the same.
       expect(where.user).toMatchObject({
-        role: 'PROVIDER',
+        role: 'PARTNER',
         status: 'ACTIVE',
         isRestricted: false,
-        id: { not: 'customer-user' },
+        id: { not: 'client-user' },
       });
     });
 
-    it('asks only active providers with the skill who are free (or only held back by a negative wallet) and not the customer', async () => {
+    it('asks only active partners with the skill who are free (or only held back by a negative wallet) and not the client', async () => {
       const { service, tx } = build();
       await service.dispatchNextWave('o1');
-      const where = tx.providerProfile.findMany.mock.calls[0][0].where;
+      const where = tx.partnerProfile.findMany.mock.calls[0][0].where;
       // A negative wallet still gets the offer; accepting is what waits for the due to be paid.
       expect(where.OR).toEqual([
         { isAvailable: true },
@@ -137,20 +137,20 @@ describe('OrderDispatchService', () => {
       ]);
       expect(where).not.toHaveProperty('isBlockedForNegative');
       expect(where.user).toMatchObject({
-        role: 'PROVIDER',
+        role: 'PARTNER',
         status: 'ACTIVE',
-        id: { not: 'customer-user' },
+        id: { not: 'client-user' },
         serviceAssignments: { some: { serviceId: 's1', isActive: true } },
       });
     });
 
-    it('asks only verified providers, or ones from before KYC still in their grace period', async () => {
+    it('asks only verified partners, or ones from before KYC still in their grace period', async () => {
       const { service, tx } = build();
       await service.dispatchNextWave('o1');
-      const where = tx.providerProfile.findMany.mock.calls[0][0].where;
+      const where = tx.partnerProfile.findMany.mock.calls[0][0].where;
       expect(where.AND).toEqual([
         {
-          providerStatus: 'ACTIVE',
+          partnerStatus: 'ACTIVE',
           OR: [
             { isAutoVerified: true },
             { kyc: { status: 'APPROVED' } },
@@ -160,10 +160,10 @@ describe('OrderDispatchService', () => {
       ]);
     });
 
-    it('takes at most five providers per group', async () => {
+    it('takes at most five partners per group', async () => {
       const { service, tx } = build();
       await service.dispatchNextWave('o1');
-      expect(tx.providerProfile.findMany.mock.calls[0][0].take).toBe(5);
+      expect(tx.partnerProfile.findMany.mock.calls[0][0].take).toBe(5);
     });
   });
 
@@ -204,9 +204,9 @@ describe('OrderDispatchService', () => {
         ]),
       );
       await service.dispatchNextWave('o1');
-      expect(tx.providerProfile.findMany.mock.calls[0][0].take).toBe(200);
+      expect(tx.partnerProfile.findMany.mock.calls[0][0].take).toBe(200);
       const offered = tx.orderOffer.createMany.mock.calls[0][0].data.map(
-        (offer: { providerId: string }) => offer.providerId,
+        (offer: { partnerId: string }) => offer.partnerId,
       );
       expect(offered).toEqual(['p3', 'p2', 'p1']);
     });
@@ -220,7 +220,7 @@ describe('OrderDispatchService', () => {
       ranking.statsFor.mockRejectedValue(new Error('stats table missing'));
       await service.dispatchNextWave('o1');
       const offered = tx.orderOffer.createMany.mock.calls[0][0].data.map(
-        (offer: { providerId: string }) => offer.providerId,
+        (offer: { partnerId: string }) => offer.partnerId,
       );
       expect(offered).toEqual(['p1', 'p2']);
     });
@@ -229,7 +229,7 @@ describe('OrderDispatchService', () => {
       const { service, tx, ranking } = build();
       ranking.getSettings.mockRejectedValue(new Error('no table yet'));
       await service.dispatchNextWave('o1');
-      expect(tx.providerProfile.findMany.mock.calls[0][0].take).toBe(5);
+      expect(tx.partnerProfile.findMany.mock.calls[0][0].take).toBe(5);
     });
   });
 
@@ -243,7 +243,7 @@ describe('OrderDispatchService', () => {
       expect(rows).toHaveLength(5);
       expect(rows[0]).toMatchObject({
         orderId: 'o1',
-        providerId: 'p1',
+        partnerId: 'p1',
         wave: 1,
         expiresAt: later(90),
       });
@@ -253,7 +253,7 @@ describe('OrderDispatchService', () => {
       const { service, tx } = build({
         offers: [
           {
-            providerId: 'p1',
+            partnerId: 'p1',
             wave: 1,
             status: 'OFFERED',
             expiresAt: later(30),
@@ -264,11 +264,11 @@ describe('OrderDispatchService', () => {
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
     });
 
-    it('moves on to the next group once the first has expired, skipping providers already asked', async () => {
+    it('moves on to the next group once the first has expired, skipping partners already asked', async () => {
       const { service, tx } = build({
         offers: [
           {
-            providerId: 'p1',
+            partnerId: 'p1',
             wave: 1,
             status: 'EXPIRED',
             expiresAt: later(-10),
@@ -276,7 +276,7 @@ describe('OrderDispatchService', () => {
         ],
       });
       await service.dispatchNextWave('o1');
-      expect(tx.providerProfile.findMany.mock.calls[0][0].where.id).toEqual({
+      expect(tx.partnerProfile.findMany.mock.calls[0][0].where.id).toEqual({
         notIn: ['p1'],
       });
       expect(tx.orderOffer.createMany.mock.calls[0][0].data[0].wave).toBe(2);
@@ -288,24 +288,24 @@ describe('OrderDispatchService', () => {
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
     });
 
-    it("never offers staff's Hold order by itself (only staff send it to a provider)", async () => {
+    it("never offers staff's Hold order by itself (only staff send it to a partner)", async () => {
       const { service, tx } = build({ isOnHold: true });
       expect(await service.dispatchNextWave('o1')).toBe(0);
-      expect(tx.providerProfile.findMany).not.toHaveBeenCalled();
+      expect(tx.partnerProfile.findMany).not.toHaveBeenCalled();
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
     });
 
     describe("staff's Offer (a fresh round)", () => {
       const asked = [
         {
-          providerId: 'p1',
+          partnerId: 'p1',
           wave: 1,
           status: 'EXPIRED',
           expiresAt: later(-500),
           createdAt: later(-600),
         },
         {
-          providerId: 'p2',
+          partnerId: 'p2',
           wave: 2,
           status: 'OFFERED',
           expiresAt: later(30),
@@ -324,7 +324,7 @@ describe('OrderDispatchService', () => {
           }),
         ).toBe(3);
         expect(
-          tx.providerProfile.findMany.mock.calls[0][0].where.id,
+          tx.partnerProfile.findMany.mock.calls[0][0].where.id,
         ).toBeUndefined();
         expect(tx.orderOffer.updateMany).toHaveBeenCalledWith({
           where: { orderId: 'o1', status: 'OFFERED' },
@@ -332,7 +332,7 @@ describe('OrderDispatchService', () => {
         });
         // p1 and p2 have their rows renewed; p3 is new.
         expect(tx.orderOffer.updateMany).toHaveBeenCalledWith({
-          where: { orderId: 'o1', providerId: { in: ['p1', 'p2'] } },
+          where: { orderId: 'o1', partnerId: { in: ['p1', 'p2'] } },
           data: {
             status: 'OFFERED',
             wave: 3,
@@ -344,7 +344,7 @@ describe('OrderDispatchService', () => {
         expect(tx.orderOffer.createMany.mock.calls[0][0].data).toEqual([
           {
             orderId: 'o1',
-            providerId: 'p3',
+            partnerId: 'p3',
             wave: 3,
             expiresAt: later(90),
             createdAt: NOW,
@@ -395,7 +395,7 @@ describe('OrderDispatchService', () => {
           ],
         });
         await service.dispatchNextWave('o1');
-        expect(tx.providerProfile.findMany.mock.calls[0][0].where.id).toEqual({
+        expect(tx.partnerProfile.findMany.mock.calls[0][0].where.id).toEqual({
           notIn: ['p2'],
         });
       });
@@ -419,7 +419,7 @@ describe('OrderDispatchService', () => {
       );
     });
 
-    it('offers nothing when no eligible provider is left', async () => {
+    it('offers nothing when no eligible partner is left', async () => {
       const { service, tx } = build({ eligible: [] });
       expect(await service.dispatchNextWave('o1')).toBe(0);
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
@@ -455,7 +455,7 @@ describe('OrderDispatchService', () => {
       expect(tx.orderOffer.updateMany).toHaveBeenNthCalledWith(
         1,
         expect.objectContaining({
-          where: { orderId: 'o1', providerId: 'p2' },
+          where: { orderId: 'o1', partnerId: 'p2' },
           data: expect.objectContaining({ status: 'ACCEPTED' }),
         }),
       );
@@ -464,7 +464,7 @@ describe('OrderDispatchService', () => {
         expect.objectContaining({
           where: {
             orderId: 'o1',
-            providerId: { not: 'p2' },
+            partnerId: { not: 'p2' },
             status: 'OFFERED',
           },
           data: expect.objectContaining({ status: 'WITHDRAWN' }),
@@ -472,10 +472,10 @@ describe('OrderDispatchService', () => {
       );
     });
 
-    it("puts the order on the accepting provider's own commission percent", async () => {
+    it("puts the order on the accepting partner's own commission percent", async () => {
       const { service, tx } = build();
       await service.closeOffersAfterAcceptance(tx as never, 'o1', 'p2');
-      expect(tx.providerProfile.findUnique).toHaveBeenCalledWith(
+      expect(tx.partnerProfile.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'p2' } }),
       );
       expect(tx.order.update).toHaveBeenCalledWith({
@@ -486,22 +486,22 @@ describe('OrderDispatchService', () => {
   });
 
   describe('declining', () => {
-    it('only a provider can decline', async () => {
+    it('only a partner can decline', async () => {
       const { service } = build();
       await expect(
-        service.declineOffer('o1', { id: 'u', role: 'CUSTOMER' }),
+        service.declineOffer('o1', { id: 'u', role: 'CLIENT' }),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('declines only their own offer and asks the next group when it was the last open one', async () => {
       const { service, prisma, tx } = build({ eligible: ['p9'] });
-      prisma.providerProfile.findUnique.mockResolvedValue({ id: 'p1' });
+      prisma.partnerProfile.findUnique.mockResolvedValue({ id: 'p1' });
       prisma.orderOffer.updateMany.mockResolvedValue({ count: 1 });
       prisma.orderOffer.count.mockResolvedValue(0);
-      await service.declineOffer('o1', { id: 'u', role: 'PROVIDER' });
+      await service.declineOffer('o1', { id: 'u', role: 'PARTNER' });
       expect(prisma.orderOffer.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { orderId: 'o1', providerId: 'p1', status: 'OFFERED' },
+          where: { orderId: 'o1', partnerId: 'p1', status: 'OFFERED' },
           data: expect.objectContaining({ status: 'DECLINED' }),
         }),
       );
@@ -510,19 +510,19 @@ describe('OrderDispatchService', () => {
 
     it('keeps the order with the others when some offers are still open', async () => {
       const { service, prisma, tx } = build();
-      prisma.providerProfile.findUnique.mockResolvedValue({ id: 'p1' });
+      prisma.partnerProfile.findUnique.mockResolvedValue({ id: 'p1' });
       prisma.orderOffer.updateMany.mockResolvedValue({ count: 1 });
       prisma.orderOffer.count.mockResolvedValue(3);
-      await service.declineOffer('o1', { id: 'u', role: 'PROVIDER' });
+      await service.declineOffer('o1', { id: 'u', role: 'PARTNER' });
       expect(tx.orderOffer.createMany).not.toHaveBeenCalled();
     });
 
     it('refuses when there is no open offer to decline', async () => {
       const { service, prisma } = build();
-      prisma.providerProfile.findUnique.mockResolvedValue({ id: 'p1' });
+      prisma.partnerProfile.findUnique.mockResolvedValue({ id: 'p1' });
       prisma.orderOffer.updateMany.mockResolvedValue({ count: 0 });
       await expect(
-        service.declineOffer('o1', { id: 'u', role: 'PROVIDER' }),
+        service.declineOffer('o1', { id: 'u', role: 'PARTNER' }),
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -530,28 +530,28 @@ describe('OrderDispatchService', () => {
   describe('where the work is done', () => {
     const location = { districtId: 7, upazilaId: 70 };
 
-    it("asks the providers of the order's upazila first", async () => {
+    it("asks the partners of the order's upazila first", async () => {
       const { service, tx } = build({ location });
       await service.dispatchNextWave('o1');
       expect(
-        tx.providerProfile.findMany.mock.calls[0][0].where.serviceAreas,
+        tx.partnerProfile.findMany.mock.calls[0][0].where.serviceAreas,
       ).toEqual({ some: { upazilaId: 70 } });
     });
 
     it('widens to the district only when nobody in the upazila is left', async () => {
       const { service, tx } = build({ location });
-      tx.providerProfile.findMany
+      tx.partnerProfile.findMany
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 'p9' }]);
       expect(await service.dispatchNextWave('o1')).toBe(1);
       expect(
-        tx.providerProfile.findMany.mock.calls[1][0].where.serviceAreas,
+        tx.partnerProfile.findMany.mock.calls[1][0].where.serviceAreas,
       ).toEqual({ some: { districtId: 7 } });
     });
 
-    it('offers nothing when no provider covers the upazila or the district', async () => {
+    it('offers nothing when no partner covers the upazila or the district', async () => {
       const { service, tx } = build({ location });
-      tx.providerProfile.findMany.mockResolvedValue([]);
+      tx.partnerProfile.findMany.mockResolvedValue([]);
       expect(await service.dispatchNextWave('o1')).toBe(0);
     });
 
@@ -559,7 +559,7 @@ describe('OrderDispatchService', () => {
       const { service, tx } = build({ location: null });
       await service.dispatchNextWave('o1', location);
       expect(
-        tx.providerProfile.findMany.mock.calls[0][0].where.serviceAreas,
+        tx.partnerProfile.findMany.mock.calls[0][0].where.serviceAreas,
       ).toEqual({ some: { upazilaId: 70 } });
     });
 
@@ -567,18 +567,18 @@ describe('OrderDispatchService', () => {
       const { service, tx } = build({ location: null });
       await service.dispatchNextWave('o1');
       expect(
-        tx.providerProfile.findMany.mock.calls[0][0].where.serviceAreas,
+        tx.partnerProfile.findMany.mock.calls[0][0].where.serviceAreas,
       ).toBeUndefined();
     });
 
-    it("tells each offered provider's app about the order", async () => {
+    it("tells each offered partner's app about the order", async () => {
       const { service, prisma, gateway } = build({ location });
       prisma.order.findUnique = jest
         .fn()
         .mockResolvedValueOnce({
           orderStatus: 'PENDING',
           serviceId: 's1',
-          customer: { userId: 'c' },
+          client: { userId: 'c' },
           bookingDetail: location,
           offers: [],
         })
@@ -586,7 +586,7 @@ describe('OrderDispatchService', () => {
           referenceCode: 'ORD-1',
           service: { name: 'AC Repair' },
         });
-      prisma.providerProfile.findMany = jest
+      prisma.partnerProfile.findMany = jest
         .fn()
         .mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }]);
       await service.dispatchNextWave('o1');
@@ -599,7 +599,7 @@ describe('OrderDispatchService', () => {
     });
   });
 
-  describe('Permanent providers (company employees; owner, 2026-12-09)', () => {
+  describe('Permanent partners (company employees; owner, 2026-12-09)', () => {
     const location = { districtId: 7, upazilaId: 70 };
 
     it('gives the order straight to the employee of the upazila: running at once, no offers made', async () => {
@@ -613,13 +613,13 @@ describe('OrderDispatchService', () => {
         .mockResolvedValueOnce({
           orderStatus: 'PENDING',
           serviceId: 's1',
-          customer: { userId: 'c' },
+          client: { userId: 'c' },
           bookingDetail: location,
           offers: [],
         })
         .mockResolvedValueOnce({ totalPrice: 2000 })
         .mockResolvedValue({ referenceCode: 'ORD-1', service: { name: 'AC' } });
-      prisma.providerProfile.findUnique.mockResolvedValue({
+      prisma.partnerProfile.findUnique.mockResolvedValue({
         userId: 'emp-user',
       });
       expect(await service.dispatchNextWave('o1')).toBe(1);
@@ -627,7 +627,7 @@ describe('OrderDispatchService', () => {
         expect.objectContaining({
           where: { id: 'o1' },
           data: expect.objectContaining({
-            providerId: 'emp1',
+            partnerId: 'emp1',
             orderStatus: 'IN_PROGRESS',
           }),
         }),
@@ -644,7 +644,7 @@ describe('OrderDispatchService', () => {
       const { service, tx } = build({ location });
       await service.dispatchNextWave('o1');
       expect(
-        tx.providerProfile.findMany.mock.calls[0][0].where.isCompanyEmployee,
+        tx.partnerProfile.findMany.mock.calls[0][0].where.isCompanyEmployee,
       ).toBe(false);
     });
 
@@ -660,7 +660,7 @@ describe('OrderDispatchService', () => {
         { id: 'also-free', _count: { orders: 1 } },
       ]);
       const client = {
-        providerProfile: { findMany },
+        partnerProfile: { findMany },
         service: {
           findUnique: jest
             .fn()

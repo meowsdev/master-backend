@@ -35,13 +35,13 @@ interface Actor {
 export const SCHEDULE_AUTO_APPROVE_MS = 3 * 60 * 60 * 1000;
 
 /**
- * A digital order moves its delivery deadline, not a visit hour, and the customer is given longer to think about
+ * A digital order moves its delivery deadline, not a visit hour, and the client is given longer to think about
  * it: three days, then the new deadline stands (owner, 2026-12-12). Staff can approve it at any time.
  */
 export const DEADLINE_AUTO_APPROVE_MS = 3 * DAY_MS;
 
 /** Whose approval a change waits for. */
-export type ApproverSide = 'CUSTOMER' | 'PROVIDER';
+export type ApproverSide = 'CLIENT' | 'PARTNER';
 
 /** The visit time can still be moved while the order runs and nobody has arrived yet. */
 const CHANGEABLE_STATUSES: OrderStatus[] = [
@@ -55,7 +55,7 @@ const ORDER_SELECT = {
   orderStatus: true,
   serviceKind: true,
   arrivedAt: true,
-  providerId: true,
+  partnerId: true,
   counselorId: true,
   ...ORDER_PARTY_SELECT,
   bookingDetail: { select: { scheduledDate: true, timeSlot: true } },
@@ -76,8 +76,8 @@ const endOfDeadlineDay = (date: string) => new Date(`${date}T23:59:59+06:00`);
 /**
  * Changing an order's visit day / time (owner, 2026-12-10). Everyone on the order may ask from the chat's + menu:
  *
- * - the customer asks → the provider approves;
- * - the provider or technician asks → the customer approves;
+ * - the client asks → the partner approves;
+ * - the partner or specialist asks → the client approves;
  * - staff (admin, manager, support, HR, counselor) change it straight away, and may answer either side's request;
  * - nobody answered in three hours → the new time stands.
  *
@@ -96,7 +96,7 @@ export class OrderScheduleChangeService {
     return { hourSlots: HOUR_SLOTS };
   }
 
-  /** One order's schedule changes, newest first: for its customer, provider, technician and staff. */
+  /** One order's schedule changes, newest first: for its client, partner, specialist and staff. */
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     assertOnOrder(order, actor);
@@ -138,7 +138,7 @@ export class OrderScheduleChangeService {
   }
 
   /**
-   * Ask for a new day / time, or (staff, and a customer's order nobody has taken yet) set it at once.
+   * Ask for a new day / time, or (staff, and a client's order nobody has taken yet) set it at once.
    * One request waits at a time, so two people cannot move the same visit twice.
    */
   async request(orderId: string, dto: RequestScheduleChangeDto, actor: Actor) {
@@ -200,14 +200,14 @@ export class OrderScheduleChangeService {
         'A schedule change on this order is still waiting to be answered',
       );
 
-    // Staff decide for the company, so their change is the order's new time at once; so is a customer's own change
-    // while no provider has the order (nobody to approve it yet).
-    const isAtOnce = side === 'STAFF' || !order.providerId;
+    // Staff decide for the company, so their change is the order's new time at once; so is a client's own change
+    // while no partner has the order (nobody to approve it yet).
+    const isAtOnce = side === 'STAFF' || !order.partnerId;
     const approverSide: ApproverSide | null = isAtOnce
       ? null
-      : side === 'CUSTOMER'
-        ? 'PROVIDER'
-        : 'CUSTOMER';
+      : side === 'CLIENT'
+        ? 'PARTNER'
+        : 'CLIENT';
 
     const created = await this.prisma.orderScheduleChange.create({
       data: {
@@ -245,7 +245,7 @@ export class OrderScheduleChangeService {
     if (isAtOnce) {
       await this.applySchedule(orderId, dto.scheduledDate, timeSlot);
       void this.notifier.notifyOrder(orderId, {
-        to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+        to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
         text: `${isDigital ? 'ডেডলাইন' : 'শিডিউল'} বদলানো হয়েছে: ${scheduleText(dto.scheduledDate, timeSlot)}`,
         body: dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}` : null,
         exceptUserId: actor.id,
@@ -255,9 +255,9 @@ export class OrderScheduleChangeService {
 
     void this.notifier.notifyOrder(orderId, {
       to:
-        approverSide === 'PROVIDER'
-          ? ['PROVIDER', 'TECHNICIAN', 'COUNSELOR']
-          : ['CUSTOMER', 'COUNSELOR'],
+        approverSide === 'PARTNER'
+          ? ['PARTNER', 'SPECIALIST', 'COUNSELOR']
+          : ['CLIENT', 'COUNSELOR'],
       text: `${isDigital ? 'ডেডলাইন' : 'শিডিউল'} বদলের অনুরোধ: ${scheduleText(dto.scheduledDate, timeSlot)}`,
       body: `${dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}। ` : ''}${isDigital ? '৩ দিনের' : '৩ ঘণ্টার'} মধ্যে উত্তর না দিলে নতুন ${isDigital ? 'ডেডলাইনটিই' : 'সময়টিই'} চালু হয়ে যাবে।`,
       exceptUserId: actor.id,
@@ -294,7 +294,7 @@ export class OrderScheduleChangeService {
 
   /**
    * The clock: changes nobody answered in three hours are approved as asked. One that cannot be applied any more
-   * (the order finished, the provider arrived) is turned down instead, so nothing waits forever.
+   * (the order finished, the partner arrived) is turned down instead, so nothing waits forever.
    */
   async autoApproveDue(now = new Date()): Promise<number> {
     const due = await this.prisma.orderScheduleChange.findMany({
@@ -362,7 +362,7 @@ export class OrderScheduleChangeService {
     if (isApproved)
       await this.applySchedule(change.orderId, newDate, change.toSlot);
     void this.notifier.notifyOrder(change.orderId, {
-      to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: isApproved
         ? `নতুন শিডিউল ঠিক হয়েছে: ${scheduleText(newDate, change.toSlot)}`
         : 'শিডিউল বদলের অনুরোধ গ্রহণ করা হয়নি',

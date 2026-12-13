@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { UserRole, OrderStatus, OrderCreator, Prisma, ServiceKind } from '@prisma/client';
 import type { OrderStatusRequest } from '@prisma/client';
-import { changeWalletBalance } from '../provider-wallet/wallet-ledger';
+import { changeWalletBalance } from '../partner-wallet/wallet-ledger';
 import {
   OrderExpenseClaimService,
   approvedClaimData,
@@ -33,7 +33,7 @@ import {
   ServiceLocation,
 } from '../order-dispatch/order-dispatch.service';
 import {
-  assertCanManageTechnicians,
+  assertCanManageSpecialists,
   isHoldStaff as isHoldStaffRole,
   isOrderStaff,
   isStatusStaff as isStatusStaffRole,
@@ -69,7 +69,7 @@ const statusNotice = (status: OrderStatus) =>
   STATUS_NOTICE[status] ?? 'অর্ডারের স্ট্যাটাস বদলেছে';
 
 /** The order's own workers: a follow-up they set is theirs to keep. */
-const WORKER_ROLES: UserRole[] = [UserRole.PROVIDER, UserRole.TECHNICIAN];
+const WORKER_ROLES: UserRole[] = [UserRole.PARTNER, UserRole.SPECIALIST];
 import { isCustomServiceId } from '../order-placement/custom-service';
 import { ownOrderChargePercentFor } from '../platform-settings/platform-settings.service';
 import {
@@ -82,11 +82,11 @@ import {
   commissionFor,
   handleCommissionBalance,
   normalizeOrderStatus,
-  providerCommissionPercent,
-  assertProvider,
-  assertCustomer,
+  partnerCommissionPercent,
+  assertPartner,
+  assertClient,
   assertService,
-  assertTechnician,
+  assertSpecialist,
 } from './orders.helpers';
 import { pageArgs, PageQueryDto, PrismaPage } from '../../common/pagination';
 
@@ -102,21 +102,21 @@ type CancelSettlement = {
 
 /** The hold / cancel form's answers (see closeAnswerOf). */
 type CloseAnswer = {
-  customerPaid: boolean;
+  clientPaid: boolean;
   paidAmount: number;
   expenses: ExpenseItemDto[];
 };
 
 /**
- * Who created an order, recorded on it as a tag. `ownProviderId`: a provider creating an order for their own
- * customer; it is given to that provider directly and charged by the admin's provider-order rule.
+ * Who created an order, recorded on it as a tag. `ownPartnerId`: a partner creating an order for their own
+ * client; it is given to that partner directly and charged by the admin's partner-order rule.
  */
 export interface OrderOrigin {
   createdByRole: OrderCreator;
   createdById: string;
-  ownProviderId?: string;
-  /** A technician creating an order for their provider (ownProviderId): they are its technician from the start. */
-  technicianId?: string;
+  ownPartnerId?: string;
+  /** A specialist creating an order for their partner (ownPartnerId): they are its specialist from the start. */
+  specialistId?: string;
 }
 
 /** Platform staff who may read any order. */
@@ -137,12 +137,12 @@ export class OrdersService {
   ) {}
 
   /**
-   * `serviceLocation` is where the work will be done (the customer's choice on the order, not their
-   * profile address). It decides which providers hear about the order.
+   * `serviceLocation` is where the work will be done (the client's choice on the order, not their
+   * profile address). It decides which partners hear about the order.
    */
   /**
-   * `options.serviceIds`: every sub-service of a cart order (providers must offer all of them).
-   * `options.isPricePending`: a customer's custom order, priced later by the provider's accepted quote.
+   * `options.serviceIds`: every sub-service of a cart order (partners must offer all of them).
+   * `options.isPricePending`: a client's custom order, priced later by the partner's accepted quote.
    */
   async create(
     data: CreateCustomOrderDto,
@@ -159,42 +159,42 @@ export class OrdersService {
       };
     } = {},
   ) {
-    // A customer (or anyone else) can't choose the technician; only an admin assigns one.
-    if (data.technicianId !== undefined) assertCanManageTechnicians(user?.role);
+    // A client (or anyone else) can't choose the specialist; only an admin assigns one.
+    if (data.specialistId !== undefined) assertCanManageSpecialists(user?.role);
 
     // An admin's custom order hangs off the hidden (inactive) custom service on purpose.
     if (!(await isCustomServiceId(this.prisma, data.serviceId)))
       await assertService(this.prisma, data.serviceId);
 
-    // 1. Resolve Customer ID from input or authenticated session
-    let customerId = data.customerId;
-    if (!customerId && user) {
-      const customer = await this.prisma.customerProfile.findUnique({
+    // 1. Resolve Client ID from input or authenticated session
+    let clientId = data.clientId;
+    if (!clientId && user) {
+      const client = await this.prisma.clientProfile.findUnique({
         where: { userId: user.id },
         select: { id: true },
       });
-      if (!customer) {
-        const createdCustomer = await this.prisma.customerProfile.create({
+      if (!client) {
+        const createdClient = await this.prisma.clientProfile.create({
           data: { userId: user.id },
           select: { id: true },
         });
-        customerId = createdCustomer.id;
+        clientId = createdClient.id;
       } else {
-        customerId = customer.id;
+        clientId = client.id;
       }
     }
 
-    if (!customerId) {
+    if (!clientId) {
       throw new BadRequestException(
-        'Customer profile is required to place an order',
+        'Client profile is required to place an order',
       );
     }
-    await assertCustomer(this.prisma, customerId);
-    const customerAccount = await this.prisma.customerProfile.findUnique({
-      where: { id: customerId },
+    await assertClient(this.prisma, clientId);
+    const clientAccount = await this.prisma.clientProfile.findUnique({
+      where: { id: clientId },
       select: { user: { select: { isRestricted: true } } },
     });
-    if (customerAccount?.user.isRestricted) {
+    if (clientAccount?.user.isRestricted) {
       throw new ForbiddenException(
         'This account is restricted from placing new orders. Please contact support.',
       );
@@ -202,7 +202,7 @@ export class OrdersService {
 
     // The main service decides which chat the order is a tab of, and which of the two kinds the order is
     // (docs/digital-service.md): the kind is read once here, copied onto the order below, and never read from the
-    // category again. It also decides who may be asked: a digital order goes to digital providers only.
+    // category again. It also decides who may be asked: a digital order goes to digital partners only.
     const serviceRow = await this.prisma.service.findUnique({
       where: { id: data.serviceId },
       select: { categoryId: true, category: { select: { kind: true } } },
@@ -210,62 +210,62 @@ export class OrdersService {
     // Missing category (a custom service): HOME, as every order was before the two kinds existed.
     const serviceKind = serviceRow?.category?.kind ?? ServiceKind.HOME;
 
-    // 2. Matching. Without a named provider the order is offered to a group of eligible providers at once
-    // (see OrderDispatchService); the first to accept gets it. A provider with no matching skill is never asked.
-    // A provider's own order goes to them alone: it is never offered to other providers.
-    const ownProviderId = options.origin?.ownProviderId;
-    let providerId = ownProviderId ?? data.providerId;
+    // 2. Matching. Without a named partner the order is offered to a group of eligible partners at once
+    // (see OrderDispatchService); the first to accept gets it. A partner with no matching skill is never asked.
+    // A partner's own order goes to them alone: it is never offered to other partners.
+    const ownPartnerId = options.origin?.ownPartnerId;
+    let partnerId = ownPartnerId ?? data.partnerId;
     let isOfferedToGroup = false;
     // Staff's Unassigned order (owner, 2026-12-08): kept on hold, or as cancelled, with nobody asked. The row still
-    // needs a provider, so a stand-in fills it (an eligible one if any, else any provider, even where nobody serves the
-    // area yet); providers see a pending order only while they hold a live offer (a cancelled one only if they had
+    // needs a partner, so a stand-in fills it (an eligible one if any, else any partner, even where nobody serves the
+    // area yet); partners see a pending order only while they hold a live offer (a cancelled one only if they had
     // taken it), so the stand-in never sees it. Staff send a held one on later.
     const unassigned =
-      options.unassigned && !ownProviderId && !data.providerId
+      options.unassigned && !ownPartnerId && !data.partnerId
         ? options.unassigned
         : null;
     const isHeldForStaff = Boolean(unassigned);
-    // Placed where no provider serves the area (owner, 2026-12-08): kept as a Hold order with a stand-in provider,
-    // offered to nobody, its chat closed, in staff's Unserved list until staff assign a provider.
+    // Placed where no partner serves the area (owner, 2026-12-08): kept as a Hold order with a stand-in partner,
+    // offered to nobody, its chat closed, in staff's Unserved list until staff assign a partner.
     let isUnserved = false;
-    if (!providerId && isHeldForStaff) {
-      const customerRow = await this.prisma.customerProfile.findUnique({
-        where: { id: customerId },
+    if (!partnerId && isHeldForStaff) {
+      const clientRow = await this.prisma.clientProfile.findUnique({
+        where: { id: clientId },
         select: { userId: true },
       });
-      const eligibleIds = await this.dispatch.findEligibleProviderIds({
+      const eligibleIds = await this.dispatch.findEligiblePartnerIds({
         serviceId: data.serviceId,
         serviceIds: options.serviceIds,
-        customerUserId: customerRow?.userId,
+        clientUserId: clientRow?.userId,
         location: serviceLocation,
         serviceKind,
       });
       const standIn =
         eligibleIds[0] ??
         (
-          await this.prisma.providerProfile.findFirst({
+          await this.prisma.partnerProfile.findFirst({
             orderBy: { createdAt: 'asc' },
             select: { id: true },
           })
         )?.id;
       if (!standIn)
         throw new BadRequestException(
-          'There is no provider account yet, so the order cannot be kept',
+          'There is no partner account yet, so the order cannot be kept',
         );
-      providerId = standIn;
-    } else if (!providerId) {
-      const customerRow = await this.prisma.customerProfile.findUnique({
-        where: { id: customerId },
+      partnerId = standIn;
+    } else if (!partnerId) {
+      const clientRow = await this.prisma.clientProfile.findUnique({
+        where: { id: clientId },
         select: { userId: true },
       });
-      const offerIds = await this.dispatch.findEligibleProviderIds({
+      const offerIds = await this.dispatch.findEligiblePartnerIds({
         serviceId: data.serviceId,
         serviceIds: options.serviceIds,
-        customerUserId: customerRow?.userId,
+        clientUserId: clientRow?.userId,
         location: serviceLocation,
         serviceKind,
       });
-      // A Permanent provider (company employee) covering the upazila counts too: offers never reach them, the first
+      // A Permanent partner (company employee) covering the upazila counts too: offers never reach them, the first
       // dispatch below gives them the order straight away (owner, 2026-12-09).
       const employeeId =
         offerIds.length > 0
@@ -273,51 +273,51 @@ export class OrdersService {
           : await this.dispatch.pickCompanyEmployee({
               serviceId: data.serviceId,
               serviceIds: options.serviceIds,
-              customerUserId: customerRow?.userId,
+              clientUserId: clientRow?.userId,
               location: serviceLocation,
             });
       const eligibleIds = employeeId ? [employeeId] : offerIds;
       if (eligibleIds.length === 0) {
         if (!serviceLocation)
           throw new BadRequestException(
-            'No service provider offers this service right now. Please try again shortly.',
+            'No service partner offers this service right now. Please try again shortly.',
           );
-        // In an area nobody serves yet: a Hold order for staff. Only when there is no provider account at all is it
+        // In an area nobody serves yet: a Hold order for staff. Only when there is no partner account at all is it
         // refused (the placement service then keeps the request for staff, as before).
         const standIn = (
-          await this.prisma.providerProfile.findFirst({
+          await this.prisma.partnerProfile.findFirst({
             orderBy: { createdAt: 'asc' },
             select: { id: true },
           })
         )?.id;
         if (!standIn) throw new AreaNotCoveredException();
-        providerId = standIn;
+        partnerId = standIn;
         isUnserved = true;
       } else {
-        // The order row needs a provider; this one only stands in until someone accepts and replaces it.
-        providerId = eligibleIds[0];
+        // The order row needs a partner; this one only stands in until someone accepts and replaces it.
+        partnerId = eligibleIds[0];
         isOfferedToGroup = true;
       }
     }
 
-    // A provider named directly must be able to take work now. An order offered to a group only has a stand-in
+    // A partner named directly must be able to take work now. An order offered to a group only has a stand-in
     // here (it may owe a due: a negative wallet still gets offers), and the wallet is checked when someone accepts.
     if (!isOfferedToGroup && !isHeldForStaff && !isUnserved)
-      await assertProvider(this.prisma, providerId);
-    // A technician's own order (for their provider) is theirs to work on; only that origin sets it, never the request.
-    const technicianId = data.technicianId ?? options.origin?.technicianId;
-    await assertTechnician(this.prisma, technicianId);
+      await assertPartner(this.prisma, partnerId);
+    // A specialist's own order (for their partner) is theirs to work on; only that origin sets it, never the request.
+    const specialistId = data.specialistId ?? options.origin?.specialistId;
+    await assertSpecialist(this.prisma, specialistId);
 
-    // A customer may run several orders of the same service at once; each order has its own
+    // A client may run several orders of the same service at once; each order has its own
     // chat tab, assignee and lifecycle, so nothing here limits how many are active.
 
-    // The provider's own commission percent. For an order offered to a group this is the stand-in's; it is
+    // The partner's own commission percent. For an order offered to a group this is the stand-in's; it is
     // worked out again for whoever accepts (OrderDispatchService.closeOffersAfterAcceptance).
-    // A provider's own order (Provider created) has its own charge: the percent an admin set for this provider, or
-    // the admin's one rule for every provider (0 while it is off).
-    const commissionPercent = ownProviderId
-      ? await ownOrderChargePercentFor(this.prisma, ownProviderId)
-      : await providerCommissionPercent(this.prisma, providerId);
+    // A partner's own order (Partner created) has its own charge: the percent an admin set for this partner, or
+    // the admin's one rule for every partner (0 while it is off).
+    const commissionPercent = ownPartnerId
+      ? await ownOrderChargePercentFor(this.prisma, ownPartnerId)
+      : await partnerCommissionPercent(this.prisma, partnerId);
     const prices = {
       ...calculateOrderPrices({ ...data, commissionPercent }),
       commissionRate: commissionPercent,
@@ -326,9 +326,9 @@ export class OrdersService {
       this.prisma.order.create({
         data: {
           referenceCode,
-          providerId,
-          customerId,
-          technicianId,
+          partnerId,
+          clientId,
+          specialistId,
           serviceId: data.serviceId,
           categoryId: serviceRow?.categoryId ?? null,
           serviceKind,
@@ -348,7 +348,7 @@ export class OrdersService {
             ? {
                 isOnHold: true,
                 holdReason:
-                  'এই এলাকায় এখনো প্রোভাইডার নেই। সাপোর্টে কথা বলুন: প্রোভাইডার ঠিক হলে কাজ শুরু হবে',
+                  'এই এলাকায় এখনো পার্টনার নেই। সাপোর্টে কথা বলুন: পার্টনার ঠিক হলে কাজ শুরু হবে',
                 heldAt: new Date(),
                 unservedAt: new Date(),
               }
@@ -357,12 +357,12 @@ export class OrdersService {
             options.origin?.createdByRole ??
             (user && isOrderStaff(user.role)
               ? OrderCreator.ADMIN
-              : OrderCreator.CUSTOMER),
+              : OrderCreator.CLIENT),
           createdById: options.origin?.createdById ?? user?.id ?? null,
-          // The provider made it, so it is theirs and taken from the start: nothing to accept. IN_PROGRESS, as a
-          // provider's Accept sets it: extra charges, quotes and Work Complete all need it, and nothing moves an
+          // The partner made it, so it is theirs and taken from the start: nothing to accept. IN_PROGRESS, as a
+          // partner's Accept sets it: extra charges, quotes and Work Complete all need it, and nothing moves an
           // order on from ACCEPTED.
-          ...(ownProviderId
+          ...(ownPartnerId
             ? { orderStatus: OrderStatus.IN_PROGRESS, acceptedAt: new Date() }
             : {}),
           ...prices,
@@ -386,11 +386,11 @@ export class OrdersService {
       to: ORDER_EVERYONE,
       text: 'নতুন অর্ডার তৈরি হয়েছে',
       body: isUnserved
-        ? 'এই এলাকায় এখনো প্রোভাইডার নেই: সাপোর্ট দেখছে।'
+        ? 'এই এলাকায় এখনো পার্টনার নেই: সাপোর্ট দেখছে।'
         : unassigned?.status === 'HOLD'
-          ? 'অর্ডারটি হোল্ডে আছে: প্রোভাইডার ঠিক হলে কাজ শুরু হবে।'
+          ? 'অর্ডারটি হোল্ডে আছে: পার্টনার ঠিক হলে কাজ শুরু হবে।'
           : createdOrder.orderStatus === OrderStatus.PENDING
-            ? 'প্রোভাইডার গ্রহণ করলে কাজ শুরু হবে।'
+            ? 'পার্টনার গ্রহণ করলে কাজ শুরু হবে।'
             : null,
       exceptUserId: options.origin?.createdById ?? user?.id ?? null,
     });
@@ -406,7 +406,7 @@ export class OrdersService {
 
   /**
    * The role comes from the signed-in account only. A number has exactly one role, so the old `x-active-role`
-   * header added nothing but a hole: anyone could send PROVIDER and have a provider profile made for them.
+   * header added nothing but a hole: anyone could send PARTNER and have a partner profile made for them.
    */
   async findAllForUser(user: { id: string; role: UserRole }, page?: PageQueryDto) {
     const orders = await this.listForUser(user, page);
@@ -457,13 +457,13 @@ export class OrdersService {
     const paging = pageArgs(page, 'ORDER_LIST_MAX');
     const effectiveRole = user.role;
 
-    if (effectiveRole === UserRole.PROVIDER) {
-      let provider = await this.prisma.providerProfile.findUnique({
+    if (effectiveRole === UserRole.PARTNER) {
+      let partner = await this.prisma.partnerProfile.findUnique({
         where: { userId: user.id },
         select: { id: true },
       });
-      if (!provider) {
-        provider = await this.prisma.providerProfile.create({
+      if (!partner) {
+        partner = await this.prisma.partnerProfile.create({
           data: {
             userId: user.id,
             isAvailable: true,
@@ -473,21 +473,21 @@ export class OrdersService {
         });
       }
 
-      // What a provider sees: their own orders once they have taken them (a cancelled one only if they had),
-      // plus new orders currently offered to them. A provider with no matching skill is never offered any,
-      // so they see no new orders. Other providers' offers are never exposed.
+      // What a partner sees: their own orders once they have taken them (a cancelled one only if they had),
+      // plus new orders currently offered to them. A partner with no matching skill is never offered any,
+      // so they see no new orders. Other partners' offers are never exposed.
       const now = new Date();
       const orders = await this.prisma.order.findMany({
         where: {
           OR: [
             {
-              providerId: provider.id,
+              partnerId: partner.id,
               orderStatus: {
                 notIn: [OrderStatus.PENDING, OrderStatus.CANCELLED],
               },
             },
             {
-              providerId: provider.id,
+              partnerId: partner.id,
               orderStatus: OrderStatus.CANCELLED,
               acceptedAt: { not: null },
             },
@@ -495,28 +495,28 @@ export class OrdersService {
               orderStatus: OrderStatus.PENDING,
               offers: {
                 some: {
-                  providerId: provider.id,
+                  partnerId: partner.id,
                   status: 'OFFERED',
                   expiresAt: { gt: now },
                 },
               },
             },
-            // A running order an admin offered them in place of its late provider (nobody arrived yet).
+            // A running order an admin offered them in place of its late partner (nobody arrived yet).
             {
               orderStatus: {
                 in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS],
               },
-              providerId: { not: provider.id },
+              partnerId: { not: partner.id },
               arrivedAt: null,
               offers: {
                 some: {
-                  providerId: provider.id,
+                  partnerId: partner.id,
                   status: 'OFFERED',
                   expiresAt: { gt: now },
                 },
               },
               reassignments: {
-                some: { toProviderId: provider.id, state: 'OFFERED' },
+                some: { toPartnerId: partner.id, state: 'OFFERED' },
               },
             },
           ],
@@ -527,7 +527,7 @@ export class OrdersService {
         include: {
           ...ORDER_RELATIONS_INCLUDE,
           offers: {
-            where: { providerId: provider.id, status: 'OFFERED' },
+            where: { partnerId: partner.id, status: 'OFFERED' },
             select: { expiresAt: true },
           },
         },
@@ -535,17 +535,17 @@ export class OrdersService {
       // `myOfferExpiresAt`: when the offer on this order runs out, so the screen can count down.
       return orders.map(({ offers, ...order }) => {
         if (
-          order.providerId !== provider.id &&
+          order.partnerId !== partner.id &&
           order.orderStatus !== OrderStatus.PENDING
         ) {
           // A reassignment offer reads like any new offer (Accept / Decline) until they take it: none of the old
-          // provider's running state (their technician, hold, requests, the clock) is shown to them.
+          // partner's running state (their specialist, hold, requests, the clock) is shown to them.
           return {
             ...order,
             orderStatus: OrderStatus.PENDING,
             acceptedAt: null,
-            technicianId: null,
-            technician: null,
+            specialistId: null,
+            specialist: null,
             isOnHold: false,
             holdReason: null,
             heldAt: null,
@@ -564,27 +564,27 @@ export class OrdersService {
       });
     }
 
-    if (effectiveRole === UserRole.TECHNICIAN) {
-      const technician = await this.prisma.technicianProfile.findUnique({
+    if (effectiveRole === UserRole.SPECIALIST) {
+      const specialist = await this.prisma.specialistProfile.findUnique({
         where: { userId: user.id },
         select: { id: true },
       });
-      if (!technician) return [];
+      if (!specialist) return [];
       return this.prisma.order.findMany({
-        where: { technicianId: technician.id, ...(paging.where ?? {}) },
+        where: { specialistId: specialist.id, ...(paging.where ?? {}) },
         orderBy: { createdAt: 'desc' },
         ...(paging.take ? { take: paging.take } : {}),
         include: ORDER_RELATIONS_INCLUDE,
       });
     }
 
-    if (effectiveRole === UserRole.CUSTOMER) {
-      const customer = await this.prisma.customerProfile.findUnique({
+    if (effectiveRole === UserRole.CLIENT) {
+      const client = await this.prisma.clientProfile.findUnique({
         where: { userId: user.id },
         select: { id: true },
       });
-      if (!customer) return [];
-      return this.findByCustomer(customer.id, paging);
+      if (!client) return [];
+      return this.findByClient(client.id, paging);
     }
 
     // Platform Staff (ADMIN, MANAGER, SUPPORT, HR) can oversee all orders
@@ -620,60 +620,60 @@ export class OrdersService {
       needsAttention:
         order.orderStatus === OrderStatus.PENDING && offers.length === 0,
       offerCount: _count.offers,
-      // The provider sent the job's costs and an admin has not reviewed them yet.
+      // The partner sent the job's costs and an admin has not reviewed them yet.
       hasPendingExpenseClaim: _count.expenseClaims > 0,
     }));
   }
 
-  /** A provider reads only their own orders; staff read anyone's. Customers, technicians and other providers are turned away. */
-  async findByProviderForUser(
-    providerId: string,
+  /** A partner reads only their own orders; staff read anyone's. Clients, specialists and other partners are turned away. */
+  async findByPartnerForUser(
+    partnerId: string,
     user: { id: string; role: UserRole },
   ) {
     if (!isOrderStaff(user.role)) {
       const own =
-        user.role === UserRole.PROVIDER
-          ? await this.prisma.providerProfile.findUnique({
+        user.role === UserRole.PARTNER
+          ? await this.prisma.partnerProfile.findUnique({
               where: { userId: user.id },
               select: { id: true },
             })
           : null;
-      if (own?.id !== providerId)
+      if (own?.id !== partnerId)
         throw new ForbiddenException('You can only see your own orders');
     }
-    return this.findByProvider(providerId);
+    return this.findByPartner(partnerId);
   }
 
-  /** A customer reads only their own orders; staff read anyone's. */
-  async findByCustomerForUser(
-    customerId: string,
+  /** A client reads only their own orders; staff read anyone's. */
+  async findByClientForUser(
+    clientId: string,
     user: { id: string; role: UserRole },
   ) {
     if (!isOrderStaff(user.role)) {
       const own =
-        user.role === UserRole.CUSTOMER
-          ? await this.prisma.customerProfile.findUnique({
+        user.role === UserRole.CLIENT
+          ? await this.prisma.clientProfile.findUnique({
               where: { userId: user.id },
               select: { id: true },
             })
           : null;
-      if (own?.id !== customerId)
+      if (own?.id !== clientId)
         throw new ForbiddenException('You can only see your own orders');
     }
-    return this.findByCustomer(customerId);
+    return this.findByClient(clientId);
   }
 
-  findByProvider(providerId: string) {
+  findByPartner(partnerId: string) {
     return this.prisma.order.findMany({
-      where: { providerId },
+      where: { partnerId },
       orderBy: { createdAt: 'desc' },
       include: ORDER_RELATIONS_INCLUDE,
     });
   }
 
-  findByCustomer(customerId: string, paging: PrismaPage = {}) {
+  findByClient(clientId: string, paging: PrismaPage = {}) {
     return this.prisma.order.findMany({
-      where: { customerId, ...(paging.where ?? {}) },
+      where: { clientId, ...(paging.where ?? {}) },
       orderBy: { createdAt: 'desc' },
       ...(paging.take ? { take: paging.take } : {}),
       include: ORDER_RELATIONS_INCLUDE,
@@ -711,11 +711,11 @@ export class OrdersService {
 
     if (isOrderStaff(user.role)) return order;
 
-    const isOwner = order.customer?.user?.id === user.id;
-    const isAssignedProvider = order.provider?.user?.id === user.id;
-    const isAssignedTech = order.technician?.user?.id === user.id;
+    const isOwner = order.client?.user?.id === user.id;
+    const isAssignedPartner = order.partner?.user?.id === user.id;
+    const isAssignedTech = order.specialist?.user?.id === user.id;
 
-    if (!isOwner && !isAssignedProvider && !isAssignedTech) {
+    if (!isOwner && !isAssignedPartner && !isAssignedTech) {
       throw new ForbiddenException(
         'Access denied: You are not authorized to view or manage this order',
       );
@@ -729,7 +729,7 @@ export class OrdersService {
     data: UpdateOrderDto,
     user: { id: string; role: UserRole },
   ) {
-    if (data.technicianId !== undefined) assertCanManageTechnicians(user.role);
+    if (data.specialistId !== undefined) assertCanManageSpecialists(user.role);
     data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
 
     const order = await this.findOne(id);
@@ -739,7 +739,7 @@ export class OrdersService {
         data.orderStatus,
         orderMoveContext(order),
       );
-    await assertTechnician(this.prisma, data.technicianId);
+    await assertSpecialist(this.prisma, data.specialistId);
 
     const isPriceEdited =
       data.originalPrice !== undefined ||
@@ -777,7 +777,7 @@ export class OrdersService {
       const updatedOrder = await tx.order.update({
         where: { id },
         data: {
-          technicianId: data.technicianId,
+          specialistId: data.specialistId,
           orderStatus: data.orderStatus,
           // Completed once already (an order back from revision): the warranty keeps counting from then.
           ...(order.completedAt ? {} : completionStamp(data.orderStatus)),
@@ -811,8 +811,8 @@ export class OrdersService {
   }
 
   /**
-   * `cancel`: cancelling after the customer paid the provider cash. In the same transaction the platform's commission
-   * (the order's own percent) on (paid - parts costs) is taken from the provider's wallet, once, and the costs are
+   * `cancel`: cancelling after the client paid the partner cash. In the same transaction the platform's commission
+   * (the order's own percent) on (paid - parts costs) is taken from the partner's wallet, once, and the costs are
    * recorded as an approved claim: one approval settles the payment and the costs together.
    */
   async updateStatus(
@@ -835,11 +835,11 @@ export class OrdersService {
      *
      * Every proper way of finishing an order goes through OrderCompletionService, which settles the bill and
      * leaves nothing due. This method is the admin's status box, which only moves the status and takes the
-     * provider's commission — it says so on the button — so it was the one way an order could end up filed
-     * under Complete with the customer still owing money. Neither the office nor the customer could tell such
+     * partner's commission — it says so on the button — so it was the one way an order could end up filed
+     * under Complete with the client still owing money. Neither the office nor the client could tell such
      * an order from a finished one.
      *
-     * Settle it first: the customer's Pay Now, or the provider's Work Complete with cash, which an admin
+     * Settle it first: the client's Pay Now, or the partner's Work Complete with cash, which an admin
      * approves (approveCompletionRequest). Both finish the order by themselves and never reach this line.
      */
     if (
@@ -847,7 +847,7 @@ export class OrdersService {
       Number(order.dueAmount) > 0
     ) {
       throw new ConflictException(
-        `এই অর্ডারের ৳${Number(order.dueAmount)} এখনো বাকি, তাই Complete করা যাবে না। আগে পেমেন্ট নিন (কাস্টমারের Pay Now), অথবা প্রোভাইডারের "কাজ শেষ" অনুরোধটি অনুমোদন করুন — তাতে অর্ডারটি নিজে থেকেই সম্পন্ন হবে।`,
+        `এই অর্ডারের ৳${Number(order.dueAmount)} এখনো বাকি, তাই Complete করা যাবে না। আগে পেমেন্ট নিন (ক্লায়েন্টের Pay Now), অথবা পার্টনারের "কাজ শেষ" অনুরোধটি অনুমোদন করুন — তাতে অর্ডারটি নিজে থেকেই সম্পন্ন হবে।`,
       );
     }
 
@@ -882,13 +882,13 @@ export class OrdersService {
         data.orderStatus === OrderStatus.CANCELLED &&
         cancel &&
         cancel.paidAmount > 0 &&
-        order.providerId
+        order.partnerId
       ) {
         return this.settleCancelledPayment(
           tx,
           {
             id,
-            providerId: order.providerId,
+            partnerId: order.partnerId,
             commissionRate: order.commissionRate,
           },
           cancel,
@@ -899,7 +899,7 @@ export class OrdersService {
   }
 
   /**
-   * A cancelled order the customer paid cash for: the commission on what was paid leaves the provider's wallet (the
+   * A cancelled order the client paid cash for: the commission on what was paid leaves the partner's wallet (the
    * rest is theirs, already in hand), like a cash job that was completed. Recorded on the order (cancelPaidAmount,
    * and adminCommission becomes this commission), so it is settled only once and parts costs can be approved
    * against it later.
@@ -908,7 +908,7 @@ export class OrdersService {
     tx: Prisma.TransactionClient,
     order: {
       id: string;
-      providerId: string;
+      partnerId: string;
       commissionRate: Prisma.Decimal | number;
     },
     cancel: CancelSettlement,
@@ -918,7 +918,7 @@ export class OrdersService {
       (total, item) => total + Math.max(0, item.amount),
       0,
     );
-    // E.g. ৳5000 paid, ৳1300 parts, 50%: the platform gets 50% of ৳3700 = ৳1850; the provider keeps ৳1300 + ৳1850.
+    // E.g. ৳5000 paid, ৳1300 parts, 50%: the platform gets 50% of ৳3700 = ৳1850; the partner keeps ৳1300 + ৳1850.
     const commissionBefore = commissionFor(paidAmount, order.commissionRate);
     const commission = commissionFor(
       Math.max(0, paidAmount - costsTotal),
@@ -938,14 +938,14 @@ export class OrdersService {
     });
     if (settled.count > 0) {
       if (commission > 0)
-        await changeWalletBalance(tx, order.providerId, -commission);
+        await changeWalletBalance(tx, order.partnerId, -commission);
       if (costs && costsTotal > 0) {
         await tx.orderExpenseClaim.create({
           data: approvedClaimData({
             orderId: order.id,
             items: costs.items,
             submittedBy: costs.submittedBy,
-            isFromTechnician: costs.submittedBy.role === UserRole.TECHNICIAN,
+            isFromSpecialist: costs.submittedBy.role === UserRole.SPECIALIST,
             approvedBy: costs.approvedBy,
             commissionBefore,
             commissionAfter: commission,
@@ -960,7 +960,7 @@ export class OrdersService {
   }
 
   /**
-   * The hold / cancel form's answers: did the customer pay (cash, to the provider), how much, and (cancel only) the
+   * The hold / cancel form's answers: did the client pay (cash, to the partner), how much, and (cancel only) the
    * parts / costs. Null when the app did not ask (older apps): then nothing is settled, as before.
    */
   private closeAnswerOf(
@@ -970,24 +970,24 @@ export class OrdersService {
     const expenses = isCancel
       ? (data.expenses ?? []).filter((item) => item.amount > 0)
       : [];
-    if (data.customerPaid === undefined) {
+    if (data.clientPaid === undefined) {
       if (expenses.length > 0)
         throw new BadRequestException(
-          'Say whether the customer paid before adding costs',
+          'Say whether the client paid before adding costs',
         );
       return null;
     }
-    const paidAmount = data.customerPaid
-      ? Number(data.customerPaidAmount ?? 0)
+    const paidAmount = data.clientPaid
+      ? Number(data.clientPaidAmount ?? 0)
       : 0;
-    if (data.customerPaid && !(paidAmount > 0))
-      throw new BadRequestException('Write how much the customer paid');
+    if (data.clientPaid && !(paidAmount > 0))
+      throw new BadRequestException('Write how much the client paid');
     // Costs only lower the commission on money paid; with nothing paid there is nothing to take them from.
     if (expenses.length > 0 && paidAmount <= 0)
       throw new BadRequestException(
-        'Costs can be added only when the customer paid',
+        'Costs can be added only when the client paid',
       );
-    return { customerPaid: data.customerPaid, paidAmount, expenses };
+    return { clientPaid: data.clientPaid, paidAmount, expenses };
   }
 
   async updateStatusForUser(
@@ -998,28 +998,28 @@ export class OrdersService {
     data = { ...data, orderStatus: normalizeOrderStatus(data.orderStatus) };
     const order = await this.findOne(id);
 
-    // A provider taking a new order. Several providers were offered it, so the first to accept wins:
+    // A partner taking a new order. Several partners were offered it, so the first to accept wins:
     // the claim only succeeds while the order is still PENDING, and everyone else's offer is withdrawn.
     if (
-      user.role === UserRole.PROVIDER &&
+      user.role === UserRole.PARTNER &&
       order.orderStatus === OrderStatus.PENDING &&
       (data.orderStatus === OrderStatus.IN_PROGRESS ||
         data.orderStatus === OrderStatus.ACCEPTED)
     ) {
-      const provider = await this.prisma.providerProfile.findUnique({
+      const partner = await this.prisma.partnerProfile.findUnique({
         where: { userId: user.id },
         select: { id: true },
       });
-      if (!provider) throw new ForbiddenException('Provider profile not found');
-      await assertProvider(this.prisma, provider.id);
-      await this.dispatch.assertLiveOffer(id, provider.id);
+      if (!partner) throw new ForbiddenException('Partner profile not found');
+      await assertPartner(this.prisma, partner.id);
+      await this.dispatch.assertLiveOffer(id, partner.id);
 
       const claimedOrder = await this.prisma.$transaction(async (tx) => {
         const claimed = await tx.order.updateMany({
           where: { id, orderStatus: OrderStatus.PENDING },
           // A pending order is held only as staff's Hold order; taking it (an admin's offer) starts it.
           data: {
-            providerId: provider.id,
+            partnerId: partner.id,
             orderStatus: data.orderStatus,
             ...acceptanceStamp(order.orderStatus, data.orderStatus),
             isOnHold: false,
@@ -1030,10 +1030,10 @@ export class OrdersService {
         });
         if (claimed.count === 0)
           throw new ConflictException(
-            'Another provider has already accepted this order',
+            'Another partner has already accepted this order',
           );
 
-        await this.dispatch.closeOffersAfterAcceptance(tx, id, provider.id);
+        await this.dispatch.closeOffersAfterAcceptance(tx, id, partner.id);
         return tx.order.findUniqueOrThrow({
           where: { id },
           include: ORDER_RELATIONS_INCLUDE,
@@ -1041,16 +1041,16 @@ export class OrdersService {
       });
       void this.notifier?.notifyOrder(id, {
         to: ORDER_EVERYONE,
-        text: 'প্রোভাইডার অর্ডারটি নিয়েছেন',
+        text: 'পার্টনার অর্ডারটি নিয়েছেন',
         body: 'নির্ধারিত সময়ে কাজ শুরু হবে।',
         exceptUserId: user.id,
       });
       return claimedOrder;
     }
 
-    // The new provider accepting an admin's reassignment offer on a running order: the order moves to them.
+    // The new partner accepting an admin's reassignment offer on a running order: the order moves to them.
     if (
-      user.role === UserRole.PROVIDER &&
+      user.role === UserRole.PARTNER &&
       this.reassignment &&
       (data.orderStatus === OrderStatus.IN_PROGRESS ||
         data.orderStatus === OrderStatus.ACCEPTED)
@@ -1058,14 +1058,14 @@ export class OrdersService {
       const isRunning =
         order.orderStatus === OrderStatus.ACCEPTED ||
         order.orderStatus === OrderStatus.IN_PROGRESS;
-      if (isRunning && order.provider?.user?.id !== user.id) {
-        const provider = await this.prisma.providerProfile.findUnique({
+      if (isRunning && order.partner?.user?.id !== user.id) {
+        const partner = await this.prisma.partnerProfile.findUnique({
           where: { userId: user.id },
           select: { id: true },
         });
         if (
-          provider &&
-          (await this.reassignment.hasLiveOffer(id, provider.id))
+          partner &&
+          (await this.reassignment.hasLiveOffer(id, partner.id))
         ) {
           await this.reassignment.acceptOffer(id, user);
           return this.findOne(id);
@@ -1075,9 +1075,9 @@ export class OrdersService {
 
     // Assert authorization before executing other status changes
     await this.findOneForUser(id, user);
-    // A running order's provider / technician cancel only through an admin-approved request (status box).
+    // A running order's partner / specialist cancel only through an admin-approved request (status box).
     const isWorker =
-      user.role === UserRole.PROVIDER || user.role === UserRole.TECHNICIAN;
+      user.role === UserRole.PARTNER || user.role === UserRole.SPECIALIST;
     const isRunning =
       order.orderStatus === OrderStatus.ACCEPTED ||
       order.orderStatus === OrderStatus.IN_PROGRESS;
@@ -1098,7 +1098,7 @@ export class OrdersService {
   }
 
   /**
-   * Put a running order on hold, or resume it. Allowed for the order's technician, its provider, and admins /
+   * Put a running order on hold, or resume it. Allowed for the order's specialist, its partner, and admins /
    * managers. Only the hold fields change: the status, payments and completion stay exactly as they were.
    */
   async setHold(
@@ -1109,31 +1109,31 @@ export class OrdersService {
     const order = await this.findOne(id);
 
     const isHoldStaff = isHoldStaffRole(user.role);
-    const isAssignedProvider = order.provider?.user?.id === user.id;
-    const isAssignedTech = order.technician?.user?.id === user.id;
-    if (!isHoldStaff && !isAssignedProvider && !isAssignedTech) {
+    const isAssignedPartner = order.partner?.user?.id === user.id;
+    const isAssignedTech = order.specialist?.user?.id === user.id;
+    if (!isHoldStaff && !isAssignedPartner && !isAssignedTech) {
       throw new ForbiddenException(
-        'Only the technician, the provider or an admin can hold or resume this order',
+        'Only the specialist, the partner or an admin can hold or resume this order',
       );
     }
-    // The order's provider / technician may resume, but a hold waits for an admin (changeStatus makes the request).
+    // The order's partner / specialist may resume, but a hold waits for an admin (changeStatus makes the request).
     if (data.onHold && !isHoldStaff) {
       throw new ForbiddenException(
         'A hold needs approval from an admin: ask for it from the order status box',
       );
     }
 
-    // Staff's Hold order waits for a provider: only sending it to one starts it (never offered by itself).
+    // Staff's Hold order waits for a partner: only sending it to one starts it (never offered by itself).
     if (
       order.orderStatus === OrderStatus.PENDING &&
       order.isOnHold &&
       !data.onHold
     ) {
       throw new BadRequestException(
-        'This order has no provider yet: send it to a provider to start it',
+        'This order has no partner yet: send it to a partner to start it',
       );
     }
-    // PENDING is still only offered to providers; finished orders have nothing left to pause.
+    // PENDING is still only offered to partners; finished orders have nothing left to pause.
     const isRunning =
       order.orderStatus === OrderStatus.ACCEPTED ||
       order.orderStatus === OrderStatus.IN_PROGRESS;
@@ -1156,11 +1156,11 @@ export class OrdersService {
       });
     }
 
-    // Resumed after the provider's follow-up time was over: that follow-up was missed.
+    // Resumed after the partner's follow-up time was over: that follow-up was missed.
     await recordMissIfDue(this.prisma, order);
     return this.prisma.order.update({
       where: { id: order.id },
-      // The time on hold moves the arrival / work deadline, so a hold never makes the provider late.
+      // The time on hold moves the arrival / work deadline, so a hold never makes the partner late.
       data: {
         isOnHold: false,
         holdReason: null,
@@ -1174,8 +1174,8 @@ export class OrdersService {
   }
 
   /**
-   * Moves a held running order's follow-up with the customer (owner, 2026-12-08): its provider / technician (then it
-   * is theirs to keep) or hold staff (then it is the office's). A provider's follow-up already over is recorded as
+   * Moves a held running order's follow-up with the client (owner, 2026-12-08): its partner / specialist (then it
+   * is theirs to keep) or hold staff (then it is the office's). A partner's follow-up already over is recorded as
    * missed first, so moving it late does not wipe the miss.
    */
   async setHoldFollowUp(
@@ -1185,11 +1185,11 @@ export class OrdersService {
   ) {
     const order = await this.findOne(id);
     const isWorker =
-      order.provider?.user?.id === user.id ||
-      order.technician?.user?.id === user.id;
+      order.partner?.user?.id === user.id ||
+      order.specialist?.user?.id === user.id;
     if (!isWorker && !isHoldStaffRole(user.role))
       throw new ForbiddenException(
-        'Only the provider, technician or staff of this order can set its follow-up',
+        'Only the partner, specialist or staff of this order can set its follow-up',
       );
     const isRunning =
       order.orderStatus === OrderStatus.ACCEPTED ||
@@ -1217,7 +1217,7 @@ export class OrdersService {
   /**
    * The order's status box. Every change carries a reason and is written to OrderStatusLog.
    * - Admin: any status at any time (the screen warns first where money cannot be undone), and hold / resume.
-   * - The order's provider or technician: hold or cancel a running order only as a REQUEST that waits for an admin
+   * - The order's partner or specialist: hold or cancel a running order only as a REQUEST that waits for an admin
    *   (nothing changes until approved); resume straight away. Completing goes through Work Complete (it takes the
    *   payment), not here.
    * - Managers: hold / resume, as before.
@@ -1243,16 +1243,16 @@ export class OrdersService {
       normalizeOrderStatus(data.status) === OrderStatus.CANCELLED;
     // Asked on a hold or a cancel only, and only once someone has the order (a pending one was never worked on).
     const isAssigned =
-      order.provider?.user?.id === user.id ||
-      order.technician?.user?.id === user.id;
-    // The customer of this order: they may ask for a cancel, which staff approve (owner, 2026-12-10).
-    const isOrdersCustomer =
-      user.role === UserRole.CUSTOMER && order.customer?.user?.id === user.id;
-    // Money (what the customer paid, the parts used) is the worker's and staff's to answer, never the customer's.
+      order.partner?.user?.id === user.id ||
+      order.specialist?.user?.id === user.id;
+    // The client of this order: they may ask for a cancel, which staff approve (owner, 2026-12-10).
+    const isOrdersClient =
+      user.role === UserRole.CLIENT && order.client?.user?.id === user.id;
+    // Money (what the client paid, the parts used) is the worker's and staff's to answer, never the client's.
     const answer =
-      !isOrdersCustomer &&
+      !isOrdersClient &&
       (isCancel || data.onHold === true) &&
-      order.providerId &&
+      order.partnerId &&
       order.orderStatus !== OrderStatus.PENDING
         ? this.closeAnswerOf(data, isCancel)
         : null;
@@ -1267,7 +1267,7 @@ export class OrdersService {
     const isRunning =
       order.orderStatus === OrderStatus.ACCEPTED ||
       order.orderStatus === OrderStatus.IN_PROGRESS;
-    // Hold of a running order: when to follow up with the customer (owner, 2026-12-08). Checked before anything changes.
+    // Hold of a running order: when to follow up with the client (owner, 2026-12-08). Checked before anything changes.
     const followUpAt =
       data.onHold === true && isRunning && data.followUp
         ? followUpStartOf(data.followUp)
@@ -1281,7 +1281,7 @@ export class OrdersService {
       assertOrderMove(order.orderStatus, status, moveContext);
       if (moveContext.isInRevision && status === OrderStatus.COMPLETED) {
         throw new BadRequestException(
-          'A revision is finished with Revision Done by the provider or technician',
+          'A revision is finished with Revision Done by the partner or specialist',
         );
       }
       if (isStatusStaff)
@@ -1303,11 +1303,11 @@ export class OrdersService {
         );
       }
       /*
-       * The customer asks to cancel their own order and staff decide (owner, 2026-12-10): from the moment it is
-       * placed until it is finished, so a mistaken order can be stopped before a provider even takes it. Nothing
-       * about money is taken from the customer: the staff who approve settle any cash, as on a provider's request.
+       * The client asks to cancel their own order and staff decide (owner, 2026-12-10): from the moment it is
+       * placed until it is finished, so a mistaken order can be stopped before a partner even takes it. Nothing
+       * about money is taken from the client: the staff who approve settle any cash, as on a partner's request.
        */
-      if (isOrdersCustomer && status === OrderStatus.CANCELLED) {
+      if (isOrdersClient && status === OrderStatus.CANCELLED) {
         if (!isRunning && order.orderStatus !== OrderStatus.PENDING) {
           throw new BadRequestException(
             'This order can no longer be cancelled',
@@ -1323,13 +1323,13 @@ export class OrdersService {
       throw new ForbiddenException(
         isAssigned
           ? 'You can hold, resume or cancel a running order; complete it with Work Complete'
-          : isOrdersCustomer
+          : isOrdersClient
             ? 'You can ask to cancel this order; staff decide the rest'
             : 'Only an admin can change the status of this order',
       );
     }
 
-    // Hold: staff straight away; the order's provider / technician ask an admin. Resume: straight away for both.
+    // Hold: staff straight away; the order's partner / specialist ask an admin. Resume: straight away for both.
     if (data.onHold && !isHoldStaff && isAssigned) {
       if (!isRunning)
         throw new BadRequestException(
@@ -1366,7 +1366,7 @@ export class OrdersService {
     reason: string,
     approval?: { actor: { id: string; role: UserRole; name?: string | null } },
     answer: CloseAnswer | null = null,
-    /** A hold's follow-up; byWorker: it is the provider's / technician's to keep (a miss counts against them). */
+    /** A hold's follow-up; byWorker: it is the partner's / specialist's to keep (a miss counts against them). */
     followUp?: { at: Date; byWorker: boolean },
   ) {
     const before = {
@@ -1396,7 +1396,7 @@ export class OrdersService {
       }
       after = { status: order.orderStatus, isOnHold: change.onHold };
     } else {
-      // Cancelled after the customer paid cash: the payment and the parts costs are settled with the cancel (same
+      // Cancelled after the client paid cash: the payment and the parts costs are settled with the cancel (same
       // transaction), approved by whoever approves the cancel (the admin, or the admin who cancels directly).
       const cancelPaid =
         change.status === OrderStatus.CANCELLED ? (answer?.paidAmount ?? 0) : 0;
@@ -1448,8 +1448,8 @@ export class OrdersService {
         isOnHold: after.isOnHold,
         reason,
         approvedByName: approval ? (approval.actor.name ?? 'Admin') : null,
-        customerPaid: answer?.customerPaid ?? null,
-        customerPaidAmount: answer ? answer.paidAmount : null,
+        clientPaid: answer?.clientPaid ?? null,
+        clientPaidAmount: answer ? answer.paidAmount : null,
       },
     });
     // Everyone on the order hears it once: the admin who did it, and (on an approved request) the person who asked,
@@ -1471,7 +1471,7 @@ export class OrdersService {
     return result;
   }
 
-  /** A provider's / technician's hold or cancel: saved for an admin, one waiting request per order. */
+  /** A partner's / specialist's hold or cancel: saved for an admin, one waiting request per order. */
   private async requestStatusChange(
     order: Awaited<ReturnType<OrdersService['findOne']>>,
     change: { status: OrderStatus } | { onHold: true },
@@ -1499,8 +1499,8 @@ export class OrdersService {
         onHold: 'onHold' in change,
         reason,
         followUpAt: followUpAt ?? null,
-        customerPaid: answer?.customerPaid ?? null,
-        customerPaidAmount: answer ? answer.paidAmount : null,
+        clientPaid: answer?.clientPaid ?? null,
+        clientPaidAmount: answer ? answer.paidAmount : null,
         expenseItems:
           answer && answer.expenses.length > 0
             ? (answer.expenses.map(({ label, amount }) => ({
@@ -1514,14 +1514,14 @@ export class OrdersService {
     if (created?.id) void this.alerts?.statusRequestCreated(created.id);
     void this.notifier?.notifyOrder(order.id, {
       to:
-        user.role === UserRole.CUSTOMER
-          ? ['COUNSELOR', 'PROVIDER', 'TECHNICIAN']
+        user.role === UserRole.CLIENT
+          ? ['COUNSELOR', 'PARTNER', 'SPECIALIST']
           : ['COUNSELOR'],
       text:
         'onHold' in change
           ? 'হোল্ডের অনুরোধ পাঠানো হয়েছে'
-          : user.role === UserRole.CUSTOMER
-            ? 'কাস্টমার অর্ডার বাতিলের অনুরোধ করেছেন'
+          : user.role === UserRole.CLIENT
+            ? 'ক্লায়েন্ট অর্ডার বাতিলের অনুরোধ করেছেন'
             : 'অর্ডার বাতিলের অনুরোধ পাঠানো হয়েছে',
       body: `কারণ: ${reason.slice(0, 200)}`,
       exceptUserId: user.id,
@@ -1559,16 +1559,16 @@ export class OrdersService {
       ? (request.expenseItems as unknown as ExpenseItemDto[])
       : [];
     const sent: CloseAnswer | null =
-      request.customerPaid === null
+      request.clientPaid === null
         ? null
         : {
-            customerPaid: request.customerPaid,
-            paidAmount: Number(request.customerPaidAmount ?? 0),
+            clientPaid: request.clientPaid,
+            paidAmount: Number(request.clientPaidAmount ?? 0),
             expenses: sentExpenses,
           };
     // The admin may correct it before approving (checked before the request is claimed, so a bad edit changes nothing).
     const answer =
-      edits.customerPaid === undefined
+      edits.clientPaid === undefined
         ? sent
         : this.closeAnswerOf(
             { ...edits, reason: request.reason },
@@ -1600,7 +1600,7 @@ export class OrdersService {
       const isRunning =
         order.orderStatus === OrderStatus.ACCEPTED ||
         order.orderStatus === OrderStatus.IN_PROGRESS;
-      // A customer's cancel can come in before anyone has taken the order, so a waiting one is approved then too.
+      // A client's cancel can come in before anyone has taken the order, so a waiting one is approved then too.
       const isPendingCancel =
         order.orderStatus === OrderStatus.PENDING &&
         request.toStatus === OrderStatus.CANCELLED;
@@ -1660,7 +1660,7 @@ export class OrdersService {
   /**
    * A cash Work Complete: the admin (or the hour's auto-approval) approves the bill, tip and costs, corrected or as
    * sent. The order is settled in one step (OrderCompletionService.settleApprovedCompletion): commission once, as
-   * the provider's due. "Wrong info" sends the requester a warning in Support and counts it.
+   * the partner's due. "Wrong info" sends the requester a warning in Support and counts it.
    */
   private async approveCompletionRequest(
     request: OrderStatusRequest,
@@ -1753,8 +1753,8 @@ export class OrdersService {
         isOnHold: false,
         reason,
         approvedByName: admin.name ?? 'Admin',
-        customerPaid: true,
-        customerPaidAmount: Math.max(0, final.bill - advancePaid),
+        clientPaid: true,
+        clientPaidAmount: Math.max(0, final.bill - advancePaid),
       },
     });
     if (isFlagged)
@@ -1796,7 +1796,7 @@ export class OrdersService {
       });
       const text =
         `সতর্কতা: অর্ডার ${order?.referenceCode ?? ''}-এর Work Complete-এ আপনার দেওয়া তথ্য (বিল, টিপস বা খরচ) ঠিক ছিল না। ` +
-        'Admin কাস্টমারের সাথে কথা বলে হিসাব ঠিক করেছেন। সবসময় সঠিক তথ্য দিন; বারবার ভুল তথ্য দিলে আপনার বিরুদ্ধে ব্যবস্থা নেওয়া হবে।';
+        'Admin ক্লায়েন্টের সাথে কথা বলে হিসাব ঠিক করেছেন। সবসময় সঠিক তথ্য দিন; বারবার ভুল তথ্য দিলে আপনার বিরুদ্ধে ব্যবস্থা নেওয়া হবে।';
       await this.prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: userId },
@@ -1836,7 +1836,7 @@ export class OrdersService {
     const paid = (answer: CloseAnswer | null) =>
       answer === null
         ? 'বলা হয়নি'
-        : answer.customerPaid
+        : answer.clientPaid
           ? `৳${answer.paidAmount}`
           : 'দেননি';
     const costs = (answer: CloseAnswer | null) =>
@@ -1857,18 +1857,18 @@ export class OrdersService {
   }
 
   /**
-   * Auto-approval: a provider's / technician's hold or cancel request that waited an hour, on an order whose provider
+   * Auto-approval: a partner's / specialist's hold or cancel request that waited an hour, on an order whose partner
    * has auto-approval turned on by an admin, is approved as an admin would (payment and costs settled the same way).
    * One failing request (e.g. the order stopped running) is left waiting for an admin and does not stop the others.
-   * A customer's own cancel request is never auto-approved (owner, 2026-12-10): staff always decide that one.
+   * A client's own cancel request is never auto-approved (owner, 2026-12-10): staff always decide that one.
    */
   async autoApproveDueRequests(now = new Date()) {
     const due = await this.prisma.orderStatusRequest.findMany({
       where: {
         state: 'PENDING',
-        requestedByRole: { not: UserRole.CUSTOMER },
+        requestedByRole: { not: UserRole.CLIENT },
         createdAt: { lte: new Date(now.getTime() - AUTO_APPROVE_AFTER_MS) },
-        order: { provider: { autoApproveRequests: true } },
+        order: { partner: { autoApproveRequests: true } },
       },
       select: { id: true },
       take: 50,
@@ -1937,8 +1937,8 @@ export class OrdersService {
         isOnHold: true,
         reason: true,
         approvedByName: true,
-        customerPaid: true,
-        customerPaidAmount: true,
+        clientPaid: true,
+        clientPaidAmount: true,
         createdAt: true,
       },
     });
@@ -1949,11 +1949,11 @@ export class OrdersService {
     }));
   }
 
-  /** Hold / cancel requests of one order, newest first: for its provider / technician and staff, not the customer. */
+  /** Hold / cancel requests of one order, newest first: for its partner / specialist and staff, not the client. */
   async getStatusRequests(id: string, user: { id: string; role: UserRole }) {
     const order = await this.findOneForUser(id, user);
-    if (user.role === UserRole.CUSTOMER)
-      throw new ForbiddenException('Not available to customers');
+    if (user.role === UserRole.CLIENT)
+      throw new ForbiddenException('Not available to clients');
     const requests = await this.prisma.orderStatusRequest.findMany({
       where: { orderId: order.id },
       orderBy: { createdAt: 'desc' },
@@ -1966,8 +1966,8 @@ export class OrdersService {
         toStatus: true,
         onHold: true,
         reason: true,
-        customerPaid: true,
-        customerPaidAmount: true,
+        clientPaid: true,
+        clientPaidAmount: true,
         expenseItems: true,
         billAmount: true,
         tipAmount: true,
@@ -2025,7 +2025,7 @@ export class OrdersService {
       OrderStatus.IN_PROGRESS,
       orderMoveContext(order),
     );
-    await assertProvider(this.prisma, order.providerId);
+    await assertPartner(this.prisma, order.partnerId);
 
     const accepted = await this.prisma.order.update({
       where: { id },
@@ -2036,7 +2036,7 @@ export class OrdersService {
     });
     void this.notifier?.notifyOrder(id, {
       to: ORDER_EVERYONE,
-      text: 'কাস্টমার দাম মেনে নিয়েছেন, কাজ শুরু',
+      text: 'ক্লায়েন্ট দাম মেনে নিয়েছেন, কাজ শুরু',
       body: `মোট ৳${Number(accepted.totalPrice)}`,
     });
     return accepted;

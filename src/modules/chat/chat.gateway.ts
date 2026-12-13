@@ -305,8 +305,8 @@ export class ChatGateway
   }
 
   /*
-   * Every member of the chat hears of a new message in their own room (user:<id>): the customer, the order's
-   * provider and technician, and the staff who joined the chat (ChatReadService.members). The sender gets
+   * Every member of the chat hears of a new message in their own room (user:<id>): the client, the order's
+   * partner and specialist, and the staff who joined the chat (ChatReadService.members). The sender gets
    * `conversationUpdated` only (their other tabs); everyone else also gets `chatNotification`, the alert.
    * `conversationUpdated` used to go to every connected user, with the message in it; now only to members.
    */

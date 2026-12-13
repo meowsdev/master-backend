@@ -15,11 +15,12 @@ const { PrismaClient } = require('@prisma/client');
 
 /** Change this list to add or change a login account, then run `pnpm seed` again. */
 const LOGIN_USERS = [
+  { phone: '01700000000', role: 'ADMIN' },
   { phone: '01705623328', role: 'ADMIN' },
   { phone: '01723289090', role: 'ADMIN' },
-  { phone: '01793483159', role: 'PROVIDER' },
-  { phone: '01844909222', role: 'TECHNICIAN' },
-  { phone: '01844909228', role: 'CUSTOMER' },
+  { phone: '01793483159', role: 'PARTNER' },
+  { phone: '01844909222', role: 'SPECIALIST' },
+  { phone: '01844909228', role: 'CLIENT' },
 ];
 
 /** "01712345678" → "+8801712345678", the form the app stores. */
@@ -55,14 +56,14 @@ async function upsertLoginUser(prisma, { phone, role }) {
       });
 
   // The profile row each role's screens hang off (the same rows signing up / switching role makes).
-  if (role === 'CUSTOMER') {
-    await prisma.customerProfile.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
+  if (role === 'CLIENT') {
+    await prisma.clientProfile.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
   }
-  if (role === 'PROVIDER') {
-    await prisma.providerProfile.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
+  if (role === 'PARTNER') {
+    await prisma.partnerProfile.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
   }
-  if (role === 'TECHNICIAN') {
-    await prisma.technicianProfile.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
+  if (role === 'SPECIALIST') {
+    await prisma.specialistProfile.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
   }
 
   const change = !existing ? 'created' : existing.role === role ? 'already there, made active' : `role ${existing.role} -> ${role}`;
@@ -70,14 +71,14 @@ async function upsertLoginUser(prisma, { phone, role }) {
   return user;
 }
 
-/** The seeded technician joins the seeded provider's team, but only if they are not in a team yet. */
-async function joinTechnicianToProvider(prisma, providerUser, technicianUser) {
-  const provider = await prisma.providerProfile.findUnique({ where: { userId: providerUser.id }, select: { id: true } });
-  const joined = await prisma.technicianProfile.updateMany({
-    where: { userId: technicianUser.id, providerAgencyId: null },
-    data: { providerAgencyId: provider.id },
+/** The seeded specialist joins the seeded partner's team, but only if they are not in a team yet. */
+async function joinSpecialistToPartner(prisma, partnerUser, specialistUser) {
+  const partner = await prisma.partnerProfile.findUnique({ where: { userId: partnerUser.id }, select: { id: true } });
+  const joined = await prisma.specialistProfile.updateMany({
+    where: { userId: specialistUser.id, partnerAgencyId: null },
+    data: { partnerAgencyId: partner.id },
   });
-  if (joined.count > 0) console.log(`  technician ${technicianUser.mobileNumber} joined provider ${providerUser.mobileNumber}'s team`);
+  if (joined.count > 0) console.log(`  specialist ${specialistUser.mobileNumber} joined partner ${partnerUser.mobileNumber}'s team`);
 }
 
 async function main() {
@@ -87,9 +88,9 @@ async function main() {
     const users = {};
     for (const entry of LOGIN_USERS) users[entry.phone] = await upsertLoginUser(prisma, entry);
 
-    const provider = LOGIN_USERS.find((entry) => entry.role === 'PROVIDER');
-    const technician = LOGIN_USERS.find((entry) => entry.role === 'TECHNICIAN');
-    if (provider && technician) await joinTechnicianToProvider(prisma, users[provider.phone], users[technician.phone]);
+    const partner = LOGIN_USERS.find((entry) => entry.role === 'PARTNER');
+    const specialist = LOGIN_USERS.find((entry) => entry.role === 'SPECIALIST');
+    if (partner && specialist) await joinSpecialistToPartner(prisma, users[partner.phone], users[specialist.phone]);
 
     console.log(`Done: ${LOGIN_USERS.length} accounts ready. They sign in with the OTP sent to their phone.`);
   } finally {

@@ -36,7 +36,7 @@ export class ServiceRevisionController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Send a completed order back for revision (7-day warranty). Customer of the order or admin.',
+      'Send a completed order back for revision (7-day warranty). Client of the order or admin.',
   })
   create(
     @Body() data: CreateServiceRevisionDto,
@@ -88,7 +88,7 @@ export class ServiceRevisionController {
   @Post(':id/feedback')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Submit post-revision feedback (Continue with provider: Yes/No)',
+    summary: 'Submit post-revision feedback (Continue with partner: Yes/No)',
   })
   postFeedback(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -97,7 +97,7 @@ export class ServiceRevisionController {
   ) {
     return this.serviceRevisionService.postRevisionFeedback(
       id,
-      data.continueWithProvider,
+      data.continueWithPartner,
       req.user,
     );
   }

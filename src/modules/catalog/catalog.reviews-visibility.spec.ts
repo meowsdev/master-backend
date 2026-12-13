@@ -2,7 +2,7 @@ import { CatalogService } from './catalog.service';
 
 function build() {
   const prisma = {
-    providerReview: {
+    partnerReview: {
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
     },
@@ -14,7 +14,7 @@ describe('who sees a hidden review on a service page', () => {
   it('the public list only has public, approved reviews', async () => {
     const { service, prisma } = build();
     await service.getReviews({ categoryId: 'c1' });
-    const [, [list]] = prisma.providerReview.findMany.mock.calls as [
+    const [, [list]] = prisma.partnerReview.findMany.mock.calls as [
       unknown,
       [{ where: Record<string, unknown> }],
     ];
@@ -28,7 +28,7 @@ describe('who sees a hidden review on a service page', () => {
     await service.getReviews({ categoryId: 'c1' }, 1, 10, {
       includeHidden: true,
     });
-    const [[summary], [list]] = prisma.providerReview.findMany.mock.calls as [
+    const [[summary], [list]] = prisma.partnerReview.findMany.mock.calls as [
       [{ where: Record<string, unknown> }],
       [{ where: Record<string, unknown> }],
     ];

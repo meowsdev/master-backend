@@ -1,10 +1,10 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 /**
- * Fetch a provider / technician / customer profile by id, or refuse.
+ * Fetch a partner / specialist / client profile by id, or refuse.
  *
- * `assertProvider` existed twice, byte-identical, in `active-chat-slot` and `customer-retention`, and
- * `provider-review` had a third near-copy. The message and the status code differ between callers, so
+ * `assertPartner` existed twice, byte-identical, in `active-chat-slot` and `client-retention`, and
+ * `partner-review` had a third near-copy. The message and the status code differ between callers, so
  * both stay the caller's choice and only the lookup is shared.
  */
 
@@ -19,47 +19,48 @@ type ProfileFinder<K extends string> = Record<
 >;
 
 /** Throws `BadRequestException` — the wording and status the existing copies used. */
-export async function assertProviderExists(
-  client: ProfileFinder<'providerProfile'>,
-  providerId: string,
-  message = 'Provider profile not found',
+export async function assertPartnerExists(
+  client: ProfileFinder<'partnerProfile'>,
+  partnerId: string,
+  message = 'Partner profile not found',
 ): Promise<void> {
-  const provider = await client.providerProfile.findUnique({
-    where: { id: providerId },
+  const partner = await client.partnerProfile.findUnique({
+    where: { id: partnerId },
     select: { id: true },
   });
-  if (!provider) throw new BadRequestException(message);
+  if (!partner) throw new BadRequestException(message);
 }
 
 /** Same lookup, for callers that answer 404 rather than 400. */
-export async function requireProviderExists(
-  client: ProfileFinder<'providerProfile'>,
-  providerId: string,
-  message = 'Provider profile not found',
+export async function requirePartnerExists(
+  client: ProfileFinder<'partnerProfile'>,
+  partnerId: string,
+  message = 'Partner profile not found',
 ): Promise<void> {
-  const provider = await client.providerProfile.findUnique({
-    where: { id: providerId },
+  const partner = await client.partnerProfile.findUnique({
+    where: { id: partnerId },
     select: { id: true },
   });
-  if (!provider) throw new NotFoundException(message);
+  if (!partner) throw new NotFoundException(message);
 }
 
-type CustomerFinder = ProfileFinder<'customerProfile'>;
+type ClientFinder = ProfileFinder<'clientProfile'>;
 
 /**
- * `assertCustomer` existed byte-identical in four services (`active-chat-slot`, `customer-retention`,
- * `orders.helpers`, `provider-review`). One lookup now, the message still the caller's choice.
+ * `assertClient` existed byte-identical in four services (`active-chat-slot`, `client-retention`,
+ * `orders.helpers`, `partner-review`). One lookup now, the message still the caller's choice.
  */
-export async function assertCustomerExists(
-  client: CustomerFinder,
-  customerId: string,
-  message = 'Customer profile not found',
+export async function assertClientExists(
+  client: ClientFinder,
+  clientId: string,
+  message = 'Client profile not found',
 ): Promise<void> {
-  const customer = await client.customerProfile.findUnique({
-    where: { id: customerId },
+  // `client` is the Prisma client here, so the row it finds needs a name of its own.
+  const found = await client.clientProfile.findUnique({
+    where: { id: clientId },
     select: { id: true },
   });
-  if (!customer) throw new BadRequestException(message);
+  if (!found) throw new BadRequestException(message);
 }
 
 type ServiceFinder = {

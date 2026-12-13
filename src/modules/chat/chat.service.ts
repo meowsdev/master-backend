@@ -28,8 +28,8 @@ export class ChatService {
 
   async getOrCreateConversation(data: {
     serviceId: string;
-    customerProfileId: string;
-    providerId?: string;
+    clientProfileId: string;
+    partnerId?: string;
   }) {
     return this.sessionService.getOrCreateConversation(data);
   }
@@ -53,14 +53,14 @@ export class ChatService {
     return this.bookingService.createInChatBooking(userId, data);
   }
 
-  async assignProviderToConversation(
+  async assignPartnerToConversation(
     conversationId: string,
-    providerIdentifier: string,
+    partnerIdentifier: string,
     assignedByUserId: string,
   ) {
-    return this.bookingService.assignProviderToConversation(
+    return this.bookingService.assignPartnerToConversation(
       conversationId,
-      providerIdentifier,
+      partnerIdentifier,
       assignedByUserId,
     );
   }
@@ -79,7 +79,7 @@ export class ChatService {
         select: {
           id: true,
           categoryId: true,
-          customerProfileId: true,
+          clientProfileId: true,
         },
       });
 
@@ -103,16 +103,16 @@ export class ChatService {
         throw new ForbiddenException('Sender is not allowed');
       }
 
-      // An Unassigned (hold) order is the customer's and the office's only: its provider is just a stand-in.
-      if (orderTab && isUnassignedHold(orderTab) && (sender.role === UserRole.PROVIDER || sender.role === UserRole.TECHNICIAN)) {
-        throw new ForbiddenException('This order has no provider yet');
+      // An Unassigned (hold) order is the client's and the office's only: its partner is just a stand-in.
+      if (orderTab && isUnassignedHold(orderTab) && (sender.role === UserRole.PARTNER || sender.role === UserRole.SPECIALIST)) {
+        throw new ForbiddenException('This order has no partner yet');
       }
 
       if (!dto.orderId && mustChatInsideAnOrder(sender.role)) {
         throw new ForbiddenException('Open an order to chat. For anything else, use the Support chat.');
       }
 
-      // Customers, providers and technicians cannot hand each other a phone number through the chat.
+      // Clients, partners and specialists cannot hand each other a phone number through the chat.
       if (!canSeeContactDetails(sender.role)) assertNoPhoneNumber(dto.text);
 
       if (dto.type === MessageType.SYSTEM) {
@@ -121,13 +121,13 @@ export class ChatService {
 
       if (
         dto.type === MessageType.OFFER &&
-        sender.role !== UserRole.PROVIDER &&
+        sender.role !== UserRole.PARTNER &&
         sender.role !== UserRole.COUNSELOR &&
         sender.role !== UserRole.ADMIN &&
         sender.role !== UserRole.MANAGER
       ) {
         throw new ForbiddenException(
-          'Only providers, counselors, or admins can send offers',
+          'Only partners, counselors, or admins can send offers',
         );
       }
 
@@ -191,16 +191,16 @@ export class ChatService {
     });
   }
 
-  /** An order tab only belongs to its own customer's chat of the same main service, and closes with the order. */
+  /** An order tab only belongs to its own client's chat of the same main service, and closes with the order. */
   private async assertOrderTabIsOpen(
     tx: Prisma.TransactionClient,
-    conversation: { categoryId: string; customerProfileId: string },
+    conversation: { categoryId: string; clientProfileId: string },
     orderId: string,
   ) {
     const order = await tx.order.findUnique({
       where: { id: orderId },
       select: {
-        customerId: true,
+        clientId: true,
         orderStatus: true,
         isOnHold: true,
         unservedAt: true,
@@ -210,7 +210,7 @@ export class ChatService {
     });
     if (
       !order ||
-      order.customerId !== conversation.customerProfileId ||
+      order.clientId !== conversation.clientProfileId ||
       order.service.categoryId !== conversation.categoryId
     ) {
       throw new NotFoundException('Order not found in this conversation');
@@ -312,17 +312,17 @@ export class ChatService {
         OR: [
           { counselorId: userId },
           { participants: { some: { userId, isActive: true } } },
-          { flowType: 'CUSTOMER_COUNSELOR' },
+          { flowType: 'CLIENT_COUNSELOR' },
         ],
       };
     } else {
       whereClause = {
         OR: [
-          { customerId: userId },
-          { customerUser: { id: userId } },
-          { customerProfile: { userId } },
+          { clientId: userId },
+          { clientUser: { id: userId } },
+          { clientProfile: { userId } },
           { counselorId: userId },
-          { providerId: userId },
+          { partnerId: userId },
           { participants: { some: { userId, isActive: true } } },
         ],
       };
@@ -339,7 +339,7 @@ export class ChatService {
             category: true,
           },
         },
-        customerUser: {
+        clientUser: {
           select: {
             id: true,
             name: true,
@@ -357,7 +357,7 @@ export class ChatService {
             role: true,
           },
         },
-        providerUser: {
+        partnerUser: {
           select: {
             id: true,
             name: true,

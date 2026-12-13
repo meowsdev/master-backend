@@ -47,7 +47,7 @@ interface TokenRow {
   user?: unknown;
 }
 
-const USER = { id: 'user-1', mobileNumber: '+8801700000000', role: 'CUSTOMER' };
+const USER = { id: 'user-1', mobileNumber: '+8801700000000', role: 'CLIENT' };
 
 /** Minimal in-memory stand-in for the parts of Prisma the service touches. */
 function createFakePrisma(status = 'ACTIVE') {

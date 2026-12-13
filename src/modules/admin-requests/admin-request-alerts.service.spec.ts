@@ -91,7 +91,7 @@ describe('AdminRequestAlertsService', () => {
         orderId: null,
         amount: '400',
         createdAt: new Date('2026-12-09T10:00:00Z'),
-        provider: { userId: 'u9', companyName: null, user: { name: 'Karim' } },
+        partner: { userId: 'u9', companyName: null, user: { name: 'Karim' } },
         order: null,
       },
     ]);
@@ -109,7 +109,7 @@ describe('AdminRequestAlertsService', () => {
         referenceCode: null,
         requestedByName: 'Karim',
         amount: 400,
-        providerUserId: 'u9',
+        partnerUserId: 'u9',
       }),
     ]);
   });
@@ -150,14 +150,14 @@ describe('AdminRequestAlertsService', () => {
     ]);
   });
 
-  it('tells the provider in Support when a withdrawal is paid', async () => {
+  it('tells the partner in Support when a withdrawal is paid', async () => {
     const { service, prisma, tx, events } = build();
     prisma.withdrawalRequest.findUnique.mockResolvedValue({
       amount: 6698,
       status: 'PAID',
       transactionRef: 'TRX9',
       reviewNote: null,
-      provider: { userId: 'p1' },
+      partner: { userId: 'p1' },
     });
     await service.withdrawalDecided('w1', 'a1');
     expect(tx.supportMessage.create).toHaveBeenCalledWith(
@@ -186,7 +186,7 @@ describe('AdminRequestAlertsService', () => {
       toStatus: null,
       onHold: true,
       state: 'REJECTED',
-      decisionNote: 'কাস্টমার রাজি নয়',
+      decisionNote: 'ক্লায়েন্ট রাজি নয়',
       order: { referenceCode: 'AB12CD' },
     });
     await service.statusRequestDecided('r1');
@@ -194,7 +194,7 @@ describe('AdminRequestAlertsService', () => {
       userId: 'p1',
       type: 'STATUS_REQUEST',
       title: 'অর্ডার #AB12CD: আপনার "Hold" অনুরোধ বাতিল করা হয়েছে।',
-      body: 'কারণ: কাস্টমার রাজি নয়',
+      body: 'কারণ: ক্লায়েন্ট রাজি নয়',
       orderId: 'o1',
     });
     // Nothing is written into the member's Support chat any more (owner, 2026-12-10).
@@ -228,11 +228,11 @@ describe('AdminRequestAlertsService', () => {
     await expect(service.withdrawalCreated('w1')).resolves.toBeUndefined();
   });
 
-  it('does not announce costs that went to the provider first', async () => {
+  it('does not announce costs that went to the partner first', async () => {
     const { service, prisma, events } = build();
     prisma.orderExpenseClaim.findUnique.mockResolvedValue({
       orderId: 'o1',
-      status: 'PROVIDER_REVIEW',
+      status: 'PARTNER_REVIEW',
       claimedTotal: 500,
       order: { referenceCode: 'AB12CD' },
     });

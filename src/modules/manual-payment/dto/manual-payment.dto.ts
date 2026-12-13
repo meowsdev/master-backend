@@ -14,13 +14,13 @@ import {
 import { MAX_TIP_AMOUNT } from '../../order-completion/dto/order-completion.dto';
 
 /**
- * What a hand-made bKash payment is for. ORDER_ADVANCE also covers the customer's "Pay Now" on a due, which is
+ * What a hand-made bKash payment is for. ORDER_ADVANCE also covers the client's "Pay Now" on a due, which is
  * the same thing: money taken off an order's due before it is settled.
  */
 export const MANUAL_PAYMENT_PURPOSES = [
   'ORDER_COMPLETION',
   'ORDER_ADVANCE',
-  'PROVIDER_DUE',
+  'PARTNER_DUE',
 ] as const;
 export type ManualPaymentPurpose = (typeof MANUAL_PAYMENT_PURPOSES)[number];
 
@@ -36,7 +36,7 @@ export class SubmitManualPaymentDto {
   @IsIn(MANUAL_PAYMENT_PURPOSES)
   purpose!: ManualPaymentPurpose;
 
-  /** The order the money is for. Left out for a provider's due. */
+  /** The order the money is for. Left out for a partner's due. */
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()

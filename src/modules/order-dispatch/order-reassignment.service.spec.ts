@@ -6,16 +6,16 @@ import {
 import { punctualityStats } from '../order-timing/timing-rules';
 
 /*
- * An admin giving a running order (nobody arrived yet) to another provider: ASSIGN moves it at once, OFFER when the
- * new provider accepts. The old provider is removed, and their lateness stays on their record.
+ * An admin giving a running order (nobody arrived yet) to another partner: ASSIGN moves it at once, OFFER when the
+ * new partner accepts. The old partner is removed, and their lateness stays on their record.
  */
 
 const ORDER = {
   id: 'o1',
   referenceCode: 'ABC123',
-  providerId: 'old',
-  technicianId: 'tech',
-  customerId: 'c1',
+  partnerId: 'old',
+  specialistId: 'tech',
+  clientId: 'c1',
   serviceId: 's1',
   isTimed: true,
   orderStatus: 'IN_PROGRESS',
@@ -32,15 +32,15 @@ const ORDER = {
   bookingDetail: null,
   items: [],
   service: { name: 'AC repair', categoryId: 'cat' },
-  customer: { userId: 'cust-user' },
-  provider: {
+  client: { userId: 'cust-user' },
+  partner: {
     userId: 'old-user',
     companyName: 'Old Shop',
     user: { name: 'Old', username: 'old' },
   },
-  technician: { userId: 'tech-user' },
+  specialist: { userId: 'tech-user' },
 };
-const NEW_PROVIDER = {
+const NEW_PARTNER = {
   id: 'new',
   isAvailable: true,
   isBlockedForNegative: false,
@@ -64,7 +64,7 @@ function build(order: Record<string, unknown> = ORDER) {
       update: jest.fn().mockResolvedValue({}),
       count: jest.fn().mockResolvedValue(0),
     },
-    providerProfile: { findUnique: jest.fn().mockResolvedValue(NEW_PROVIDER) },
+    partnerProfile: { findUnique: jest.fn().mockResolvedValue(NEW_PARTNER) },
     service: {
       findUnique: jest.fn().mockResolvedValue({ slug: 'ac', isCustom: false }),
     },
@@ -89,7 +89,7 @@ function build(order: Record<string, unknown> = ORDER) {
     chatSession: {
       findUnique: jest
         .fn()
-        .mockResolvedValue({ id: 'chat', providerId: 'old-user' }),
+        .mockResolvedValue({ id: 'chat', partnerId: 'old-user' }),
       update: jest.fn(),
     },
     chatParticipant: { updateMany: jest.fn() },
@@ -113,7 +113,7 @@ function build(order: Record<string, unknown> = ORDER) {
   return { service, tx, dispatch, events };
 }
 
-describe('when a running order may change provider', () => {
+describe('when a running order may change partner', () => {
   it('only while running and before anyone arrived', () => {
     expect(
       reassignBlock({
@@ -147,18 +147,18 @@ describe('when a running order may change provider', () => {
 });
 
 describe('assigning directly', () => {
-  it('moves the order, removes the old provider and technician, and starts the new clock', async () => {
+  it('moves the order, removes the old partner and specialist, and starts the new clock', async () => {
     const { service, tx, dispatch, events } = build();
     await service.reassign(
       admin,
       'o1',
       'new',
       'ASSIGN',
-      'provider 3 hours late',
+      'partner 3 hours late',
     );
     expect(tx.order.update.mock.calls[0][0].data).toMatchObject({
-      providerId: 'new',
-      technicianId: null,
+      partnerId: 'new',
+      specialistId: null,
       arrivalShiftMin: 0,
       isOnHold: false,
     });
@@ -173,7 +173,7 @@ describe('assigning directly', () => {
     expect(tx.orderReassignment.update.mock.calls[0][0].data).toMatchObject({
       state: 'DONE',
     });
-    // Waiting asks of the old provider close; the history says who and why.
+    // Waiting asks of the old partner close; the history says who and why.
     expect(
       tx.orderStatusRequest.updateMany.mock.calls[0][0].data,
     ).toMatchObject({ state: 'REJECTED' });
@@ -193,7 +193,7 @@ describe('assigning directly', () => {
     );
     expect(tx.chatSession.update).toHaveBeenCalledWith({
       where: { id: 'chat' },
-      data: { providerId: 'new-user' },
+      data: { partnerId: 'new-user' },
     });
     expect(events.publishToUser).toHaveBeenCalledWith(
       'new-user',
@@ -207,14 +207,14 @@ describe('assigning directly', () => {
     );
   });
 
-  it('keeps the old provider in the chat while they run another order of this customer there', async () => {
+  it('keeps the old partner in the chat while they run another order of this client there', async () => {
     const { service, tx } = build();
     tx.order.count.mockResolvedValue(1);
-    await service.reassign(admin, 'o1', 'new', 'ASSIGN', 'provider late');
+    await service.reassign(admin, 'o1', 'new', 'ASSIGN', 'partner late');
     expect(tx.chatParticipant.updateMany).not.toHaveBeenCalled();
   });
 
-  it('is refused once the provider arrived, and needs a reason', async () => {
+  it('is refused once the partner arrived, and needs a reason', async () => {
     await expect(
       build({ ...ORDER, arrivedAt: new Date() }).service.reassign(
         admin,
@@ -229,13 +229,13 @@ describe('assigning directly', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('refuses the same provider, and one who may not get orders', async () => {
+  it('refuses the same partner, and one who may not get orders', async () => {
     await expect(
       build().service.reassign(admin, 'o1', 'old', 'ASSIGN', 'late'),
     ).rejects.toBeInstanceOf(BadRequestException);
     const { service, tx } = build();
-    tx.providerProfile.findUnique.mockResolvedValue({
-      ...NEW_PROVIDER,
+    tx.partnerProfile.findUnique.mockResolvedValue({
+      ...NEW_PARTNER,
       isAvailable: false,
     });
     await expect(
@@ -245,9 +245,9 @@ describe('assigning directly', () => {
 });
 
 describe('offering', () => {
-  it('leaves the order with the old provider until the new one accepts', async () => {
+  it('leaves the order with the old partner until the new one accepts', async () => {
     const { service, tx, events } = build();
-    await service.reassign(admin, 'o1', 'new', 'OFFER', 'provider late');
+    await service.reassign(admin, 'o1', 'new', 'OFFER', 'partner late');
     expect(tx.orderOffer.upsert).toHaveBeenCalled();
     expect(tx.order.update).not.toHaveBeenCalled();
     expect(events.publishToUser).toHaveBeenCalledWith(
@@ -257,9 +257,9 @@ describe('offering', () => {
     );
   });
 
-  it('moves the order when the new provider accepts', async () => {
+  it('moves the order when the new partner accepts', async () => {
     const { service, tx } = build();
-    tx.providerProfile.findUnique.mockResolvedValue({
+    tx.partnerProfile.findUnique.mockResolvedValue({
       id: 'new',
       walletBalance: 0,
       companyName: 'New Shop',
@@ -267,22 +267,22 @@ describe('offering', () => {
     });
     tx.orderReassignment.findFirst.mockResolvedValue({
       id: 'r1',
-      fromProviderId: 'old',
+      fromPartnerId: 'old',
       actorId: 'admin',
       reason: 'late',
     });
     await service.acceptOffer('o1', {
       id: 'new-user',
-      role: 'PROVIDER',
+      role: 'PARTNER',
     } as never);
     expect(tx.order.update.mock.calls[0][0].data).toMatchObject({
-      providerId: 'new',
+      partnerId: 'new',
     });
   });
 
-  it('ends without a change if the old provider arrived meanwhile', async () => {
+  it('ends without a change if the old partner arrived meanwhile', async () => {
     const { service, tx } = build({ ...ORDER, arrivedAt: new Date() });
-    tx.providerProfile.findUnique.mockResolvedValue({
+    tx.partnerProfile.findUnique.mockResolvedValue({
       id: 'new',
       walletBalance: 0,
       companyName: null,
@@ -290,18 +290,18 @@ describe('offering', () => {
     });
     tx.orderReassignment.findFirst.mockResolvedValue({
       id: 'r1',
-      fromProviderId: 'old',
+      fromPartnerId: 'old',
       actorId: 'admin',
       reason: 'late',
     });
     await expect(
-      service.acceptOffer('o1', { id: 'new-user', role: 'PROVIDER' } as never),
+      service.acceptOffer('o1', { id: 'new-user', role: 'PARTNER' } as never),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.order.update).not.toHaveBeenCalled();
   });
 });
 
-describe("the old provider's punctuality", () => {
+describe("the old partner's punctuality", () => {
   it('counts an order taken away while late as a late arrival', () => {
     expect(
       punctualityStats([], new Date(), [

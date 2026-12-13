@@ -28,7 +28,7 @@ export class OrderPaymentTipService {
           hasTip: data.hasTip ?? tipAmount > 0,
           confirmationStatus: data.confirmationStatus,
           confirmationDeadline: data.confirmationDeadline,
-          customerConfirmedAt: data.customerConfirmedAt,
+          clientConfirmedAt: data.clientConfirmedAt,
           disputeReason: data.disputeReason,
           varianceFlag: data.varianceFlag ?? false,
           isGuestOrder: data.isGuestOrder ?? false,
@@ -42,7 +42,7 @@ export class OrderPaymentTipService {
           hasTip: data.hasTip ?? tipAmount > 0,
           confirmationStatus: data.confirmationStatus,
           confirmationDeadline: data.confirmationDeadline,
-          customerConfirmedAt: data.customerConfirmedAt,
+          clientConfirmedAt: data.clientConfirmedAt,
           disputeReason: data.disputeReason,
           varianceFlag: data.varianceFlag ?? false,
           isGuestOrder: data.isGuestOrder ?? false,
@@ -136,7 +136,7 @@ export class OrderPaymentTipService {
       where: { id },
       data: {
         confirmationStatus: 'CONFIRMED',
-        customerConfirmedAt: new Date(),
+        clientConfirmedAt: new Date(),
       },
       include: {
         order: true,

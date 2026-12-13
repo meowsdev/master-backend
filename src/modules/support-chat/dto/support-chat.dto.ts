@@ -31,8 +31,8 @@ export class SendSupportMessageDto {
 }
 
 export class SupportDirectoryQueryDto {
-  @IsIn(['PROVIDER', 'TECHNICIAN', 'CUSTOMER'])
-  role!: 'PROVIDER' | 'TECHNICIAN' | 'CUSTOMER';
+  @IsIn(['PARTNER', 'SPECIALIST', 'CLIENT'])
+  role!: 'PARTNER' | 'SPECIALIST' | 'CLIENT';
 
   @IsOptional()
   @IsString()

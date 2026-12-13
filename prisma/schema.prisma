@@ -8,10 +8,10 @@ datasource db {
 }
 
 enum UserRole {
-  CUSTOMER
-  PROVIDER
+  CLIENT
+  PARTNER
   COUNSELOR
-  TECHNICIAN
+  SPECIALIST
   ADMIN
   HR
   MANAGER
@@ -50,9 +50,9 @@ enum ChatTabCategory {
 }
 
 enum ChatFlowType {
-  CUSTOMER_PROVIDER
-  CUSTOMER_COUNSELOR
-  CUSTOMER_SUPPORT
+  CLIENT_PARTNER
+  CLIENT_COUNSELOR
+  CLIENT_SUPPORT
 }
 
 enum ChatSlotStatus {
@@ -63,7 +63,7 @@ enum ChatSlotStatus {
 
 enum PaymentMode {
   CASH
-  /// Provider asked for online payment; the customer has not chosen bKash / Nagad / card yet.
+  /// Partner asked for online payment; the client has not chosen bKash / Nagad / card yet.
   ONLINE
   BKASH
   NAGAD
@@ -80,8 +80,8 @@ enum ConfirmationStatus {
 
 /// Who created an order. Every screen shows it as a tag.
 enum OrderCreator {
-  CUSTOMER
-  PROVIDER
+  CLIENT
+  PARTNER
   ADMIN
 }
 
@@ -101,7 +101,7 @@ enum PaymentStatus {
   REFUNDED
 }
 
-/// The two kinds of service (docs/digital-service.md). HOME: the provider goes to the customer's address on a day
+/// The two kinds of service (docs/digital-service.md). HOME: the partner goes to the client's address on a day
 /// and a slot. DIGITAL: everything happens online, with no address, no visit and no arrival. Every row defaults to
 /// HOME, so nothing that exists today changes.
 enum ServiceKind {
@@ -109,8 +109,8 @@ enum ServiceKind {
   DIGITAL
 }
 
-/// Level 0 -> Level 1 -> Level 2 -> Top Rated (rules in provider-leveling/level-rules.ts, targets in LevelSetting).
-enum ProviderLevel {
+/// Level 0 -> Level 1 -> Level 2 -> Top Rated (rules in partner-leveling/level-rules.ts, targets in LevelSetting).
+enum PartnerLevel {
   LEVEL_0
   LEVEL_1
   LEVEL_2
@@ -163,21 +163,21 @@ model User {
   email             String?    @unique
   dateOfBirth       DateTime?  @db.Date
   profilePhoto      String?    @db.VarChar(255)
-  /// How many times an admin flagged this provider / technician for wrong figures in a Work Complete (each sent a warning).
+  /// How many times an admin flagged this partner / specialist for wrong figures in a Work Complete (each sent a warning).
   wrongInfoWarnings Int        @default(0)
-  role              UserRole   @default(CUSTOMER)
+  role              UserRole   @default(CLIENT)
   status            UserStatus @default(INACTIVE)
   isVerified        Boolean    @default(false)
-  /// Set by staff: a restricted provider gets no new orders, a restricted customer cannot place any.
+  /// Set by staff: a restricted partner gets no new orders, a restricted client cannot place any.
   isRestricted      Boolean    @default(false)
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
   addresses              UserAddress[]
   counselorProfile       CounselorProfile?
-  customerProfile        CustomerProfile?
-  providerProfile        ProviderProfile?
-  technicianProfile      TechnicianProfile?
+  clientProfile        ClientProfile?
+  partnerProfile        PartnerProfile?
+  specialistProfile      SpecialistProfile?
   refreshTokens          RefreshToken[]
   serviceAssignments     ServiceAssignee[]
   chatParticipants       ChatParticipant[]
@@ -189,11 +189,11 @@ model User {
   expenseClaimsSubmitted OrderExpenseClaim[]  @relation("ExpenseClaimSubmitter")
   expenseClaimsReviewed  OrderExpenseClaim[]  @relation("ExpenseClaimReviewer")
   sentChatAuditLogs      ChatAuditLog[]       @relation("ChatAuditSender")
-  customerChatSessions   ChatSession[]        @relation("ChatSessionCustomer")
+  clientChatSessions   ChatSession[]        @relation("ChatSessionClient")
   counselorChatSessions  ChatSession[]        @relation("ChatSessionCounselor")
   /// Orders this counselor is responsible for (Order.counselorId).
   counselorOrders        Order[]              @relation("OrderCounselor")
-  providerChatSessions   ChatSession[]        @relation("ChatSessionProvider")
+  partnerChatSessions   ChatSession[]        @relation("ChatSessionPartner")
   supportThread          SupportThread?       @relation("SupportThreadMember")
   sentSupportMessages    SupportMessage[]     @relation("SupportMessageSender")
   moderationLog          UserModerationLog[]  @relation("ModeratedUser")
@@ -221,91 +221,91 @@ model UserAddress {
   @@index([userId])
 }
 
-model CustomerProfile {
+model ClientProfile {
   id          String    @id @default(uuid())
   userId      String    @unique
   address     String?
   gender      Gender?
   dateOfBirth DateTime? @db.Date
-  /// Average of the ratings providers gave this customer (CustomerRating); 0 until the first one.
+  /// Average of the ratings partners gave this client (ClientRating); 0 until the first one.
   rating      Decimal   @default(0.0) @db.Decimal(3, 2)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  customerRatings    CustomerRating[]
-  chatSessions       ChatSession[]       @relation("CustomerProfileChatSessions")
+  clientRatings    ClientRating[]
+  chatSessions       ChatSession[]       @relation("ClientProfileChatSessions")
   activeChatSlots    ActiveChatSlot[]
   orders             Order[]
-  providerReviews    ProviderReview[]
-  customerRetentions CustomerRetention[]
+  partnerReviews    PartnerReview[]
+  clientRetentions ClientRetention[]
 }
 
-model ProviderProfile {
+model PartnerProfile {
   id                   String        @id @default(uuid())
   userId               String        @unique
-  /// Which kind of work this provider does (docs/digital-service.md). One kind only (owner, 2026-12-12).
+  /// Which kind of work this partner does (docs/digital-service.md). One kind only (owner, 2026-12-12).
   kind                 ServiceKind   @default(HOME)
   bio                  String?
-  /// Digital providers only (docs/digital-service.md), from their verification form: the work links they gave
+  /// Digital partners only (docs/digital-service.md), from their verification form: the work links they gave
   /// (the portfolio first, then LinkedIn and the rest) and their CV, as a link or as an uploaded private file.
   portfolioLinks       String[]
   cvLink               String?
   cvFileKey            String?       @db.VarChar(120)
   rating               Decimal       @default(0.0) @db.Decimal(3, 2)
-  /// Shown to customers in order tabs; has priority over the username.
+  /// Shown to clients in order tabs; has priority over the username.
   companyName          String?       @db.VarChar(120)
   totalCompletedOrders Int           @default(0)
-  level                ProviderLevel @default(LEVEL_0)
-  /// Set by an admin: the monthly evaluation leaves this provider's level as it is.
+  level                PartnerLevel @default(LEVEL_0)
+  /// Set by an admin: the monthly evaluation leaves this partner's level as it is.
   isLevelLocked        Boolean       @default(false)
-  /// Why the admin set the level by hand (shown to the provider).
+  /// Why the admin set the level by hand (shown to the partner).
   levelLockReason      String?       @db.VarChar(300)
   experienceYears      Int           @default(0)
-  /// This provider's charge on orders they create for their own customers (Provider created), in percent. Null:
-  /// the admin's one rule for every provider (PlatformSetting.providerOrderCharge*) applies.
+  /// This partner's charge on orders they create for their own clients (Partner created), in percent. Null:
+  /// the admin's one rule for every partner (PlatformSetting.partnerOrderCharge*) applies.
   ownOrderChargeRate   Decimal?      @db.Decimal(5, 2)
-  /// Providers who were working before KYC was required may still get orders until this moment without an
-  /// approved KYC. Null (every new provider): no orders until the KYC is approved.
+  /// Partners who were working before KYC was required may still get orders until this moment without an
+  /// approved KYC. Null (every new partner): no orders until the KYC is approved.
   kycGraceUntil        DateTime?
   isAvailable          Boolean       @default(true)
   monthlyEarnings      Decimal       @default(0.0) @db.Decimal(10, 2)
   walletBalance        Decimal       @default(0.0) @db.Decimal(10, 2)
-  /// The platform's share of the orders this provider gets from the platform, in percent (10 = 10%), set by an admin
-  /// for this provider. Null: the global rate (PlatformSetting.platformOrderCommissionRate) applies. Providers from
+  /// The platform's share of the orders this partner gets from the platform, in percent (10 = 10%), set by an admin
+  /// for this partner. Null: the global rate (PlatformSetting.platformOrderCommissionRate) applies. Partners from
   /// before the global rate kept the percent they had.
   commissionRate       Decimal?      @db.Decimal(5, 2)
   isBlockedForNegative Boolean       @default(false)
-  /// Admin's toggle (off by default): this provider's (and their technicians') hold / cancel requests and job costs
+  /// Admin's toggle (off by default): this partner's (and their specialists') hold / cancel requests and job costs
   /// waiting for an admin are approved on their own after an hour without an answer.
   autoApproveRequests  Boolean       @default(false)
   /// A company employee ("Permanent", owner 2026-12-09): commission 100% (the company keeps the job's money, tips are
-  /// theirs), gets the orders of their own upazilas straight away (no offer), never has technicians. Set by an admin.
+  /// theirs), gets the orders of their own upazilas straight away (no offer), never has specialists. Set by an admin.
   isCompanyEmployee    Boolean       @default(false)
   /// Admin's toggle: may get orders without an approved KYC (and shows as verified). Mainly for company employees.
   isAutoVerified       Boolean       @default(false)
-  /// The provider side's own Block / Ban (owner, 2026-12-09): SUSPENDED or BANNED closes the provider side only;
-  /// the account (User.status) stays ACTIVE and works as a customer. ACTIVE = may be a provider.
-  providerStatus       UserStatus    @default(ACTIVE)
+  /// The partner side's own Block / Ban (owner, 2026-12-09): SUSPENDED or BANNED closes the partner side only;
+  /// the account (User.status) stays ACTIVE and works as a client. ACTIVE = may be a partner.
+  partnerStatus       UserStatus    @default(ACTIVE)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
   user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kyc                 ProviderKyc?
-  technicianProfiles  TechnicianProfile[]       @relation("ProviderAgencyTechnicians")
+  kyc                 PartnerKyc?
+  specialistProfiles  SpecialistProfile[]       @relation("PartnerAgencySpecialists")
   activeChatSlots     ActiveChatSlot[]
   orders              Order[]
   orderOffers         OrderOffer[]
-  serviceAreas        ProviderServiceArea[]
+  serviceAreas        PartnerServiceArea[]
   assignmentsReceived OrderAssignmentLog[]
-  providerReviews     ProviderReview[]
-  customerRetentions  CustomerRetention[]
+  partnerReviews     PartnerReview[]
+  clientRetentions  ClientRetention[]
   walletCredits       WalletCredit[]
   withdrawalRequests  WithdrawalRequest[]
   dueCashPayments     DueCashPayment[]
   dueReminders        DueReminder[]
-  dispatchStats       ProviderDispatchStats?
-  termsAcceptances    ProviderTermsAcceptance[]
+  dispatchStats       PartnerDispatchStats?
+  termsAcceptances    PartnerTermsAcceptance[]
 }
 
 model CounselorProfile {
@@ -326,10 +326,10 @@ model CounselorProfile {
   auditLogs CounselorAuditLog[]
 }
 
-model TechnicianProfile {
+model SpecialistProfile {
   id               String    @id @default(uuid())
   userId           String    @unique
-  providerAgencyId String?
+  partnerAgencyId String?
   lastLoginAt      DateTime?
   invitedAt        DateTime?
   currentLat       Decimal?  @db.Decimal(10, 8)
@@ -338,23 +338,23 @@ model TechnicianProfile {
   updatedAt        DateTime  @updatedAt
 
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  providerAgency ProviderProfile? @relation("ProviderAgencyTechnicians", fields: [providerAgencyId], references: [id], onDelete: SetNull)
+  partnerAgency PartnerProfile? @relation("PartnerAgencySpecialists", fields: [partnerAgencyId], references: [id], onDelete: SetNull)
   orders         Order[]
 
-  @@index([providerAgencyId])
+  @@index([partnerAgencyId])
 }
 
-/// A provider's identity check. PENDING once sent, until an admin approves or rejects it (with a reason).
-/// The NID pictures and the photo are private files (keys, not public URLs): only the provider and staff see them.
-model ProviderKyc {
+/// A partner's identity check. PENDING once sent, until an admin approves or rejects it (with a reason).
+/// The NID pictures and the photo are private files (keys, not public URLs): only the partner and staff see them.
+model PartnerKyc {
   id                String    @id @default(uuid())
-  providerId        String    @unique
+  partnerId        String    @unique
   fullName          String?   @db.VarChar(100)
   fatherName        String?   @db.VarChar(100)
   motherName        String?   @db.VarChar(100)
   /// MALE, FEMALE or OTHER.
   gender            String?   @db.VarChar(10)
-  /// The number to reach the provider on (starts as their login number), as +8801XXXXXXXXX.
+  /// The number to reach the partner on (starts as their login number), as +8801XXXXXXXXX.
   contactPhone      String?   @db.VarChar(20)
   /// The address on the NID (not where they work: that is their service areas).
   districtId        Int?
@@ -364,24 +364,24 @@ model ProviderKyc {
   nidNumber         String?   @db.VarChar(30)
   tradeLicenseNo    String?   @db.VarChar(40)
   status            KycStatus @default(PENDING)
-  /// Old public URLs (unused) or private file keys from POST /provider-kyc/me/documents.
+  /// Old public URLs (unused) or private file keys from POST /partner-kyc/me/documents.
   nidFrontUrl       String?   @db.VarChar(255)
   nidBackUrl        String?   @db.VarChar(255)
   selfieUrl         String?   @db.VarChar(255)
-  /// 2-3 family members to call when the provider cannot be reached: [{ name, relation, phone }].
+  /// 2-3 family members to call when the partner cannot be reached: [{ name, relation, phone }].
   emergencyContacts Json      @default("[]")
   submittedAt       DateTime?
-  /// When the provider accepted the provider terms (conduct and liability) on sending, and which version of them.
+  /// When the partner accepted the partner terms (conduct and liability) on sending, and which version of them.
   termsAcceptedAt   DateTime?
   termsVersion      String?   @db.VarChar(40)
   reviewedAt        DateTime?
   reviewedById      String?
-  /// Why an admin rejected it, shown to the provider so they can fix and send again.
+  /// Why an admin rejected it, shown to the partner so they can fix and send again.
   rejectReason      String?   @db.VarChar(300)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 }
 
 // One row per phone number: holds the live OTP (hash only) plus the send
@@ -422,7 +422,7 @@ model RefreshToken {
   @@index([expiresAt])
 }
 
-/// Level 2 of the catalog, the MAIN SERVICE (e.g. "AC Servicing"). One chat per customer per main service;
+/// Level 2 of the catalog, the MAIN SERVICE (e.g. "AC Servicing"). One chat per client per main service;
 /// its orders are tabs inside that chat. Belongs to a ServiceGroup (level 1, the top-bar category).
 model ServiceCategory {
   id               String      @id @default(uuid())
@@ -486,7 +486,7 @@ model ServiceGroup {
   @@index([sortOrder])
 }
 
-/// Level 4 of the catalog: a priced option of a sub-service (e.g. "1 - 2.5 Ton"). The customer adds variants to the cart.
+/// Level 4 of the catalog: a priced option of a sub-service (e.g. "1 - 2.5 Ton"). The client adds variants to the cart.
 model ServiceVariant {
   id            String    @id @default(uuid())
   serviceId     String
@@ -535,7 +535,7 @@ model ServiceFaq {
 /// Level 3 of the catalog, the SUB-SERVICE (e.g. "AC Check Up"), shown as a card in the main service's chat.
 model Service {
   id           String    @id @default(uuid())
-  /// The hidden "Custom" sub-service of a main service: a customer describes the problem, the provider quotes after a visit.
+  /// The hidden "Custom" sub-service of a main service: a client describes the problem, the partner quotes after a visit.
   isCustom     Boolean   @default(false)
   included     String[]  @default([])
   excluded     String[]  @default([])
@@ -558,7 +558,7 @@ model Service {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   slug         String    @db.VarChar(120)
-  /// FIXED = one price; PER_UNIT / PER_SQFT = the customer also picks a quantity.
+  /// FIXED = one price; PER_UNIT / PER_SQFT = the client also picks a quantity.
   priceUnit    PriceUnit @default(FIXED)
   sortOrder    Int       @default(0)
   deletedAt    DateTime?
@@ -595,23 +595,23 @@ model ServiceAssignee {
 
 model ChatSession {
   id                String          @id @default(uuid())
-  customerId        String
+  clientId        String
   counselorId       String?
-  providerId        String?
-  customerProfileId String
+  partnerId        String?
+  clientProfileId String
   serviceId         String
-  /// One chat per customer per main service; orders of that service are tabs inside it.
+  /// One chat per client per main service; orders of that service are tabs inside it.
   categoryId        String
   tabCategory       ChatTabCategory @default(SERVICE)
-  flowType          ChatFlowType    @default(CUSTOMER_PROVIDER)
+  flowType          ChatFlowType    @default(CLIENT_PARTNER)
   assignedAt        DateTime?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  customerUser       User                @relation("ChatSessionCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  clientUser       User                @relation("ChatSessionClient", fields: [clientId], references: [id], onDelete: Cascade)
   counselorUser      User?               @relation("ChatSessionCounselor", fields: [counselorId], references: [id], onDelete: SetNull)
-  providerUser       User?               @relation("ChatSessionProvider", fields: [providerId], references: [id], onDelete: SetNull)
-  customerProfile    CustomerProfile     @relation("CustomerProfileChatSessions", fields: [customerProfileId], references: [id], onDelete: Cascade)
+  partnerUser       User?               @relation("ChatSessionPartner", fields: [partnerId], references: [id], onDelete: SetNull)
+  clientProfile    ClientProfile     @relation("ClientProfileChatSessions", fields: [clientProfileId], references: [id], onDelete: Cascade)
   service            Service             @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   category           ServiceCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   participants       ChatParticipant[]
@@ -620,12 +620,12 @@ model ChatSession {
   chatAuditLogs      ChatAuditLog[]
   counselorAuditLogs CounselorAuditLog[]
 
-  @@unique([customerProfileId, categoryId])
+  @@unique([clientProfileId, categoryId])
   @@index([categoryId])
-  @@index([customerId])
+  @@index([clientId])
   @@index([counselorId])
-  @@index([providerId])
-  @@index([customerProfileId])
+  @@index([partnerId])
+  @@index([clientProfileId])
   @@index([serviceId])
 }
 
@@ -672,7 +672,7 @@ model Message {
 }
 
 /// How far one person has read one chat tab: their unread messages are the others' messages after lastReadAt.
-/// Per person, so in a group chat (customer, provider, technician, staff) each one has their own unread.
+/// Per person, so in a group chat (client, partner, specialist, staff) each one has their own unread.
 model ChatReadMark {
   id         String   @id @default(uuid())
   userId     String
@@ -709,37 +709,37 @@ model ChatAuditLog {
 
 model ActiveChatSlot {
   id         String         @id @default(uuid())
-  providerId String
-  customerId String
+  partnerId String
+  clientId String
   serviceId  String
   status     ChatSlotStatus @default(ACTIVE)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
   service  Service         @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
-  @@index([providerId])
-  @@index([customerId])
+  @@index([partnerId])
+  @@index([clientId])
   @@index([serviceId])
 }
 
-model CustomerRetention {
+model ClientRetention {
   id            String   @id @default(uuid())
-  providerId    String
-  customerId    String
+  partnerId    String
+  clientId    String
   isChatActive  Boolean  @default(true)
   removedReason String?  @db.VarChar(255)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
-  @@unique([providerId, customerId])
-  @@index([providerId])
-  @@index([customerId])
+  @@unique([partnerId, clientId])
+  @@index([partnerId])
+  @@index([clientId])
 }
 
 model Order {
@@ -747,33 +747,33 @@ model Order {
   /// Copied from the order's category when it is placed, and never read from the category again: a category moved
   /// between the two tabs must not change how an order already running under the old rules behaves.
   serviceKind             ServiceKind   @default(HOME)
-  /// Customer-facing reference, e.g. A94K2B. Random, unique, never reused.
+  /// Client-facing reference, e.g. A94K2B. Random, unique, never reused.
   referenceCode           String        @unique @db.VarChar(6)
   completedAt             DateTime?
   /// The two reviews of this order were published (both given, or 72h after completion); no more reviews after it.
   reviewsPublishedAt      DateTime?
-  /// When a provider first took the order; the customer sees how long that took.
+  /// When a partner first took the order; the client sees how long that took.
   acceptedAt              DateTime?
-  providerId              String
-  customerId              String
-  technicianId            String?
+  partnerId              String
+  clientId              String
+  specialistId            String?
   serviceId               String
   /// The main service (chat) this order is a tab of. serviceId is its first sub-service.
   categoryId              String?
-  /// A customer's custom order: no price until the provider visits and the customer accepts a quote.
+  /// A client's custom order: no price until the partner visits and the client accepts a quote.
   isPricePending          Boolean       @default(false)
   originalPrice           Decimal       @db.Decimal(10, 2)
   adminCommission         Decimal       @default(0.0) @db.Decimal(10, 2)
-  /// The provider's commission percent when they got the order. Extras and quotes on this order use it,
-  /// so an admin changing the provider's rate later does not change a running order.
+  /// The partner's commission percent when they got the order. Extras and quotes on this order use it,
+  /// so an admin changing the partner's rate later does not change a running order.
   commissionRate          Decimal       @default(10.0) @db.Decimal(5, 2)
   additionalPrice         Decimal       @default(0.0) @db.Decimal(10, 2)
   totalPrice              Decimal       @db.Decimal(10, 2)
   priceEditCount          Int           @default(0)
-  /// Who created the order: the customer in the app, a provider for their own customer, or staff for a
-  /// customer. Orders made before this was recorded are all CUSTOMER.
-  createdByRole           OrderCreator  @default(CUSTOMER)
-  /// The account that created it (the customer, the provider or the staff member). Null on old orders.
+  /// Who created the order: the client in the app, a partner for their own client, or staff for a
+  /// client. Orders made before this was recorded are all CLIENT.
+  createdByRole           OrderCreator  @default(CLIENT)
+  /// The account that created it (the client, the partner or the staff member). Null on old orders.
   createdById             String?
   /// The counselor responsible for this order (order-counselor module): the one with the fewest running orders when
   /// it was made, or the counselor who made it, or who it was handed over to. Null until one is assigned.
@@ -782,45 +782,45 @@ model Order {
   dueAmount               Decimal       @default(0.0) @db.Decimal(10, 2)
   paymentStatus           PaymentStatus @default(UNPAID)
   orderStatus             OrderStatus   @default(PENDING)
-  /// Paused by its technician, its provider or an admin (parts late, customer away...). A flag, not a status:
+  /// Paused by its specialist, its partner or an admin (parts late, client away...). A flag, not a status:
   /// orderStatus stays as it was, so payments and completion are untouched and resuming carries on from there.
   isOnHold                Boolean       @default(false)
-  /// A held order's next follow-up with the customer (the slot's start): staff's Unassigned hold, or a running order
-  /// held by its provider / staff (owner, 2026-12-08). Not shown to the customer; cleared on resume or assignment.
+  /// A held order's next follow-up with the client (the slot's start): staff's Unassigned hold, or a running order
+  /// held by its partner / staff (owner, 2026-12-08). Not shown to the client; cleared on resume or assignment.
   followUpAt              DateTime?
-  /// The running order's follow-up was set by its provider / technician (their hold): missing it counts against them.
+  /// The running order's follow-up was set by its partner / specialist (their hold): missing it counts against them.
   followUpByWorker        Boolean       @default(false)
-  /// Placed where no provider serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
-  /// nobody, its chat closed, in staff's Unserved list until staff assign a provider. Kept afterwards as a record.
+  /// Placed where no partner serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
+  /// nobody, its chat closed, in staff's Unserved list until staff assign a partner. Kept afterwards as a record.
   unservedAt              DateTime?
   /// Why it was paused; required when holding, cleared on resume.
   holdReason              String?       @db.VarChar(300)
   heldAt                  DateTime?
-  /// Cancelled after the customer paid the provider cash: the platform's commission is taken on this amount (once,
-  /// at cancelSettledAt) and the rest stays with the provider. Parts costs can then be claimed against it.
+  /// Cancelled after the client paid the partner cash: the platform's commission is taken on this amount (once,
+  /// at cancelSettledAt) and the rest stays with the partner. Parts costs can then be claimed against it.
   cancelPaidAmount        Decimal?      @db.Decimal(10, 2)
   cancelSettledAt         DateTime?
-  /// When the order went to legal escalation (the order is held and the provider suspended). Replaces the old
-  /// DISPUTED status: the escalated cases list and provider levels read this.
+  /// When the order went to legal escalation (the order is held and the partner suspended). Replaces the old
+  /// DISPUTED status: the escalated cases list and partner levels read this.
   legalEscalatedAt        DateTime?
   /// On time (order-timing/timing-rules.ts). False for orders made before it existed: they never show late.
   isTimed                 Boolean       @default(true)
-  /// When the provider / technician pressed "arrived, work started". The work deadline counts from here.
+  /// When the partner / specialist pressed "arrived, work started". The work deadline counts from here.
   arrivedAt               DateTime?
   /// The work time fixed at arrival, in minutes (the order lines' times, or the default).
   workMinutes             Int?
   /// Minutes the arrival / work deadline moved: accepted extensions and time on hold.
   arrivalShiftMin         Int           @default(0)
   workShiftMin            Int           @default(0)
-  /// The customer said the provider did not come; an admin decides (true = they really did not come).
+  /// The client said the partner did not come; an admin decides (true = they really did not come).
   arrivalDisputedAt       DateTime?
   arrivalDisputeConfirmed Boolean?
   createdAt               DateTime      @default(now())
   updatedAt               DateTime      @updatedAt
 
-  provider        ProviderProfile       @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  customer        CustomerProfile       @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  technician      TechnicianProfile?    @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+  partner        PartnerProfile       @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  client        ClientProfile       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  specialist      SpecialistProfile?    @relation(fields: [specialistId], references: [id], onDelete: SetNull)
   /// The account that created the order, for its "created by" tag.
   createdBy       User?                 @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   counselor       User?                 @relation("OrderCounselor", fields: [counselorId], references: [id], onDelete: SetNull)
@@ -836,12 +836,12 @@ model Order {
   followUpMisses  OrderFollowUpMiss[]
   timeExtensions  OrderTimeExtension[]
   expenseClaims   OrderExpenseClaim[]
-  providerReview  ProviderReview?
+  partnerReview  PartnerReview?
   bookingDetail   OrderBookingDetail?
   items           OrderItem[]
   messages        Message[]
   extraCharges    ExtraChargeRequest[]
-  customerRating  CustomerRating?
+  clientRating  ClientRating?
   advancePayments OrderAdvancePayment[]
   offers          OrderOffer[]
   assignmentLog   OrderAssignmentLog[]
@@ -853,9 +853,9 @@ model Order {
   manualPayments  ManualPayment[]
   notifications   Notification[]   @relation("OrderNotifications")
 
-  @@index([providerId])
-  @@index([customerId])
-  @@index([technicianId])
+  @@index([partnerId])
+  @@index([clientId])
+  @@index([specialistId])
   @@index([serviceId])
   @@index([categoryId])
   @@index([createdById])
@@ -891,11 +891,11 @@ enum QuoteStatus {
   PENDING
   ACCEPTED
   REJECTED
-  /// The provider sent a newer quote before the customer answered.
+  /// The partner sent a newer quote before the client answered.
   REPLACED
 }
 
-/// The provider's price for a custom order, sent after the site visit. Accepting it sets the order's price.
+/// The partner's price for a custom order, sent after the site visit. Accepting it sets the order's price.
 model OrderQuote {
   id            String      @id @default(uuid())
   orderId       String
@@ -923,7 +923,7 @@ model OrderPaymentAndTip {
   hasTip               Boolean            @default(false)
   confirmationStatus   ConfirmationStatus @default(PENDING)
   confirmationDeadline DateTime?
-  customerConfirmedAt  DateTime?
+  clientConfirmedAt  DateTime?
   disputeReason        String?            @db.Text
   varianceFlag         Boolean            @default(false)
   isGuestOrder         Boolean            @default(false)
@@ -941,9 +941,9 @@ model ServiceRevision {
   attachedImages    String[]
   revisionStatus    RevisionStatus @default(REQUESTED)
   warrantyExpiresAt DateTime?
-  /// Written by the provider / technician when finishing: why the order came back after completion.
+  /// Written by the partner / specialist when finishing: why the order came back after completion.
   completionReason  String?        @db.Text
-  /// The provider's own answer: was the first job's quality the cause of this revision?
+  /// The partner's own answer: was the first job's quality the cause of this revision?
   wasQualityIssue   Boolean?
   /// When the revision was finished (and settled, if extra charges were added during it).
   completedAt       DateTime?
@@ -969,11 +969,11 @@ model OrderStatusLog {
   wasOnHold          Boolean     @default(false)
   isOnHold           Boolean     @default(false)
   reason             String      @db.VarChar(500)
-  /// Set when the change was a provider's / technician's request that an admin approved.
+  /// Set when the change was a partner's / specialist's request that an admin approved.
   approvedByName     String?     @db.VarChar(120)
-  /// Hold / cancel: whether the customer had paid (cash) and how much. Null when not asked.
-  customerPaid       Boolean?
-  customerPaidAmount Decimal?    @db.Decimal(10, 2)
+  /// Hold / cancel: whether the client had paid (cash) and how much. Null when not asked.
+  clientPaid       Boolean?
+  clientPaidAmount Decimal?    @db.Decimal(10, 2)
   createdAt          DateTime    @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -993,7 +993,7 @@ enum TimeExtensionStatus {
   AUTO_ACCEPTED
 }
 
-/// A provider's / technician's ask for more time to arrive or to finish, sent before the deadline. The customer
+/// A partner's / specialist's ask for more time to arrive or to finish, sent before the deadline. The client
 /// (or an admin) accepts or declines; unanswered, it is accepted on its own at autoAcceptAt.
 model OrderTimeExtension {
   id              String              @id @default(uuid())
@@ -1021,7 +1021,7 @@ enum OrderStatusRequestState {
   REJECTED
 }
 
-/// A provider's or technician's ask to hold or cancel their order. Nothing changes until an admin approves it.
+/// A partner's or specialist's ask to hold or cancel their order. Nothing changes until an admin approves it.
 model OrderStatusRequest {
   id                 String                  @id @default(uuid())
   orderId            String
@@ -1032,15 +1032,15 @@ model OrderStatusRequest {
   toStatus           OrderStatus?
   onHold             Boolean                 @default(false)
   reason             String                  @db.VarChar(500)
-  /// Whether the customer had paid (cash, to the provider) and how much. Null on requests made before this was asked.
-  customerPaid       Boolean?
-  customerPaidAmount Decimal?                @db.Decimal(10, 2)
+  /// Whether the client had paid (cash, to the partner) and how much. Null on requests made before this was asked.
+  clientPaid       Boolean?
+  clientPaidAmount Decimal?                @db.Decimal(10, 2)
   /// Cancel: the parts / costs written with the request; they become an expense claim when an admin approves it.
   expenseItems       Json?
   /// Work Complete (toStatus COMPLETED, cash): the bill the job was finished for and the cash tip. Null otherwise.
   billAmount         Decimal?                @db.Decimal(10, 2)
   tipAmount          Decimal?                @db.Decimal(10, 2)
-  /// Hold: when the requester will follow up with the customer (the slot's start); goes on the order when approved.
+  /// Hold: when the requester will follow up with the client (the slot's start); goes on the order when approved.
   followUpAt         DateTime?
   /// Set by the admin on approval: the requester gave wrong figures (a warning was sent and counted).
   flaggedWrongInfo   Boolean                 @default(false)
@@ -1058,8 +1058,8 @@ model OrderStatusRequest {
   @@index([state, createdAt])
 }
 
-/// A change of an order's visit day / time (owner, 2026-12-10). The customer's change waits for the provider, the
-/// provider's waits for the customer; staff change and approve straight away. Unanswered for three hours: approved
+/// A change of an order's visit day / time (owner, 2026-12-10). The client's change waits for the partner, the
+/// partner's waits for the client; staff change and approve straight away. Unanswered for three hours: approved
 /// on its own. The order's own schedule (OrderBookingDetail) changes only when it is approved.
 model OrderScheduleChange {
   id              String                  @id @default(uuid())
@@ -1073,7 +1073,7 @@ model OrderScheduleChange {
   toDate          DateTime                @db.Date
   toSlot          String                  @db.VarChar(40)
   reason          String?                 @db.VarChar(300)
-  /// Whose approval it waits for: CUSTOMER or PROVIDER. Null when it was applied at once (staff, or no provider yet).
+  /// Whose approval it waits for: CLIENT or PARTNER. Null when it was applied at once (staff, or no partner yet).
   approverSide    String?                 @db.VarChar(20)
   state           OrderStatusRequestState @default(PENDING)
   /// Not answered by then: approved on its own (three hours).
@@ -1092,30 +1092,30 @@ model OrderScheduleChange {
   @@index([state, autoApproveAt])
 }
 
-model ProviderReview {
+model PartnerReview {
   id                   String           @id @default(uuid())
   orderId              String           @unique
-  providerId           String
-  customerId           String
-  customerRating       Int
-  providerRating       Int?
+  partnerId           String
+  clientId           String
+  clientRating       Int
+  partnerRating       Int?
   reviewComment        String?          @db.Text
-  continueWithProvider Boolean          @default(false)
+  continueWithPartner Boolean          @default(false)
   isPublic             Boolean          @default(true)
   moderationStatus     ModerationStatus @default(PENDING)
   status               UserStatus       @default(ACTIVE)
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
-  /// Null while hidden from the provider side and from every public place: published when both sides reviewed,
+  /// Null while hidden from the partner side and from every public place: published when both sides reviewed,
   /// or 72h after completion.
   publishedAt          DateTime?
 
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
-  @@index([providerId])
-  @@index([customerId])
+  @@index([partnerId])
+  @@index([clientId])
 }
 
 model CounselorAuditLog {
@@ -1136,10 +1136,10 @@ model CounselorAuditLog {
 
 // ---------------------------------------------------------------------------
 // Place-order catalog. Admins set every price and every "countable" flag here;
-// the customer app only displays them and the backend computes the total.
+// the client app only displays them and the backend computes the total.
 // ---------------------------------------------------------------------------
 
-/// Follow-up question shown after the customer picks a sub-service of this main service
+/// Follow-up question shown after the client picks a sub-service of this main service
 /// (e.g. AC: "Is the outdoor unit hanging?"). Admins set the option prices.
 model ServiceQuestion {
   id         String   @id @default(uuid())
@@ -1164,7 +1164,7 @@ model ServiceQuestionOption {
   labelBn     String? @db.VarChar(150)
   /// Surcharge per counted unit; 0 for a plain "No".
   unitPrice   Decimal @default(0.0) @db.Decimal(10, 2)
-  /// When true the customer says how many of the ordered units this applies to.
+  /// When true the client says how many of the ordered units this applies to.
   isCountable Boolean @default(false)
   sortOrder   Int     @default(0)
 
@@ -1173,7 +1173,7 @@ model ServiceQuestionOption {
   @@index([questionId])
 }
 
-/// What the customer asked for, plus the price breakdown frozen at order time.
+/// What the client asked for, plus the price breakdown frozen at order time.
 model OrderBookingDetail {
   id                String   @id @default(uuid())
   orderId           String   @unique
@@ -1214,7 +1214,7 @@ model OrderItem {
   quantity            Int       @default(1)
   lineTotal           Decimal   @db.Decimal(10, 2)
   durationSnapshot    Int?
-  /// The variant the customer picked (null for orders placed before variants, and for custom orders).
+  /// The variant the client picked (null for orders placed before variants, and for custom orders).
   variantId           String?
   variantNameSnapshot String?   @db.VarChar(100)
   createdAt           DateTime  @default(now())
@@ -1234,7 +1234,7 @@ enum ExtraChargeStatus {
   REJECTED
 }
 
-/// Extra work found on site. Sits outside the order price until the customer approves it.
+/// Extra work found on site. Sits outside the order price until the client approves it.
 model ExtraChargeRequest {
   id             String            @id @default(uuid())
   orderId        String
@@ -1246,10 +1246,10 @@ model ExtraChargeRequest {
   previousTotal  Decimal           @db.Decimal(10, 2)
   status         ExtraChargeStatus @default(PENDING)
   respondedAt    DateTime?
-  /// Set when the customer has never signed in to the app (e.g. an order an admin placed for them):
-  /// still unanswered at this time, the request is approved automatically. Null = the customer answers.
+  /// Set when the client has never signed in to the app (e.g. an order an admin placed for them):
+  /// still unanswered at this time, the request is approved automatically. Null = the client answers.
   autoApproveAt  DateTime?
-  /// True when the approval came from that timer, not from the customer.
+  /// True when the approval came from that timer, not from the client.
   isAutoApproved Boolean           @default(false)
   createdAt      DateTime          @default(now())
 
@@ -1260,37 +1260,37 @@ model ExtraChargeRequest {
   @@index([status, autoApproveAt])
 }
 
-/// The provider's rating of the customer once an order is done. One per order, never edited.
-model CustomerRating {
+/// The partner's rating of the client once an order is done. One per order, never edited.
+model ClientRating {
   id          String    @id @default(uuid())
   orderId     String    @unique
-  customerId  String
+  clientId  String
   ratedById   String
   rating      Int
   comment     String?   @db.VarChar(300)
   createdAt   DateTime  @default(now())
-  /// Null while hidden from the customer: published when both sides reviewed, or 72h after completion.
+  /// Null while hidden from the client: published when both sides reviewed, or 72h after completion.
   publishedAt DateTime?
 
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
-  @@index([customerId])
+  @@index([clientId])
 }
 
-/// Money the customer paid before the final settlement (before the work starts or in the middle of it).
+/// Money the client paid before the final settlement (before the work starts or in the middle of it).
 /// The final payment is the order's due, so these amounts are already subtracted from it.
-/// A digital order's delivered work: the drive / document / repository link the provider sends when the work is
-/// finished (owner, 2026-12-12). The customer always sees that the delivery arrived and the note with it, but the
+/// A digital order's delivered work: the drive / document / repository link the partner sends when the work is
+/// finished (owner, 2026-12-12). The client always sees that the delivery arrived and the note with it, but the
 /// link itself stays hidden until the order is paid in full: digital work is paid online, so the money comes first.
 model OrderDelivery {
   id          String   @id @default(uuid())
   orderId     String
   /// The link to the finished work (Google Drive, Dropbox, a document, a repository...).
   link        String   @db.VarChar(500)
-  /// What was delivered, in the provider's own words.
+  /// What was delivered, in the partner's own words.
   note        String?  @db.VarChar(500)
-  /// Who sent it: the order's provider, its technician, or staff on their behalf.
+  /// Who sent it: the order's partner, its specialist, or staff on their behalf.
   createdById String
   createdAt   DateTime @default(now())
 
@@ -1323,12 +1323,12 @@ enum OfferStatus {
   WITHDRAWN
 }
 
-/// A new order offered to one provider. Several providers are offered the same order at once (a "wave");
+/// A new order offered to one partner. Several partners are offered the same order at once (a "wave");
 /// the first to accept gets it and the rest are withdrawn. A wave nobody answers in time is followed by the next.
 model OrderOffer {
   id          String      @id @default(uuid())
   orderId     String
-  providerId  String
+  partnerId  String
   wave        Int
   status      OfferStatus @default(OFFERED)
   expiresAt   DateTime
@@ -1336,17 +1336,17 @@ model OrderOffer {
   createdAt   DateTime    @default(now())
 
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@unique([orderId, providerId])
+  @@unique([orderId, partnerId])
   @@index([orderId, status])
-  @@index([providerId, status])
+  @@index([partnerId, status])
   // The same 10-second sweep first expires offers by (status, expiresAt); the two indexes above start with
-  // orderId / providerId, so neither could serve it.
+  // orderId / partnerId, so neither could serve it.
   @@index([status, expiresAt])
 }
 
-/// The one direct chat between the platform staff (admin, manager, support) and a provider or a customer.
+/// The one direct chat between the platform staff (admin, manager, support) and a partner or a client.
 /// Staff share it, so any of them continues the same history. Unlike ChatSession it needs no service or order.
 model SupportThread {
   id               String    @id @default(uuid())
@@ -1384,18 +1384,18 @@ model SupportMessage {
   @@index([senderId])
 }
 
-/// An upazila where a provider takes orders. A new order is offered to the providers who cover its service
-/// upazila first, then to those who cover its district. A provider with no area is offered nothing.
-model ProviderServiceArea {
+/// An upazila where a partner takes orders. A new order is offered to the partners who cover its service
+/// upazila first, then to those who cover its district. A partner with no area is offered nothing.
+model PartnerServiceArea {
   id         String   @id @default(uuid())
-  providerId String
+  partnerId String
   districtId Int
   upazilaId  Int
   createdAt  DateTime @default(now())
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@unique([providerId, upazilaId])
+  @@unique([partnerId, upazilaId])
   @@index([upazilaId])
   @@index([districtId])
 }
@@ -1415,33 +1415,33 @@ model UserModerationLog {
   @@index([userId, createdAt])
 }
 
-/// An admin sent a not-yet-accepted order to one provider: OFFER (they may accept or decline) or ASSIGN (theirs at once).
+/// An admin sent a not-yet-accepted order to one partner: OFFER (they may accept or decline) or ASSIGN (theirs at once).
 enum OrderReassignmentState {
-  /// Offered to the new provider; the old one still has the order until they accept.
+  /// Offered to the new partner; the old one still has the order until they accept.
   OFFERED
-  /// The order moved to the new provider and the old one was removed.
+  /// The order moved to the new partner and the old one was removed.
   DONE
-  /// The offer ended without a change (declined, expired, the old provider arrived, or another change came first).
+  /// The offer ended without a change (declined, expired, the old partner arrived, or another change came first).
   CLOSED
 }
 
-/// An admin moving a running order, before anyone arrived, from a (usually late) provider to another one.
-/// A DONE row is also the old provider's record: it counts in their punctuality (a late arrival when they were late).
+/// An admin moving a running order, before anyone arrived, from a (usually late) partner to another one.
+/// A DONE row is also the old partner's record: it counts in their punctuality (a late arrival when they were late).
 model OrderReassignment {
   id               String                 @id @default(uuid())
   orderId          String
-  /// ProviderProfile ids; plain columns so a provider's profile is never held back by this history.
-  fromProviderId   String
-  fromTechnicianId String?
-  toProviderId     String
+  /// PartnerProfile ids; plain columns so a partner's profile is never held back by this history.
+  fromPartnerId   String
+  fromSpecialistId String?
+  toPartnerId     String
   actorId          String
-  /// ASSIGN (moved at once) or OFFER (moves when the new provider accepts).
+  /// ASSIGN (moved at once) or OFFER (moves when the new partner accepts).
   mode             String                 @db.VarChar(10)
   reason           String                 @db.VarChar(300)
   state            OrderReassignmentState @default(OFFERED)
-  /// How late the old provider was to arrive when the order left them (0 = not late). Set when DONE.
+  /// How late the old partner was to arrive when the order left them (0 = not late). Set when DONE.
   arrivalLateMin   Int?
-  /// The customer said the old provider did not come and an admin confirmed it.
+  /// The client said the old partner did not come and an admin confirmed it.
   noShowConfirmed  Boolean                @default(false)
   createdAt        DateTime               @default(now())
   doneAt           DateTime?
@@ -1449,38 +1449,38 @@ model OrderReassignment {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId, state])
-  @@index([fromProviderId, doneAt])
+  @@index([fromPartnerId, doneAt])
 }
 
 model OrderAssignmentLog {
   id         String   @id @default(uuid())
   orderId    String
   actorId    String
-  providerId String
+  partnerId String
   mode       String   @db.VarChar(10)
   createdAt  DateTime @default(now())
 
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   actor    User            @relation("OrderAssignmentActor", fields: [actorId], references: [id], onDelete: Cascade)
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([orderId, createdAt])
 }
 
 /// A claim moves between hands until an admin approves it:
-/// technician sends → PROVIDER_REVIEW → provider accepts (amounts may change) → PENDING (admin)
-/// provider returns it → RETURNED_TO_TECHNICIAN → technician changes it and sends again → PROVIDER_REVIEW
-/// admin returns it → PROVIDER_REVIEW again (with the admin's suggested amounts), for the provider to fix.
+/// specialist sends → PARTNER_REVIEW → partner accepts (amounts may change) → PENDING (admin)
+/// partner returns it → RETURNED_TO_SPECIALIST → specialist changes it and sends again → PARTNER_REVIEW
+/// admin returns it → PARTNER_REVIEW again (with the admin's suggested amounts), for the partner to fix.
 /// REJECTED: only claims from before this flow (an admin rejection used to end the claim).
 enum ExpenseClaimStatus {
   PENDING
   APPROVED
   REJECTED
-  PROVIDER_REVIEW
-  RETURNED_TO_TECHNICIAN
+  PARTNER_REVIEW
+  RETURNED_TO_SPECIALIST
 }
 
-/// What the provider / technician spent on a finished job (parts bought, other costs). An admin reviews it,
+/// What the partner / specialist spent on a finished job (parts bought, other costs). An admin reviews it,
 /// may change the amounts, and on approval the platform commission is worked out on (total - approved costs).
 model OrderExpenseClaim {
   id               String             @id @default(uuid())
@@ -1490,12 +1490,12 @@ model OrderExpenseClaim {
   /// change are in `history`.
   items            Json
   claimedTotal     Decimal            @db.Decimal(10, 2)
-  /// Sent by the order's technician: it goes to the provider first, and the provider may send it back to them.
-  isFromTechnician Boolean            @default(false)
+  /// Sent by the order's specialist: it goes to the partner first, and the partner may send it back to them.
+  isFromSpecialist Boolean            @default(false)
   /// Every step: [{ action, byId, byRole, items, total, note, at }], oldest first. Empty on older claims.
   history          Json               @default("[]")
-  /// The provider's last note (to the technician when sending it back, or to the admin when accepting).
-  providerNote     String?            @db.VarChar(300)
+  /// The partner's last note (to the specialist when sending it back, or to the admin when accepting).
+  partnerNote     String?            @db.VarChar(300)
   /// [{ label, amount }] after the admin review; set on approval.
   approvedItems    Json?
   approvedTotal    Decimal?           @db.Decimal(10, 2)
@@ -1529,33 +1529,33 @@ enum WithdrawalStatus {
   PAID
   /// An admin turned it down; the amount went back to the wallet.
   REJECTED
-  /// The provider took it back; the amount went back to the wallet.
+  /// The partner took it back; the amount went back to the wallet.
   CANCELLED
 }
 
-/// The provider's share of online money for one settlement of an order (online advance, online payment and
+/// The partner's share of online money for one settlement of an order (online advance, online payment and
 /// online tip, minus the commission). It is in the wallet at once but can only be withdrawn from availableAt
 /// (the clearance period), like "pending clearance" on Fiverr.
 model WalletCredit {
   id          String   @id @default(uuid())
-  providerId  String
+  partnerId  String
   orderId     String
   amount      Decimal  @db.Decimal(10, 2)
   availableAt DateTime
   createdAt   DateTime @default(now())
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
-  @@index([providerId, availableAt])
+  @@index([partnerId, availableAt])
   @@index([orderId])
 }
 
-/// A provider asks for money in their wallet to be sent to bKash, Nagad or a bank account. An admin pays it
+/// A partner asks for money in their wallet to be sent to bKash, Nagad or a bank account. An admin pays it
 /// outside the app and marks it paid, or rejects it.
 model WithdrawalRequest {
   id             String           @id @default(uuid())
-  providerId     String
+  partnerId     String
   amount         Decimal          @db.Decimal(10, 2)
   method         PayoutMethod
   accountNumber  String           @db.VarChar(40)
@@ -1573,17 +1573,17 @@ model WithdrawalRequest {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@index([providerId])
+  @@index([partnerId])
   @@index([status, createdAt])
 }
 
-/// A reminder to a provider to clear their due (the cash jobs' commission they owe). Sent into their support chat
+/// A reminder to a partner to clear their due (the cash jobs' commission they owe). Sent into their support chat
 /// and live to their open app, by staff or by the daily automatic run.
 model DueReminder {
   id          String   @id @default(uuid())
-  providerId  String
+  partnerId  String
   /// The due when the reminder went out.
   amount      Decimal  @db.Decimal(10, 2)
   message     String   @db.Text
@@ -1592,15 +1592,15 @@ model DueReminder {
   isAutomatic Boolean  @default(false)
   createdAt   DateTime @default(now())
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@index([providerId, createdAt])
+  @@index([partnerId, createdAt])
 }
 
-/// What one provider level needs (Level 1, Level 2, Top Rated; Level 0 needs nothing). An admin edits these;
-/// the monthly evaluation and every Level page read them. Meanings in provider-leveling/level-rules.ts.
+/// What one partner level needs (Level 1, Level 2, Top Rated; Level 0 needs nothing). An admin edits these;
+/// the monthly evaluation and every Level page read them. Meanings in partner-leveling/level-rules.ts.
 model LevelSetting {
-  level         ProviderLevel @id
+  level         PartnerLevel @id
   successScore  Decimal       @db.Decimal(3, 1)
   rating        Decimal       @db.Decimal(3, 2)
   responseRate  Int
@@ -1613,7 +1613,7 @@ model LevelSetting {
 }
 
 /// The company's public profile an admin edits (logo, name, tagline, about). One row only, id "default"; missing
-/// means nothing set yet. Customers, technicians and providers see it in their Support chat.
+/// means nothing set yet. Clients, specialists and partners see it in their Support chat.
 model CompanyProfile {
   id          String   @id @default("default")
   name        String?
@@ -1650,11 +1650,11 @@ model CompanyReview {
 /// Platform-wide settings an admin controls. One row only, id "default"; missing means the defaults below.
 model PlatformSetting {
   id                          String   @id @default("default")
-  /// Whether the platform takes a charge on orders a provider creates for their own customer.
-  providerOrderChargeEnabled  Boolean  @default(true)
+  /// Whether the platform takes a charge on orders a partner creates for their own client.
+  partnerOrderChargeEnabled  Boolean  @default(true)
   /// That charge, in percent (10 = 10%). Ignored while the charge is off.
-  providerOrderChargeRate     Decimal  @default(10.0) @db.Decimal(5, 2)
-  /// The platform's share of orders from the platform for every provider without their own rate, in percent.
+  partnerOrderChargeRate     Decimal  @default(10.0) @db.Decimal(5, 2)
+  /// The platform's share of orders from the platform for every partner without their own rate, in percent.
   platformOrderCommissionRate Decimal  @default(50.0) @db.Decimal(5, 2)
   /// What counselors may do beyond orders and their chat, switched by an admin: { canManagePayouts: true, ... }.
   /// Keys in src/modules/auth/counselor-permissions.ts; a missing key is off.
@@ -1666,8 +1666,8 @@ model PlatformSetting {
   updatedById                 String?
 }
 
-/// How new orders are shared out among providers. One row only, id "default". Off: the old order (rating, then
-/// completed orders). On: each provider's dispatch score, made of the factors below, each counted as much as its
+/// How new orders are shared out among partners. One row only, id "default". Off: the old order (rating, then
+/// completed orders). On: each partner's dispatch score, made of the factors below, each counted as much as its
 /// weight (0 = left out, 10 = counts the most). Meanings in order-dispatch/ranking-rules.ts.
 model DispatchSetting {
   id            String   @id @default("default")
@@ -1686,32 +1686,32 @@ model DispatchSetting {
   updatedById   String?
 }
 
-/// A provider's numbers for the dispatch score, worked out every 15 minutes so placing an order stays fast.
+/// A partner's numbers for the dispatch score, worked out every 15 minutes so placing an order stays fast.
 /// null = no data yet (no offer, no finished order); the score then counts that factor as middling.
-model ProviderDispatchStats {
-  providerId         String        @id
+model PartnerDispatchStats {
+  partnerId         String        @id
   responseRate       Int?
-  /// Average seconds from an offer to the provider's answer (accept or decline), last 60 days.
+  /// Average seconds from an offer to the partner's answer (accept or decline), last 60 days.
   avgResponseSeconds Int?
   successScore       Decimal?      @db.Decimal(3, 1)
   /// Public review average; null before the first review.
   rating             Decimal?      @db.Decimal(3, 2)
   /// 0-100: dues paid on time. Lower for a negative wallet now and for due reminders in the last 60 days.
   behaviour          Int           @default(100)
-  level              ProviderLevel @default(LEVEL_0)
+  level              PartnerLevel @default(LEVEL_0)
   completedOrders    Int           @default(0)
   activeOrders       Int           @default(0)
   /// 0-100: on time to arrive and to finish, last 60 days. null before any timed order.
   punctuality        Int?
   refreshedAt        DateTime      @default(now())
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 }
 
-/// One published version of the provider terms (conduct and liability) providers accept. Never edited or deleted:
-/// a change is a new version, so the exact text each provider accepted can always be shown. With no row yet, the
-/// built-in text (provider-terms/default-terms.ts) is version 1.
-model ProviderTermsVersion {
+/// One published version of the partner terms (conduct and liability) partners accept. Never edited or deleted:
+/// a change is a new version, so the exact text each partner accepted can always be shown. With no row yet, the
+/// built-in text (partner-terms/default-terms.ts) is version 1.
+model PartnerTermsVersion {
   version     Int      @id
   title       String   @db.VarChar(200)
   /// [{ heading, points: string[] }]
@@ -1720,27 +1720,27 @@ model ProviderTermsVersion {
   createdById String?
 }
 
-/// Each time a provider accepted the terms: with their KYC, or again after the admin published a new version.
-model ProviderTermsAcceptance {
+/// Each time a partner accepted the terms: with their KYC, or again after the admin published a new version.
+model PartnerTermsAcceptance {
   id         String   @id @default(uuid())
-  providerId String
+  partnerId String
   version    Int
   acceptedAt DateTime @default(now())
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@index([providerId, version])
+  @@index([partnerId, version])
 }
 
-/// An order no provider could take: nobody covers that area for that service yet. The order itself is not made;
-/// this keeps the request so staff can see the demand and tell the customer once the area is covered.
+/// An order no partner could take: nobody covers that area for that service yet. The order itself is not made;
+/// this keeps the request so staff can see the demand and tell the client once the area is covered.
 model UnservedOrderRequest {
   id             String    @id @default(uuid())
-  /// The customer (a User id) the order was for.
-  customerUserId String
+  /// The client (a User id) the order was for.
+  clientUserId String
   categoryId     String?
   serviceId      String?
-  /// What was asked for, as the customer or staff saw it.
+  /// What was asked for, as the client or staff saw it.
   serviceName    String
   districtId     Int
   upazilaId      Int
@@ -1751,10 +1751,10 @@ model UnservedOrderRequest {
   /// The priced lines of the order that could not be placed (empty for custom / quotation orders).
   lines          Json      @default("[]")
   totalAmount    Decimal?  @db.Decimal(10, 2)
-  /// Who tried to place it: CUSTOMER, ADMIN or PROVIDER.
+  /// Who tried to place it: CLIENT, ADMIN or PARTNER.
   createdByRole  String
   createdById    String?
-  /// OPEN (nobody handled it yet), NOTIFIED (the customer was told the area is covered) or CLOSED.
+  /// OPEN (nobody handled it yet), NOTIFIED (the client was told the area is covered) or CLOSED.
   status         String    @default("OPEN")
   adminNote      String?
   handledById    String?
@@ -1766,7 +1766,7 @@ model UnservedOrderRequest {
   @@index([districtId, upazilaId])
 }
 
-/// An admin's message (offer or notice) to many customers, providers and/or technicians at once, now or at a set time.
+/// An admin's message (offer or notice) to many clients, partners and/or specialists at once, now or at a set time.
 /// In-app it lands in each person's Support chat; SMS waits until a gateway exists (smsStatus says so).
 model Broadcast {
   id             String    @id @default(uuid())
@@ -1776,9 +1776,9 @@ model Broadcast {
   /// NOTIFICATION only: the one line shown in the bell and the popup.
   title          String?   @db.VarChar(160)
   message        String    @db.Text
-  /// CUSTOMER, PROVIDER, TECHNICIAN, COUNSELOR, STAFF (office accounts), ALL (members) or EVERYONE.
+  /// CLIENT, PARTNER, SPECIALIST, COUNSELOR, STAFF (office accounts), ALL (members) or EVERYONE.
   audienceRole   String    @db.VarChar(20)
-  /// ALL, VERIFIED or UNVERIFIED (providers: KYC approved; others: verified phone).
+  /// ALL, VERIFIED or UNVERIFIED (partners: KYC approved; others: verified phone).
   verification   String    @default("ALL") @db.VarChar(20)
   /// ALL, TOP (the topN with most completed orders) or SELECTED (only includeIds).
   pickMode       String    @default("ALL") @db.VarChar(20)
@@ -1866,28 +1866,28 @@ model SitePage {
   updatedById String?
 }
 
-/// A provider's held order whose follow-up time passed with nothing done (still held, time not moved): their
+/// A partner's held order whose follow-up time passed with nothing done (still held, time not moved): their
 /// punctuality (dispatch ranking) loses a little for each (owner, 2026-12-08). One row per order and follow-up time.
 model OrderFollowUpMiss {
   id         String   @id @default(uuid())
   orderId    String
-  providerId String
+  partnerId String
   followUpAt DateTime
   createdAt  DateTime @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@unique([orderId, followUpAt])
-  @@index([providerId, createdAt])
+  @@index([partnerId, createdAt])
 }
 
-/// A provider's due paid in cash: any amount up to the due, to the counselor of their latest cash order (owner,
-/// 2026-12-09; docs/permanent-providers.md). PENDING until the counselor (or an admin) accepts; only CONFIRMED lowers
+/// A partner's due paid in cash: any amount up to the due, to the counselor of their latest cash order (owner,
+/// 2026-12-09; docs/permanent-partners.md). PENDING until the counselor (or an admin) accepts; only CONFIRMED lowers
 /// the due (by at most what is still owed).
 model DueCashPayment {
   id           String    @id @default(uuid())
-  providerId   String
-  /// The provider's latest cash order that still owes when it was paid (its details show who took the cash).
+  partnerId   String
+  /// The partner's latest cash order that still owes when it was paid (its details show who took the cash).
   orderId      String?
   amount       Decimal   @db.Decimal(10, 2)
   /// The order's counselor when it was paid; null = any admin answers it.
@@ -1902,29 +1902,29 @@ model DueCashPayment {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   order    Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
-  @@index([providerId, status])
+  @@index([partnerId, status])
   @@index([orderId])
   @@index([receiverId, status])
 }
 
-/// Money a customer or a provider sent by hand to the company's bKash Personal number, with the proof they were
+/// Money a client or a partner sent by hand to the company's bKash Personal number, with the proof they were
 /// asked for (owner, 2026-12-11). There is no payment gateway yet, so every online payment is one of these: the
 /// payer sends the money, writes the transaction id and uploads the screenshot, and an office person checks the
 /// bKash account and approves it. Only on approval does the real payment run (the order completes, the advance is
-/// taken off the due, or the provider's due is cleared). Cash is untouched and never passes through here.
+/// taken off the due, or the partner's due is cleared). Cash is untouched and never passes through here.
 model ManualPayment {
   id            String    @id @default(uuid())
-  /// What the money is for: ORDER_COMPLETION, ORDER_ADVANCE (also the customer's due) or PROVIDER_DUE.
+  /// What the money is for: ORDER_COMPLETION, ORDER_ADVANCE (also the client's due) or PARTNER_DUE.
   /// A plain string: a new purpose needs no migration.
   purpose       String    @db.VarChar(24)
   /// PENDING, APPROVED or REJECTED.
   status        String    @default("PENDING") @db.VarChar(12)
-  /// Who sent the money (the customer, or the provider paying their due).
+  /// Who sent the money (the client, or the partner paying their due).
   payerId       String
-  /// The order it belongs to; null for a provider's due.
+  /// The order it belongs to; null for a partner's due.
   orderId       String?
   /// The bill part of what was sent, without the tip.
   amount        Decimal   @db.Decimal(10, 2)

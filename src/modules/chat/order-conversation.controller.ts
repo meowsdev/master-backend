@@ -24,7 +24,7 @@ export class OrderConversationController {
   /**
    * Who is in this order's chat and how far each of them has read it (owner, 2026-12-10): the web marks a message
    * "seen by" from this, and lists who has and has not seen it. The people are exactly the ones the avatar row
-   * shows this viewer (buildOrderPeople), so a customer never learns whether the office read a message, while
+   * shows this viewer (buildOrderPeople), so a client never learns whether the office read a message, while
    * staff see everyone. Read-only: nothing is written here.
    */
   @Get(':orderId/read-state')
@@ -34,12 +34,12 @@ export class OrderConversationController {
       where: { id: orderId },
       select: {
         serviceId: true,
-        customerId: true,
+        clientId: true,
         orderStatus: true,
         acceptedAt: true,
-        customer: { select: { userId: true, user: { select: { id: true, name: true, username: true, profilePhoto: true } } } },
-        provider: { select: { companyName: true, userId: true, user: { select: { id: true, name: true, username: true, profilePhoto: true } } } },
-        technician: { select: { userId: true, user: { select: { id: true, name: true, username: true, profilePhoto: true } } } },
+        client: { select: { userId: true, user: { select: { id: true, name: true, username: true, profilePhoto: true } } } },
+        partner: { select: { companyName: true, userId: true, user: { select: { id: true, name: true, username: true, profilePhoto: true } } } },
+        specialist: { select: { userId: true, user: { select: { id: true, name: true, username: true, profilePhoto: true } } } },
         counselor: { select: { id: true, name: true, username: true, profilePhoto: true, role: true } },
         createdBy: { select: { id: true, name: true, username: true, profilePhoto: true, role: true } },
       },
@@ -48,14 +48,14 @@ export class OrderConversationController {
 
     const isStaff = isOrderStaff(req.user.role);
     const isOnOrder =
-      order.customer?.userId === req.user.id ||
-      (order.orderStatus !== OrderStatus.PENDING && (order.provider?.userId === req.user.id || order.technician?.userId === req.user.id));
+      order.client?.userId === req.user.id ||
+      (order.orderStatus !== OrderStatus.PENDING && (order.partner?.userId === req.user.id || order.specialist?.userId === req.user.id));
     if (!isStaff && !isOnOrder) throw new ForbiddenException('This chat is not yours');
 
     const category = await this.prisma.service.findUnique({ where: { id: order.serviceId }, select: { categoryId: true } });
     const session = category
       ? await this.prisma.chatSession.findUnique({
-          where: { customerProfileId_categoryId: { customerProfileId: order.customerId, categoryId: category.categoryId } },
+          where: { clientProfileId_categoryId: { clientProfileId: order.clientId, categoryId: category.categoryId } },
           select: { id: true },
         })
       : null;
@@ -67,7 +67,7 @@ export class OrderConversationController {
     /*
      * The office sees the whole office (owner, 2026-12-11): besides the order's counselor and whoever made it, every
      * staff member who joined this chat, so an admin can tell whether the counselor and the others have read it.
-     * Only for a staff viewer: a customer, provider or technician never learns the office is there at all.
+     * Only for a staff viewer: a client, partner or specialist never learns the office is there at all.
      */
     if (isStaff) {
       const joined = await this.prisma.chatParticipant.findMany({
@@ -99,22 +99,22 @@ export class OrderConversationController {
   }
 
   /**
-   * The provider (or assigned technician) opens the customer's chat for one of their orders.
-   * The customer's per-service conversation is reused, and the provider joins it as a participant,
+   * The partner (or assigned specialist) opens the client's chat for one of their orders.
+   * The client's per-service conversation is reused, and the partner joins it as a participant,
    * which is what the message endpoints check. Nobody else can join through this route.
    */
   @Get(':orderId/conversation')
-  @ApiOperation({ summary: 'Conversation of an order, for the provider handling it' })
-  async forProvider(@Param('orderId', new ParseUUIDPipe()) orderId: string, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({ summary: 'Conversation of an order, for the partner handling it' })
+  async forPartner(@Param('orderId', new ParseUUIDPipe()) orderId: string, @Req() req: AuthenticatedRequest) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       select: {
         serviceId: true,
-        customerId: true,
+        clientId: true,
         orderStatus: true,
         isOnHold: true,
-        provider: { select: { userId: true } },
-        technician: { select: { userId: true } },
+        partner: { select: { userId: true } },
+        specialist: { select: { userId: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -123,23 +123,23 @@ export class OrderConversationController {
     if (isOrderStaff(req.user.role)) {
       const category = await this.prisma.service.findUnique({ where: { id: order.serviceId }, select: { categoryId: true } });
       const existing = category
-        ? await this.prisma.chatSession.findUnique({ where: { customerProfileId_categoryId: { customerProfileId: order.customerId, categoryId: category.categoryId } } })
+        ? await this.prisma.chatSession.findUnique({ where: { clientProfileId_categoryId: { clientProfileId: order.clientId, categoryId: category.categoryId } } })
         : null;
       if (existing) return existing;
-      // Staff's Unassigned (hold) order is talked over with the customer before any provider has it: its chat is
-      // started here, with the customer only (no provider on the conversation).
-      if (isUnassignedHold(order)) return this.sessions.getOrCreateConversation({ serviceId: order.serviceId, customerProfileId: order.customerId });
+      // Staff's Unassigned (hold) order is talked over with the client before any partner has it: its chat is
+      // started here, with the client only (no partner on the conversation).
+      if (isUnassignedHold(order)) return this.sessions.getOrCreateConversation({ serviceId: order.serviceId, clientProfileId: order.clientId });
       throw new NotFoundException('This order has no chat yet');
     }
 
-    // A pending order's provider is only a stand-in (nobody has taken it yet), so it is nobody's to open.
-    const isHandlingOrder = order.orderStatus !== OrderStatus.PENDING && (order.provider.userId === req.user.id || order.technician?.userId === req.user.id);
-    if (!isHandlingOrder) throw new ForbiddenException('Only the provider handling this order can open its chat');
+    // A pending order's partner is only a stand-in (nobody has taken it yet), so it is nobody's to open.
+    const isHandlingOrder = order.orderStatus !== OrderStatus.PENDING && (order.partner.userId === req.user.id || order.specialist?.userId === req.user.id);
+    if (!isHandlingOrder) throw new ForbiddenException('Only the partner handling this order can open its chat');
 
     const session = await this.sessions.getOrCreateConversation({
       serviceId: order.serviceId,
-      customerProfileId: order.customerId,
-      providerId: order.provider.userId,
+      clientProfileId: order.clientId,
+      partnerId: order.partner.userId,
     });
 
     if (!session) throw new NotFoundException('Conversation not found');

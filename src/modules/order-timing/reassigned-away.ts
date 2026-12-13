@@ -2,18 +2,18 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RemovedOrder } from './timing-rules';
 
 /**
- * Orders an admin moved away from these providers (before they arrived) since `since`, by provider: their side of
- * punctuality, which the orders themselves no longer show (they belong to the new provider now). One provider, a
- * list of them, or every provider (no ids).
+ * Orders an admin moved away from these partners (before they arrived) since `since`, by partner: their side of
+ * punctuality, which the orders themselves no longer show (they belong to the new partner now). One partner, a
+ * list of them, or every partner (no ids).
  */
 export async function reassignedAway(
   prisma: PrismaService,
   since: Date,
-  providerIds?: string | string[],
+  partnerIds?: string | string[],
 ): Promise<Map<string, RemovedOrder[]>> {
   // Never lets this history break a score: unreadable means "none".
   let rows: Array<{
-    fromProviderId: string;
+    fromPartnerId: string;
     arrivalLateMin: number | null;
     noShowConfirmed: boolean;
   }> = [];
@@ -22,16 +22,16 @@ export async function reassignedAway(
       where: {
         state: 'DONE',
         doneAt: { gte: since },
-        ...(providerIds === undefined
+        ...(partnerIds === undefined
           ? {}
           : {
-              fromProviderId: Array.isArray(providerIds)
-                ? { in: providerIds }
-                : providerIds,
+              fromPartnerId: Array.isArray(partnerIds)
+                ? { in: partnerIds }
+                : partnerIds,
             }),
       },
       select: {
-        fromProviderId: true,
+        fromPartnerId: true,
         arrivalLateMin: true,
         noShowConfirmed: true,
       },
@@ -39,14 +39,14 @@ export async function reassignedAway(
   } catch {
     rows = [];
   }
-  const byProvider = new Map<string, RemovedOrder[]>();
+  const byPartner = new Map<string, RemovedOrder[]>();
   for (const row of rows) {
-    const list = byProvider.get(row.fromProviderId) ?? [];
+    const list = byPartner.get(row.fromPartnerId) ?? [];
     list.push({
       arrivalLateMin: row.arrivalLateMin ?? 0,
       noShowConfirmed: row.noShowConfirmed,
     });
-    byProvider.set(row.fromProviderId, list);
+    byPartner.set(row.fromPartnerId, list);
   }
-  return byProvider;
+  return byPartner;
 }

@@ -6,7 +6,7 @@ import {
 import { MessageType, PaymentMode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { findFreeReferenceCode } from '../orders/order-reference';
-import { commissionFor, providerCommissionPercent } from '../orders/orders.helpers';
+import { commissionFor, partnerCommissionPercent } from '../orders/orders.helpers';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { userDisplayName } from '../../common/contact-privacy';
 
@@ -17,7 +17,7 @@ import { userDisplayName } from '../../common/contact-privacy';
 export type InChatBookingInput = {
   conversationId: string;
   serviceId: string;
-  providerId?: string;
+  partnerId?: string;
   customPrice?: number;
   addressText?: string;
   preferredTime?: string;
@@ -34,12 +34,12 @@ export class ChatBookingService {
     data: InChatBookingInput,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      // 1. Get or create customer profile
-      let customerProfile = await tx.customerProfile.findUnique({
+      // 1. Get or create client profile
+      let clientProfile = await tx.clientProfile.findUnique({
         where: { userId },
       });
-      if (!customerProfile) {
-        customerProfile = await tx.customerProfile.create({
+      if (!clientProfile) {
+        clientProfile = await tx.clientProfile.create({
           data: { userId },
         });
       }
@@ -54,52 +54,52 @@ export class ChatBookingService {
         throw new NotFoundException('Service not found');
       }
 
-      // 3. Resolve provider profile
-      let providerProfileId: string | null = null;
-      if (data.providerId) {
-        const prov = await tx.providerProfile.findUnique({
-          where: { id: data.providerId },
+      // 3. Resolve partner profile
+      let partnerProfileId: string | null = null;
+      if (data.partnerId) {
+        const prov = await tx.partnerProfile.findUnique({
+          where: { id: data.partnerId },
           select: { id: true },
         });
         if (prov) {
-          providerProfileId = prov.id;
+          partnerProfileId = prov.id;
         } else {
-          const provByUser = await tx.providerProfile.findUnique({
-            where: { userId: data.providerId },
+          const provByUser = await tx.partnerProfile.findUnique({
+            where: { userId: data.partnerId },
             select: { id: true },
           });
-          if (provByUser) providerProfileId = provByUser.id;
+          if (provByUser) partnerProfileId = provByUser.id;
         }
       }
 
-      // Fallback to first available provider
-      if (!providerProfileId) {
-        const anyProvider = await tx.providerProfile.findFirst({
+      // Fallback to first available partner
+      if (!partnerProfileId) {
+        const anyPartner = await tx.partnerProfile.findFirst({
           select: { id: true },
         });
-        if (anyProvider) {
-          providerProfileId = anyProvider.id;
+        if (anyPartner) {
+          partnerProfileId = anyPartner.id;
         } else {
           const defaultProvUser = await tx.user.findFirst({
-            where: { role: 'PROVIDER' },
+            where: { role: 'PARTNER' },
           });
           if (defaultProvUser) {
-            const newProv = await tx.providerProfile.create({
+            const newProv = await tx.partnerProfile.create({
               data: { userId: defaultProvUser.id },
             });
-            providerProfileId = newProv.id;
+            partnerProfileId = newProv.id;
           }
         }
       }
 
-      if (!providerProfileId) {
+      if (!partnerProfileId) {
         throw new BadRequestException(
-          'No provider profile available to assign this order.',
+          'No partner profile available to assign this order.',
         );
       }
 
       const originalPrice = data.customPrice ?? Number(service.basePrice);
-      const commissionRate = await providerCommissionPercent(tx, providerProfileId);
+      const commissionRate = await partnerCommissionPercent(tx, partnerProfileId);
       const adminCommission = commissionFor(originalPrice, commissionRate);
       const totalPrice = originalPrice;
 
@@ -108,14 +108,14 @@ export class ChatBookingService {
         data: {
           referenceCode: await findFreeReferenceCode(tx),
           serviceKind: service.category.kind,
-          customerId: customerProfile.id,
-          providerId: providerProfileId,
+          clientId: clientProfile.id,
+          partnerId: partnerProfileId,
           serviceId: service.id,
           originalPrice,
           adminCommission,
           commissionRate,
-          // The customer books from their own chat.
-          createdByRole: 'CUSTOMER',
+          // The client books from their own chat.
+          createdByRole: 'CLIENT',
           createdById: userId,
           totalPrice,
           advancePaid: 0,
@@ -125,12 +125,12 @@ export class ChatBookingService {
         },
         include: {
           service: true,
-          provider: {
+          partner: {
             include: {
               user: true,
             },
           },
-          customer: {
+          client: {
             include: {
               user: true,
             },
@@ -156,7 +156,7 @@ export class ChatBookingService {
         shortOrderId,
         serviceName: service.name,
         price: totalPrice,
-        address: data.addressText || 'Customer Address',
+        address: data.addressText || 'Client Address',
         preferredTime: data.preferredTime || 'Today, Fast Dispatch',
         paymentMode: data.paymentMode ?? 'CASH',
         status: 'PENDING',
@@ -188,9 +188,9 @@ export class ChatBookingService {
     });
   }
 
-  async assignProviderToConversation(
+  async assignPartnerToConversation(
     conversationId: string,
-    providerIdentifier: string,
+    partnerIdentifier: string,
     assignedByUserId: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
@@ -198,7 +198,7 @@ export class ChatBookingService {
         where: { id: conversationId },
         include: {
           service: true,
-          customerProfile: { include: { user: true } },
+          clientProfile: { include: { user: true } },
         },
       });
 
@@ -206,35 +206,35 @@ export class ChatBookingService {
         throw new NotFoundException('Conversation not found');
       }
 
-      // 1. Resolve Provider User and Profile
-      let providerUser = await tx.user.findFirst({
+      // 1. Resolve Partner User and Profile
+      let partnerUser = await tx.user.findFirst({
         where: {
-          id: providerIdentifier,
-          role: 'PROVIDER',
+          id: partnerIdentifier,
+          role: 'PARTNER',
           status: 'ACTIVE',
         },
-        include: { providerProfile: true },
+        include: { partnerProfile: true },
       });
 
-      if (!providerUser) {
-        const byProfile = await tx.providerProfile.findUnique({
-          where: { id: providerIdentifier },
+      if (!partnerUser) {
+        const byProfile = await tx.partnerProfile.findUnique({
+          where: { id: partnerIdentifier },
           include: { user: true },
         });
         if (byProfile?.user) {
-          providerUser = { ...byProfile.user, providerProfile: byProfile };
+          partnerUser = { ...byProfile.user, partnerProfile: byProfile };
         }
       }
 
-      if (!providerUser) {
-        throw new BadRequestException('Active provider not found');
+      if (!partnerUser) {
+        throw new BadRequestException('Active partner not found');
       }
 
-      let providerProfile = providerUser.providerProfile;
-      if (!providerProfile) {
-        providerProfile = await tx.providerProfile.create({
+      let partnerProfile = partnerUser.partnerProfile;
+      if (!partnerProfile) {
+        partnerProfile = await tx.partnerProfile.create({
           data: {
-            userId: providerUser.id,
+            userId: partnerUser.id,
             isAvailable: true,
             rating: 5.0,
             experienceYears: 3,
@@ -246,13 +246,13 @@ export class ChatBookingService {
       await tx.serviceAssignee.upsert({
         where: {
           userId_serviceId: {
-            userId: providerUser.id,
+            userId: partnerUser.id,
             serviceId: session.serviceId,
           },
         },
         update: { isActive: true },
         create: {
-          userId: providerUser.id,
+          userId: partnerUser.id,
           serviceId: session.serviceId,
           isActive: true,
         },
@@ -262,17 +262,17 @@ export class ChatBookingService {
       const updatedSession = await tx.chatSession.update({
         where: { id: conversationId },
         data: {
-          providerId: providerUser.id,
+          partnerId: partnerUser.id,
           updatedAt: new Date(),
         },
       });
 
-      // 4. Register Provider as Active Chat Participant
+      // 4. Register Partner as Active Chat Participant
       await tx.chatParticipant.upsert({
         where: {
           sessionId_userId: {
             sessionId: conversationId,
-            userId: providerUser.id,
+            userId: partnerUser.id,
           },
         },
         update: {
@@ -281,15 +281,15 @@ export class ChatBookingService {
         },
         create: {
           sessionId: conversationId,
-          userId: providerUser.id,
+          userId: partnerUser.id,
           isActive: true,
         },
       });
 
-      // 5. Update Any Active Order for this Customer & Service
+      // 5. Update Any Active Order for this Client & Service
       const activeOrder = await tx.order.findFirst({
         where: {
-          customerId: session.customerProfileId,
+          clientId: session.clientProfileId,
           serviceId: session.serviceId,
           orderStatus: {
             in: ['PENDING', 'ACCEPTED', 'IN_PROGRESS'],
@@ -302,18 +302,18 @@ export class ChatBookingService {
         await tx.order.update({
           where: { id: activeOrder.id },
           data: {
-            providerId: providerProfile.id,
+            partnerId: partnerProfile.id,
           },
         });
       }
 
       // 6. Post Confirmation Message in Chat
-      const providerName = userDisplayName(providerUser);
+      const partnerName = userDisplayName(partnerUser);
       const message = await tx.message.create({
         data: {
           sessionId: conversationId,
           senderId: assignedByUserId,
-          text: `👨‍🔧 Verified Provider "${providerName}" has been assigned to this consultation & order. Provider will arrive according to the schedule.`,
+          text: `👨‍🔧 Verified Partner "${partnerName}" has been assigned to this consultation & order. Partner will arrive according to the schedule.`,
           type: MessageType.SYSTEM,
           isSend: true,
         },
@@ -324,7 +324,7 @@ export class ChatBookingService {
 
       return {
         session: updatedSession,
-        provider: providerUser,
+        partner: partnerUser,
         message: withSenderDisplayName(message),
         orderId: activeOrder?.id,
       };

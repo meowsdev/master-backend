@@ -13,7 +13,7 @@ import {
 } from './counselor-permissions';
 import { ROLES_KEY } from './decorators/roles.decorator';
 import { RolesGuard } from './guards/roles.guard';
-import { canManageTechnicians, isHoldStaff, isStatusStaff } from './role-policy';
+import { canManageSpecialists, isHoldStaff, isStatusStaff } from './role-policy';
 
 function guardFor(roles: UserRole[], counselorKeys?: string[]) {
   const reflector = { getAllAndOverride: jest.fn((key: string) => (key === ROLES_KEY ? roles : key === COUNSELOR_MAY_KEY ? counselorKeys : undefined)) };
@@ -66,17 +66,17 @@ describe('counselor permissions', () => {
   it('service-level checks follow the switches', () => {
     expect(isHoldStaff(UserRole.COUNSELOR)).toBe(false);
     expect(isStatusStaff(UserRole.COUNSELOR)).toBe(false);
-    expect(canManageTechnicians(UserRole.COUNSELOR)).toBe(false);
+    expect(canManageSpecialists(UserRole.COUNSELOR)).toBe(false);
     expect(canSeeFullPhoneNumbers(UserRole.COUNSELOR)).toBe(false);
     expect(isSupportStaff(UserRole.COUNSELOR)).toBe(false);
     expect(supportStaffRoles()).not.toContain(UserRole.COUNSELOR);
 
     setCounselorPermissionsCache(
-      toCounselorPermissions({ canHoldOrders: true, canChangeOrderStatus: true, canManageTechnicians: true, canSeePhoneNumbers: true, canChatWithMembers: true }),
+      toCounselorPermissions({ canHoldOrders: true, canChangeOrderStatus: true, canManageSpecialists: true, canSeePhoneNumbers: true, canChatWithMembers: true }),
     );
     expect(isHoldStaff(UserRole.COUNSELOR)).toBe(true);
     expect(isStatusStaff(UserRole.COUNSELOR)).toBe(true);
-    expect(canManageTechnicians(UserRole.COUNSELOR)).toBe(true);
+    expect(canManageSpecialists(UserRole.COUNSELOR)).toBe(true);
     expect(canSeeFullPhoneNumbers(UserRole.COUNSELOR)).toBe(true);
     expect(isSupportStaff(UserRole.COUNSELOR)).toBe(true);
     expect(supportStaffRoles()).toContain(UserRole.COUNSELOR);

@@ -9,9 +9,9 @@ const ORDER = {
   id: 'o1',
   orderStatus: 'IN_PROGRESS',
   isOnHold: false,
-  customer: { user: { id: 'cust' } },
-  provider: { user: { id: 'prov' } },
-  technician: { user: { id: 'tech' } },
+  client: { user: { id: 'cust' } },
+  partner: { user: { id: 'prov' } },
+  specialist: { user: { id: 'tech' } },
 };
 
 function build(
@@ -72,15 +72,15 @@ function build(
 }
 
 const admin = { id: 'a', role: 'ADMIN', name: 'Admin' } as never;
-const provider = { id: 'prov', role: 'PROVIDER', name: 'Prov' } as never;
-const technician = { id: 'tech', role: 'TECHNICIAN', name: 'Tech' } as never;
+const partner = { id: 'prov', role: 'PARTNER', name: 'Prov' } as never;
+const specialist = { id: 'tech', role: 'SPECIALIST', name: 'Tech' } as never;
 
 describe("an order's status box", () => {
   it('never writes ACCEPTED or DISPUTED: ACCEPTED means Active, DISPUTED is refused', async () => {
     const pending = build({ ...ORDER, orderStatus: 'PENDING' });
     await pending.service.changeStatus(
       'o1',
-      { status: 'ACCEPTED', reason: 'provider took it' },
+      { status: 'ACCEPTED', reason: 'partner took it' },
       admin,
     );
     expect(pending.updateStatus).toHaveBeenCalledWith('o1', {
@@ -91,7 +91,7 @@ describe("an order's status box", () => {
     await expect(
       service.changeStatus(
         'o1',
-        { status: 'DISPUTED', reason: 'customer complained' },
+        { status: 'DISPUTED', reason: 'client complained' },
         admin,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -120,8 +120,8 @@ describe("an order's status box", () => {
     }
   });
 
-  it("turns the provider's and the technician's cancel and hold into a request: nothing changes", async () => {
-    for (const user of [provider, technician]) {
+  it("turns the partner's and the specialist's cancel and hold into a request: nothing changes", async () => {
+    for (const user of [partner, specialist]) {
       for (const change of [
         { status: 'CANCELLED' as never },
         { onHold: true },
@@ -129,13 +129,13 @@ describe("an order's status box", () => {
         const { service, prisma, updateStatus } = build();
         await service.changeStatus(
           'o1',
-          { ...change, reason: 'customer away' },
+          { ...change, reason: 'client away' },
           user,
         );
         expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
           data: expect.objectContaining({
             orderId: 'o1',
-            reason: 'customer away',
+            reason: 'client away',
             toStatus: 'status' in change ? 'CANCELLED' : null,
             onHold: 'onHold' in change,
           }),
@@ -152,14 +152,14 @@ describe("an order's status box", () => {
     await expect(
       service.changeStatus(
         'o1',
-        { status: 'CANCELLED', reason: 'customer away' },
-        provider,
+        { status: 'CANCELLED', reason: 'client away' },
+        partner,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
   });
 
-  it('lets the provider resume straight away', async () => {
+  it('lets the partner resume straight away', async () => {
     const { service, prisma } = build({
       ...ORDER,
       isOnHold: true,
@@ -168,7 +168,7 @@ describe("an order's status box", () => {
     await service.changeStatus(
       'o1',
       { onHold: false, reason: 'parts arrived' },
-      provider,
+      partner,
     );
     expect(prisma.order.update.mock.calls[0][0].data).toEqual({
       isOnHold: false,
@@ -180,14 +180,14 @@ describe("an order's status box", () => {
     expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
   });
 
-  it("refuses the provider's other statuses, and everyone else's", async () => {
+  it("refuses the partner's other statuses, and everyone else's", async () => {
     {
       const { service, updateStatus } = build();
       await expect(
         service.changeStatus(
           'o1',
           { status: 'COMPLETED', reason: 'because' },
-          provider,
+          partner,
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
       // Back to Pending is refused for everyone, before who is asking matters.
@@ -195,17 +195,17 @@ describe("an order's status box", () => {
         service.changeStatus(
           'o1',
           { status: 'PENDING', reason: 'because' },
-          provider,
+          partner,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(updateStatus).not.toHaveBeenCalled();
     }
-    // The order's own customer is not here: their cancel is a request now (owner, 2026-12-10), tested below.
+    // The order's own client is not here: their cancel is a request now (owner, 2026-12-10), tested below.
     for (const user of [
-      { id: 'other-customer', role: 'CUSTOMER' },
+      { id: 'other-client', role: 'CLIENT' },
       { id: 'm', role: 'MANAGER' },
       { id: 's', role: 'SUPPORT' },
-      { id: 'x', role: 'PROVIDER' },
+      { id: 'x', role: 'PARTNER' },
     ]) {
       const { service, updateStatus } = build();
       await expect(
@@ -252,7 +252,7 @@ describe("an order's status box", () => {
     });
     await service.changeStatus(
       'o1',
-      { status: 'CANCELLED', reason: 'customer cancelled' },
+      { status: 'CANCELLED', reason: 'client cancelled' },
       admin,
     );
     expect(prisma.order.update.mock.calls[0][0].data).toEqual({
@@ -266,8 +266,8 @@ describe("an order's status box", () => {
     });
   });
 
-  it('keeps the old status route from cancelling a running order for its provider or technician', async () => {
-    for (const user of [provider, technician]) {
+  it('keeps the old status route from cancelling a running order for its partner or specialist', async () => {
+    for (const user of [partner, specialist]) {
       const { service, updateStatus } = build();
       await expect(
         service.updateStatusForUser('o1', { orderStatus: 'CANCELLED' }, user),
@@ -282,11 +282,11 @@ describe('an admin answering a hold / cancel request', () => {
     id: 'r1',
     orderId: 'o1',
     requestedById: 'prov',
-    requestedByRole: 'PROVIDER',
+    requestedByRole: 'PARTNER',
     requestedByName: 'Prov',
     toStatus: 'CANCELLED',
     onHold: false,
-    reason: 'customer away',
+    reason: 'client away',
   };
   const holdRequest = {
     ...cancelRequest,
@@ -295,7 +295,7 @@ describe('an admin answering a hold / cancel request', () => {
     reason: 'parts late',
   };
 
-  it("approving a cancel cancels the order, logged as the provider's change approved by the admin", async () => {
+  it("approving a cancel cancels the order, logged as the partner's change approved by the admin", async () => {
     const { service, prisma, updateStatus } = build(ORDER, {
       request: cancelRequest,
     });
@@ -306,9 +306,9 @@ describe('an admin answering a hold / cancel request', () => {
     expect(prisma.orderStatusLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         changedById: 'prov',
-        changedByRole: 'PROVIDER',
+        changedByRole: 'PARTNER',
         toStatus: 'CANCELLED',
-        reason: 'customer away',
+        reason: 'client away',
         approvedByName: 'Admin',
       }),
     });
@@ -370,9 +370,9 @@ describe('an admin answering a hold / cancel request', () => {
 
   it('lets only an admin answer', async () => {
     for (const user of [
-      provider,
+      partner,
       { id: 'm', role: 'MANAGER' },
-      { id: 'cust', role: 'CUSTOMER' },
+      { id: 'cust', role: 'CLIENT' },
     ]) {
       const { service } = build(ORDER, { request: cancelRequest });
       await expect(
@@ -384,15 +384,15 @@ describe('an admin answering a hold / cancel request', () => {
     }
   });
 
-  it('keeps requests away from the customer', async () => {
+  it('keeps requests away from the client', async () => {
     const { service } = build();
     await expect(
       service.getStatusRequests('o1', {
         id: 'cust',
-        role: 'CUSTOMER',
+        role: 'CLIENT',
       } as never),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.getStatusRequests('o1', provider)).resolves.toEqual(
+    await expect(service.getStatusRequests('o1', partner)).resolves.toEqual(
       [],
     );
   });
@@ -403,16 +403,16 @@ describe('an admin answering a hold / cancel request', () => {
       { id: 'l1', changedById: 'prov', reason: 'পৌঁছেছেন, কাজ শুরু' },
       { id: 'l2', changedById: 'a', reason: 'পার্টনার বদল: X' },
     ]);
-    expect(await service.getStatusLog('o1', provider)).toEqual([
+    expect(await service.getStatusLog('o1', partner)).toEqual([
       { id: 'l1', reason: 'পৌঁছেছেন, কাজ শুরু', isMine: true },
       { id: 'l2', reason: 'পার্টনার বদল: X', isMine: false },
     ]);
   });
 });
 
-describe("a customer's own cancel request", () => {
-  const customer = { id: 'cust', role: 'CUSTOMER', name: 'Rahim' } as never;
-  const stranger = { id: 'someone', role: 'CUSTOMER', name: 'Karim' } as never;
+describe("a client's own cancel request", () => {
+  const client = { id: 'cust', role: 'CLIENT', name: 'Rahim' } as never;
+  const stranger = { id: 'someone', role: 'CLIENT', name: 'Karim' } as never;
 
   it('is saved as a waiting request, never applied, on a running order and on a pending one', async () => {
     for (const orderStatus of ['IN_PROGRESS', 'ACCEPTED', 'PENDING']) {
@@ -423,14 +423,14 @@ describe("a customer's own cancel request", () => {
       await service.changeStatus(
         'o1',
         { status: 'CANCELLED', reason: 'ভুল করে অর্ডার দিয়েছি' },
-        customer,
+        client,
       );
       expect(updateStatus).not.toHaveBeenCalled();
       expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           orderId: 'o1',
           requestedById: 'cust',
-          requestedByRole: 'CUSTOMER',
+          requestedByRole: 'CLIENT',
           toStatus: 'CANCELLED',
           onHold: false,
           reason: 'ভুল করে অর্ডার দিয়েছি',
@@ -439,22 +439,22 @@ describe("a customer's own cancel request", () => {
     }
   });
 
-  it('asks the customer nothing about money, whatever they send', async () => {
+  it('asks the client nothing about money, whatever they send', async () => {
     const { service, prisma } = build();
     await service.changeStatus(
       'o1',
       {
         status: 'CANCELLED' as never,
         reason: 'আর দরকার নেই',
-        customerPaid: true,
+        clientPaid: true,
         paidAmount: 5000,
       } as never,
-      customer,
+      client,
     );
     expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        customerPaid: null,
-        customerPaidAmount: null,
+        clientPaid: null,
+        clientPaidAmount: null,
       }),
     });
   });
@@ -465,7 +465,7 @@ describe("a customer's own cancel request", () => {
       waiting.service.changeStatus(
         'o1',
         { status: 'CANCELLED', reason: 'আবার বলছি' },
-        customer,
+        client,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
 
@@ -474,12 +474,12 @@ describe("a customer's own cancel request", () => {
       done.service.changeStatus(
         'o1',
         { status: 'CANCELLED', reason: 'এখন বাতিল চাই' },
-        customer,
+        client,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('is refused to a customer who is not the one on the order', async () => {
+  it('is refused to a client who is not the one on the order', async () => {
     const { service, prisma } = build();
     await expect(
       service.changeStatus(
@@ -497,7 +497,7 @@ describe("a customer's own cancel request", () => {
     expect(prisma.orderStatusRequest.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          requestedByRole: { not: 'CUSTOMER' },
+          requestedByRole: { not: 'CLIENT' },
         }),
       }),
     );
@@ -518,7 +518,7 @@ describe('status notifications', () => {
     const { service, notifier } = build();
     await service.changeStatus(
       'o1',
-      { status: 'CANCELLED', reason: 'কাস্টমার চাননি' },
+      { status: 'CANCELLED', reason: 'ক্লায়েন্ট চাননি' },
       admin,
     );
     expect(noticeOf(notifier)[0]).toMatchObject({
@@ -526,9 +526,9 @@ describe('status notifications', () => {
       exceptUserId: 'a',
     });
     expect(noticeOf(notifier)[0].to).toEqual([
-      'CUSTOMER',
-      'PROVIDER',
-      'TECHNICIAN',
+      'CLIENT',
+      'PARTNER',
+      'SPECIALIST',
       'COUNSELOR',
     ]);
   });
@@ -537,7 +537,7 @@ describe('status notifications', () => {
     const held = build();
     await held.service.changeStatus(
       'o1',
-      { onHold: true, reason: 'কাস্টমার বাসায় নেই' },
+      { onHold: true, reason: 'ক্লায়েন্ট বাসায় নেই' },
       admin,
     );
     expect(noticeOf(held.notifier)[0].text).toBe('অর্ডার হোল্ড করা হয়েছে');
@@ -545,18 +545,18 @@ describe('status notifications', () => {
     const resumed = build({ ...ORDER, isOnHold: true });
     await resumed.service.changeStatus(
       'o1',
-      { onHold: false, reason: 'কাস্টমার এসেছেন' },
+      { onHold: false, reason: 'ক্লায়েন্ট এসেছেন' },
       admin,
     );
     expect(noticeOf(resumed.notifier)[0].text).toBe('অর্ডার আবার চালু হয়েছে');
   });
 
-  it("tells the counselor about a provider's cancel request", async () => {
+  it("tells the counselor about a partner's cancel request", async () => {
     const { service, notifier } = build();
     await service.changeStatus(
       'o1',
-      { status: 'CANCELLED', reason: 'কাস্টমার পাওয়া যাচ্ছে না' },
-      provider,
+      { status: 'CANCELLED', reason: 'ক্লায়েন্ট পাওয়া যাচ্ছে না' },
+      partner,
     );
     expect(noticeOf(notifier)[0]).toMatchObject({
       to: ['COUNSELOR'],
@@ -564,16 +564,16 @@ describe('status notifications', () => {
     });
   });
 
-  it("tells the workers and the counselor about a customer's own cancel request", async () => {
+  it("tells the workers and the counselor about a client's own cancel request", async () => {
     const { service, notifier } = build();
     await service.changeStatus(
       'o1',
       { status: 'CANCELLED', reason: 'ভুল করে অর্ডার করেছি' },
-      { id: 'cust', role: 'CUSTOMER' } as never,
+      { id: 'cust', role: 'CLIENT' } as never,
     );
     expect(noticeOf(notifier)[0]).toMatchObject({
-      to: ['COUNSELOR', 'PROVIDER', 'TECHNICIAN'],
-      text: 'কাস্টমার অর্ডার বাতিলের অনুরোধ করেছেন',
+      to: ['COUNSELOR', 'PARTNER', 'SPECIALIST'],
+      text: 'ক্লায়েন্ট অর্ডার বাতিলের অনুরোধ করেছেন',
     });
   });
 });

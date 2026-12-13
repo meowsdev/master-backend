@@ -25,8 +25,8 @@ function build() {
 describe('SupportChatService', () => {
   it('lets a member read only their own thread', async () => {
     const { service } = build();
-    await expect(service.getMessages({ id: 'someone-else', role: 'CUSTOMER' }, 't1')).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1')).resolves.toHaveLength(2);
+    await expect(service.getMessages({ id: 'someone-else', role: 'CLIENT' }, 't1')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.getMessages({ id: 'member-1', role: 'CLIENT' }, 't1')).resolves.toHaveLength(2);
   });
 
   it('lets any staff role read any thread and marks who wrote what without naming staff', async () => {
@@ -42,67 +42,67 @@ describe('SupportChatService', () => {
       { id: 'b', text: 'newer', createdAt: new Date(2), senderId: 'admin-1' },
       { id: 'a', text: 'older', createdAt: new Date(1), senderId: 'member-1' },
     ]);
-    const page = await service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1', { limit: 2 });
+    const page = await service.getMessages({ id: 'member-1', role: 'CLIENT' }, 't1', { limit: 2 });
     expect(page.map((message) => message.id)).toEqual(['a', 'b']);
     expect(prisma.supportMessage.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 2, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }));
 
     (prisma.supportMessage as Record<string, jest.Mock>).findFirst = jest.fn().mockResolvedValue({ id: 'a', createdAt: new Date(1) });
-    await service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1', { limit: 2, before: 'a' });
+    await service.getMessages({ id: 'member-1', role: 'CLIENT' }, 't1', { limit: 2, before: 'a' });
     expect(prisma.supportMessage.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ OR: [{ createdAt: { lt: new Date(1) } }, { createdAt: new Date(1), id: { lt: 'a' } }] }) }),
     );
 
     (prisma.supportMessage as Record<string, jest.Mock>).findFirst.mockResolvedValueOnce(null);
-    await expect(service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1', { limit: 2, before: 'gone' })).resolves.toEqual([]);
+    await expect(service.getMessages({ id: 'member-1', role: 'CLIENT' }, 't1', { limit: 2, before: 'gone' })).resolves.toEqual([]);
 
-    await service.getMessages({ id: 'member-1', role: 'CUSTOMER' }, 't1');
+    await service.getMessages({ id: 'member-1', role: 'CLIENT' }, 't1');
     expect(prisma.supportMessage.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ orderBy: { createdAt: 'asc' }, take: 500 }));
   });
 
   it('keeps the directory and thread opening for staff', async () => {
     const { service } = build();
-    await expect(service.listDirectory({ id: 'u', role: 'PROVIDER' }, 'CUSTOMER')).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.openThreadForStaff({ id: 'u', role: 'CUSTOMER' }, 'x')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.listDirectory({ id: 'u', role: 'PARTNER' }, 'CLIENT')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.openThreadForStaff({ id: 'u', role: 'CLIENT' }, 'x')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it("shows each provider's verification, and customers who sent one, in the providers list", async () => {
+  it("shows each partner's verification, and clients who sent one, in the partners list", async () => {
     const { service, prisma } = build();
     const sentAt = new Date('2026-11-30T10:00:00Z');
     const findMany = jest.fn().mockResolvedValue([
-      { id: 'p1', role: 'PROVIDER', providerProfile: { kyc: { status: 'APPROVED', submittedAt: sentAt } }, supportThread: null },
-      { id: 'p2', role: 'PROVIDER', providerProfile: { kyc: { status: 'PENDING', submittedAt: sentAt } }, supportThread: null },
-      { id: 'p3', role: 'PROVIDER', providerProfile: { kyc: { status: 'PENDING', submittedAt: null } }, supportThread: null },
-      { id: 'p4', role: 'PROVIDER', providerProfile: null, supportThread: null },
-      { id: 'p5', role: 'PROVIDER', providerProfile: { kyc: { status: 'REJECTED', submittedAt: sentAt } }, supportThread: null },
+      { id: 'p1', role: 'PARTNER', partnerProfile: { kyc: { status: 'APPROVED', submittedAt: sentAt } }, supportThread: null },
+      { id: 'p2', role: 'PARTNER', partnerProfile: { kyc: { status: 'PENDING', submittedAt: sentAt } }, supportThread: null },
+      { id: 'p3', role: 'PARTNER', partnerProfile: { kyc: { status: 'PENDING', submittedAt: null } }, supportThread: null },
+      { id: 'p4', role: 'PARTNER', partnerProfile: null, supportThread: null },
+      { id: 'p5', role: 'PARTNER', partnerProfile: { kyc: { status: 'REJECTED', submittedAt: sentAt } }, supportThread: null },
     ]);
     (prisma.user as Record<string, jest.Mock>).findMany = findMany;
-    const rows = await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PROVIDER');
+    const rows = await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PARTNER');
     expect(rows.map((row) => (row as { kycStatus?: string }).kycStatus)).toEqual(['APPROVED', 'REQUEST', 'NOT_SENT', 'NOT_SENT', 'REJECTED']);
-    expect(rows[0]).not.toHaveProperty('providerProfile');
+    expect(rows[0]).not.toHaveProperty('partnerProfile');
     const where = (findMany.mock.calls[0] as [{ where: { AND: { OR?: unknown[] }[] } }])[0].where;
-    expect(where.AND[0].OR).toContainEqual({ role: 'CUSTOMER', providerProfile: { kyc: { status: 'PENDING', submittedAt: { not: null } } } });
+    expect(where.AND[0].OR).toContainEqual({ role: 'CLIENT', partnerProfile: { kyc: { status: 'PENDING', submittedAt: { not: null } } } });
   });
 
-  it('keeps the providers list to providers (and requests) when searching, so a customer number is not listed there', async () => {
+  it('keeps the partners list to partners (and requests) when searching, so a client number is not listed there', async () => {
     const { service, prisma } = build();
     const findMany = jest.fn().mockResolvedValue([]);
     (prisma.user as Record<string, jest.Mock>).findMany = findMany;
-    await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PROVIDER', '01704347965');
+    await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PARTNER', '01704347965');
     const where = (findMany.mock.calls[0] as [{ where: { OR?: unknown; AND: { OR: unknown[] }[] } }])[0].where;
     expect(where.OR).toBeUndefined();
     expect(where.AND).toHaveLength(2);
-    expect(where.AND[0].OR).toContainEqual({ role: { in: ['PROVIDER'] } });
+    expect(where.AND[0].OR).toContainEqual({ role: { in: ['PARTNER'] } });
     expect(where.AND[1].OR).toContainEqual({ mobileNumber: { contains: '01704347965' } });
   });
 
-  it('keeps the customers list without verification fields', async () => {
+  it('keeps the clients list without verification fields', async () => {
     const { service, prisma } = build();
-    (prisma.user as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'c1', role: 'CUSTOMER', providerProfile: null, supportThread: null }]);
-    const rows = await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'CUSTOMER');
+    (prisma.user as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'c1', role: 'CLIENT', partnerProfile: null, supportThread: null }]);
+    const rows = await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'CLIENT');
     expect(rows[0]).not.toHaveProperty('kycStatus');
   });
 
-  it('only lets staff open a thread with a provider or customer', async () => {
+  it('only lets staff open a thread with a partner or client', async () => {
     const { service, prisma } = build();
     prisma.user.findUnique.mockResolvedValue({ id: 'x', role: 'ADMIN' });
     await expect(service.openThreadForStaff({ id: 'admin-1', role: 'ADMIN' }, 'x')).rejects.toBeInstanceOf(NotFoundException);
@@ -110,14 +110,14 @@ describe('SupportChatService', () => {
 
   it('blocks phone numbers from members but not from staff', async () => {
     const { service, prisma } = build();
-    await expect(service.sendMessage({ id: 'member-1', role: 'PROVIDER' }, 't1', 'call 01711111111')).rejects.toThrow();
+    await expect(service.sendMessage({ id: 'member-1', role: 'PARTNER' }, 't1', 'call 01711111111')).rejects.toThrow();
     await expect(service.sendMessage({ id: 'admin-1', role: 'ADMIN' }, 't1', 'call 01711111111')).resolves.toMatchObject({ fromSupport: true });
     expect(prisma.supportMessage.create).toHaveBeenCalledTimes(1);
   });
 
   it('sends voice, photo and PDF messages only from our own upload folders', async () => {
     const { service, prisma } = build();
-    const member = { id: 'member-1', role: 'PROVIDER' };
+    const member = { id: 'member-1', role: 'PARTNER' };
     const uuid = '123e4567-e89b-12d3-a456-426614174000';
     await service.sendMessage(member, 't1', { type: 'AUDIO', fileUrl: `/uploads/voice-messages/${uuid}.webm?d=5` });
     await service.sendMessage(member, 't1', { type: 'IMAGE', fileUrl: `/uploads/chat-images/${uuid}.jpg`, text: 'bill' });
@@ -151,7 +151,7 @@ describe('SupportChatService live alerts', () => {
   function buildWithEvents() {
     const { prisma } = build();
     (prisma.user as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'admin-1' }, { id: 'support-2' }]);
-    prisma.user.findUnique = jest.fn().mockResolvedValue({ name: 'Rahim', role: 'PROVIDER' });
+    prisma.user.findUnique = jest.fn().mockResolvedValue({ name: 'Rahim', role: 'PARTNER' });
     const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
     return { prisma, events, service: new SupportChatService(prisma as never, events) };
   }
@@ -159,11 +159,11 @@ describe('SupportChatService live alerts', () => {
 
   it('alerts every support staff member when a member writes, never the member', async () => {
     const { service, events } = buildWithEvents();
-    await service.sendMessage({ id: 'member-1', role: 'PROVIDER' }, 't1', 'hello');
+    await service.sendMessage({ id: 'member-1', role: 'PARTNER' }, 't1', 'hello');
     await flush();
     const alerts = events.publishToUser.mock.calls.filter((call) => call[1] === 'supportNotification');
     expect(alerts.map((call) => call[0])).toEqual(['admin-1', 'support-2']);
-    expect(alerts[0][2]).toMatchObject({ threadId: 't1', fromSupport: false, memberId: 'member-1', memberName: 'Rahim', memberRole: 'PROVIDER' });
+    expect(alerts[0][2]).toMatchObject({ threadId: 't1', fromSupport: false, memberId: 'member-1', memberName: 'Rahim', memberRole: 'PARTNER' });
   });
 
   it('alerts only the member when staff write, and tells other staff quietly', async () => {
@@ -179,18 +179,18 @@ describe('SupportChatService live alerts', () => {
   it('keeps the message saved when the alert fails', async () => {
     const { service, prisma } = buildWithEvents();
     (prisma.user as Record<string, jest.Mock>).findMany = jest.fn().mockRejectedValue(new Error('db down'));
-    await expect(service.sendMessage({ id: 'member-1', role: 'PROVIDER' }, 't1', 'hello')).resolves.toMatchObject({ id: 'm1' });
+    await expect(service.sendMessage({ id: 'member-1', role: 'PARTNER' }, 't1', 'hello')).resolves.toMatchObject({ id: 'm1' });
     await flush();
   });
 
   it('counts unread member messages per list for staff only', async () => {
     const { service, prisma } = buildWithEvents();
     (prisma as Record<string, unknown>).$queryRaw = jest.fn().mockResolvedValue([
-      { role: 'PROVIDER', count: 3 },
-      { role: 'CUSTOMER', count: 2 },
+      { role: 'PARTNER', count: 3 },
+      { role: 'CLIENT', count: 2 },
     ]);
-    await expect(service.unreadForStaff({ id: 'a', role: 'ADMIN' })).resolves.toEqual({ PROVIDER: 3, TECHNICIAN: 0, CUSTOMER: 2, total: 5 });
-    await expect(service.unreadForStaff({ id: 'p', role: 'PROVIDER' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.unreadForStaff({ id: 'a', role: 'ADMIN' })).resolves.toEqual({ PARTNER: 3, SPECIALIST: 0, CLIENT: 2, total: 5 });
+    await expect(service.unreadForStaff({ id: 'p', role: 'PARTNER' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 
@@ -244,7 +244,7 @@ describe('SupportChatService support lock', () => {
     const { service, row } = lockSetup('c1', 1000);
     await service.releaseLock({ id: 'c2', role: 'SUPPORT' }, 't1');
     expect(row.handlerId).toBe('c1');
-    await expect(service.sendMessage({ id: 'member-1', role: 'CUSTOMER' }, 't1', 'hello')).resolves.toMatchObject({ id: 'm1' });
+    await expect(service.sendMessage({ id: 'member-1', role: 'CLIENT' }, 't1', 'hello')).resolves.toMatchObject({ id: 'm1' });
     await service.releaseLock({ id: 'c1', role: 'SUPPORT' }, 't1');
     expect(row.handlerId).toBeNull();
   });

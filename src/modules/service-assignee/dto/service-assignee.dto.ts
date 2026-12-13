@@ -33,7 +33,7 @@ export class SyncMySkillsDto {
   @ApiProperty({
     type: [String],
     example: ['4d2d7c40-9f10-4a94-9c44-4cc3fbb81f67'],
-    description: 'Array of service IDs selected by provider as skills',
+    description: 'Array of service IDs selected by partner as skills',
   })
   @IsArray()
   @IsUUID('4', { each: true })

@@ -13,15 +13,15 @@ import {
 import { iceServersFor } from './ice-servers';
 import type { CallLog } from './call-log';
 
-const customer: CallUser = { id: 'customer', role: 'CUSTOMER', name: 'Rahim' };
-const provider: CallUser = { id: 'provider', role: 'PROVIDER', name: 'Karim' };
-const technician: CallUser = {
-  id: 'technician',
-  role: 'TECHNICIAN',
+const client: CallUser = { id: 'client', role: 'CLIENT', name: 'Rahim' };
+const partner: CallUser = { id: 'partner', role: 'PARTNER', name: 'Karim' };
+const specialist: CallUser = {
+  id: 'specialist',
+  role: 'SPECIALIST',
   name: 'Tech',
 };
-const stranger: CallUser = { id: 'stranger', role: 'CUSTOMER', name: 'X' };
-const member: CallUser = { id: 'member', role: 'PROVIDER', name: 'Provider P' };
+const stranger: CallUser = { id: 'stranger', role: 'CLIENT', name: 'X' };
+const member: CallUser = { id: 'member', role: 'PARTNER', name: 'Partner P' };
 const staffA: CallUser = { id: 'staff-a', role: 'SUPPORT', name: 'A' };
 const staffB: CallUser = { id: 'staff-b', role: 'ADMIN', name: 'B' };
 
@@ -33,10 +33,10 @@ const orderScope: CallScopeResolver = {
   mode: 'GROUP',
   canWatchAll: (user) => ['SUPPORT', 'ADMIN'].includes(user.role),
   resolve: (user) => {
-    if (![customer.id, provider.id, technician.id].includes(user.id))
+    if (![client.id, partner.id, specialist.id].includes(user.id))
       return Promise.reject(new ForbiddenException('nope'));
     return Promise.resolve({
-      ringUserIds: [customer.id, provider.id, technician.id],
+      ringUserIds: [client.id, partner.id, specialist.id],
       title: '#A1',
       maxParticipants: 6,
       displayName: user.name ?? '',
@@ -48,7 +48,7 @@ const supportScope: CallScopeResolver = {
   scope: 'SUPPORT',
   mode: 'DIRECT',
   resolve: (user) => {
-    const isStaff = user.role !== 'PROVIDER';
+    const isStaff = user.role !== 'PARTNER';
     if (!isStaff && user.id !== member.id)
       return Promise.reject(new ForbiddenException('nope'));
     return Promise.resolve(
@@ -63,7 +63,7 @@ const supportScope: CallScopeResolver = {
             ringUserIds: [staffA.id, staffB.id],
             title: 'Support call · P',
             maxParticipants: 2,
-            displayName: 'Provider P',
+            displayName: 'Partner P',
           },
     );
   },
@@ -116,8 +116,8 @@ describe('CallService', () => {
   describe('group call in an order', () => {
     it('rings every member but the caller', async () => {
       const { call, peers } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
@@ -127,8 +127,8 @@ describe('CallService', () => {
           .events(CALL_EVENTS.incoming)
           .map((e) => e.to)
           .sort(),
-      ).toEqual(['user:provider', 'user:technician']);
-      expect(call.participants.map((p) => p.userId)).toEqual(['customer']);
+      ).toEqual(['user:partner', 'user:specialist']);
+      expect(call.participants.map((p) => p.userId)).toEqual(['client']);
     });
 
     it('refuses someone outside the order', async () => {
@@ -139,32 +139,32 @@ describe('CallService', () => {
 
     it('joining returns the tabs already in, and others keep ringing', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      const joined = await service.join(provider, 's-provider', call.id);
-      expect(joined.peers.map((p) => p.socketId)).toEqual(['s-customer']);
+      const joined = await service.join(partner, 's-partner', call.id);
+      expect(joined.peers.map((p) => p.socketId)).toEqual(['s-client']);
       expect(joined.call.startedAt).not.toBeNull();
-      // technician still rings: no ring-stop sent to them yet
+      // specialist still rings: no ring-stop sent to them yet
       expect(
         out
           .events(CALL_EVENTS.ringStop)
-          .some((e) => e.to === 'user:technician'),
+          .some((e) => e.to === 'user:specialist'),
       ).toBe(false);
-      const third = await service.join(technician, 's-tech', call.id);
+      const third = await service.join(specialist, 's-tech', call.id);
       expect(third.peers.map((p) => p.socketId).sort()).toEqual([
-        's-customer',
-        's-provider',
+        's-client',
+        's-partner',
       ]);
     });
 
     it('starting where a call runs joins it instead of making a second one', async () => {
-      const first = await service.start(customer, 's-customer', 'ORDER', ORDER);
+      const first = await service.start(client, 's-client', 'ORDER', ORDER);
       const second = await service.start(
-        provider,
-        's-provider',
+        partner,
+        's-partner',
         'ORDER',
         ORDER,
       );
@@ -174,27 +174,27 @@ describe('CallService', () => {
 
     it('ends when one person is left alone after it started', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      await service.join(provider, 's-provider', call.id);
-      await service.join(technician, 's-tech', call.id);
+      await service.join(partner, 's-partner', call.id);
+      await service.join(specialist, 's-tech', call.id);
       service.leave('s-tech');
       expect(out.events(CALL_EVENTS.ended)).toHaveLength(0);
-      service.leave('s-provider');
+      service.leave('s-partner');
       expect(out.events(CALL_EVENTS.ended)[0].payload).toEqual({
         callId: call.id,
         reason: 'ended',
       });
-      expect(await service.activeIn(customer, 'ORDER', ORDER)).toBeNull();
+      expect(await service.activeIn(client, 'ORDER', ORDER)).toBeNull();
     });
 
     it('nobody answers: ends as no-answer and ringing stops', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
@@ -209,30 +209,30 @@ describe('CallService', () => {
           .filter((e) => e.payload.reason === 'no-answer')
           .map((e) => e.to)
           .sort(),
-      ).toEqual(['user:provider', 'user:technician']);
+      ).toEqual(['user:partner', 'user:specialist']);
     });
 
     it('everyone declines: the call ends', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      service.decline(provider, call.id);
+      service.decline(partner, call.id);
       expect(out.events(CALL_EVENTS.ended)).toHaveLength(0);
-      service.decline(technician, call.id);
+      service.decline(specialist, call.id);
       expect(out.events(CALL_EVENTS.ended)[0].payload.reason).toBe('declined');
     });
 
     it('the caller hangs up before an answer: cancelled', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      service.leave('s-customer', call.id);
+      service.leave('s-client', call.id);
       expect(out.events(CALL_EVENTS.ended)[0].payload).toEqual({
         callId: call.id,
         reason: 'cancelled',
@@ -241,31 +241,31 @@ describe('CallService', () => {
 
     it('relays a signal only between two tabs of the same call', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      await service.join(provider, 's-provider', call.id);
-      service.relaySignal('s-provider', call.id, 's-customer', {
+      await service.join(partner, 's-partner', call.id);
+      service.relaySignal('s-partner', call.id, 's-client', {
         type: 'offer',
         sdp: 'v=0',
       });
       expect(out.events(CALL_EVENTS.signal)[0]).toMatchObject({
-        to: 'socket:s-customer',
-        payload: { fromSocketId: 's-provider', signal: { type: 'offer' } },
+        to: 'socket:s-client',
+        payload: { fromSocketId: 's-partner', signal: { type: 'offer' } },
       });
       expect(() =>
-        service.relaySignal('s-intruder', call.id, 's-customer', {
+        service.relaySignal('s-intruder', call.id, 's-client', {
           type: 'offer',
         }),
       ).toThrow(ForbiddenException);
     });
 
     it('one tab cannot be in two calls', async () => {
-      await service.start(customer, 's-customer', 'ORDER', ORDER);
+      await service.start(client, 's-client', 'ORDER', ORDER);
       await expect(
-        service.start(member, 's-customer', 'SUPPORT', THREAD),
+        service.start(member, 's-client', 'SUPPORT', THREAD),
       ).rejects.toThrow();
     });
   });
@@ -318,14 +318,14 @@ describe('CallService', () => {
 
     it('group: some decline, the one still ringing can answer; all decline ends it', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      service.decline(provider, call.id);
+      service.decline(partner, call.id);
       expect(out.events(CALL_EVENTS.ended)).toHaveLength(0);
-      const answered = await service.join(technician, 's-tech', call.id);
+      const answered = await service.join(specialist, 's-tech', call.id);
       expect(answered.call.participants).toHaveLength(2);
     });
 
@@ -372,39 +372,39 @@ describe('CallService', () => {
   describe('stability', () => {
     it('a dropped socket keeps its place during the grace, then leaves', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      await service.join(provider, 's-provider', call.id);
-      service.handleDisconnect('s-provider');
+      await service.join(partner, 's-partner', call.id);
+      service.handleDisconnect('s-partner');
       jest.advanceTimersByTime(RECONNECT_GRACE_MS - 1);
       expect(out.events(CALL_EVENTS.participantLeft)).toHaveLength(0);
       jest.advanceTimersByTime(1);
       expect(out.events(CALL_EVENTS.participantLeft)[0].payload).toMatchObject({
-        socketId: 's-provider',
+        socketId: 's-partner',
       });
     });
 
     it('coming back with a new socket replaces the old one; the old tab is told "moved"', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      await service.join(provider, 's-provider', call.id);
-      service.handleDisconnect('s-provider');
-      const back = await service.join(provider, 's-provider-2', call.id);
-      expect(back.peers.map((p) => p.socketId)).toEqual(['s-customer']);
+      await service.join(partner, 's-partner', call.id);
+      service.handleDisconnect('s-partner');
+      const back = await service.join(partner, 's-partner-2', call.id);
+      expect(back.peers.map((p) => p.socketId)).toEqual(['s-client']);
       expect(back.call.participants.map((p) => p.socketId).sort()).toEqual([
-        's-customer',
-        's-provider-2',
+        's-client',
+        's-partner-2',
       ]);
       expect(
         out.sent.find(
-          (e) => e.to === 'socket:s-provider' && e.event === CALL_EVENTS.ended,
+          (e) => e.to === 'socket:s-partner' && e.event === CALL_EVENTS.ended,
         )?.payload.reason,
       ).toBe('moved');
       // The old socket's grace must not throw the person out later.
@@ -416,22 +416,22 @@ describe('CallService', () => {
 
     it('two people pressing call at once get one call', async () => {
       const [a, b] = await Promise.all([
-        service.start(customer, 's-customer', 'ORDER', ORDER),
-        service.start(provider, 's-provider', 'ORDER', ORDER),
+        service.start(client, 's-client', 'ORDER', ORDER),
+        service.start(partner, 's-partner', 'ORDER', ORDER),
       ]);
       expect(a.call.id).toBe(b.call.id);
     });
 
     it('a call that ended meanwhile cannot be joined', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
-      service.leave('s-customer', call.id);
+      service.leave('s-client', call.id);
       await expect(
-        service.join(provider, 's-provider', call.id),
+        service.join(partner, 's-partner', call.id),
       ).rejects.toThrow();
     });
   });
@@ -439,53 +439,53 @@ describe('CallService', () => {
   describe('ongoing call bar (scope updates)', () => {
     it('everyone of the order hears that a call runs, changes and ends', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
       const toTech = () =>
         out.sent.filter(
           (e) =>
-            e.to === 'user:technician' && e.event === CALL_EVENTS.scopeUpdate,
+            e.to === 'user:specialist' && e.event === CALL_EVENTS.scopeUpdate,
         );
       expect(toTech().at(-1)?.payload.call).toMatchObject({ id: call.id });
-      await service.join(provider, 's-provider', call.id);
+      await service.join(partner, 's-partner', call.id);
       expect(
         (toTech().at(-1)?.payload.call as { participants: unknown[] })
           .participants,
       ).toHaveLength(2);
-      service.leave('s-provider');
-      // The technician still rings, so the call goes on with the customer.
+      service.leave('s-partner');
+      // The specialist still rings, so the call goes on with the client.
       expect(
         (toTech().at(-1)?.payload.call as { participants: unknown[] })
           .participants,
       ).toHaveLength(1);
-      service.leave('s-customer');
+      service.leave('s-client');
       expect(toTech().at(-1)?.payload.call).toBeNull();
     });
 
-    it('missed the ring: the technician can still join the running call later', async () => {
+    it('missed the ring: the specialist can still join the running call later', async () => {
       const { call } = await service.start(
-        provider,
-        's-provider',
+        partner,
+        's-partner',
         'ORDER',
         ORDER,
       );
-      await service.join(customer, 's-customer', call.id);
+      await service.join(client, 's-client', call.id);
       jest.advanceTimersByTime(RING_TIMEOUT_MS);
       expect(
         out.sent.find(
-          (e) => e.to === 'user:technician' && e.event === CALL_EVENTS.ringStop,
+          (e) => e.to === 'user:specialist' && e.event === CALL_EVENTS.ringStop,
         )?.payload.reason,
       ).toBe('timeout');
-      expect((await service.activeIn(technician, 'ORDER', ORDER))?.id).toBe(
+      expect((await service.activeIn(specialist, 'ORDER', ORDER))?.id).toBe(
         call.id,
       );
-      const late = await service.join(technician, 's-tech', call.id);
+      const late = await service.join(specialist, 's-tech', call.id);
       expect(late.peers.map((p) => p.socketId).sort()).toEqual([
-        's-customer',
-        's-provider',
+        's-client',
+        's-partner',
       ]);
     });
 
@@ -498,8 +498,8 @@ describe('CallService', () => {
       expect(service.activeList(staffB, 's-admin', 'ORDER')).toEqual([]);
       expect(out.joinRoom).toHaveBeenCalledWith('s-admin', 'calls:watch:ORDER');
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
@@ -516,20 +516,20 @@ describe('CallService', () => {
       expect(
         service.activeList(staffB, 's-admin', 'ORDER').map((c) => c.id),
       ).toEqual([call.id]);
-      service.leave('s-customer');
+      service.leave('s-client');
       expect(toWatchers().at(-1)?.payload.call).toBeNull();
       expect(service.activeList(staffB, 's-admin', 'ORDER')).toEqual([]);
     });
 
     it('others only list the order calls they were told about', async () => {
       const { call } = await service.start(
-        customer,
-        's-customer',
+        client,
+        's-client',
         'ORDER',
         ORDER,
       );
       expect(
-        service.activeList(technician, 's-tech', 'ORDER').map((c) => c.id),
+        service.activeList(specialist, 's-tech', 'ORDER').map((c) => c.id),
       ).toEqual([call.id]);
       expect(service.activeList(stranger, 's-x', 'ORDER')).toEqual([]);
       expect(out.joinRoom).not.toHaveBeenCalled();
@@ -590,15 +590,15 @@ describe('call history (call-log.ts)', () => {
 
   it('a talked call: COMPLETED, its length, who joined; everyone who rang hears it was saved', async () => {
     const { call } = await service.start(
-      customer,
-      's-customer',
+      client,
+      's-client',
       'ORDER',
       ORDER,
     );
     jest.advanceTimersByTime(2_000);
-    await service.join(provider, 's-provider', call.id);
+    await service.join(partner, 's-partner', call.id);
     jest.advanceTimersByTime(95_000);
-    service.leave('s-provider');
+    service.leave('s-partner');
     await flush();
 
     expect(recorded).toHaveLength(1);
@@ -606,9 +606,9 @@ describe('call history (call-log.ts)', () => {
     expect(scopeId).toBe(ORDER);
     expect(log.outcome).toBe('COMPLETED');
     expect(log.durationSec).toBe(95);
-    expect(log.caller.userId).toBe(customer.id);
-    expect(log.joined.map((p) => p.userId)).toEqual([customer.id, provider.id]);
-    // The technician never answered but is told too (their chat shows the missed call).
+    expect(log.caller.userId).toBe(client.id);
+    expect(log.joined.map((p) => p.userId)).toEqual([client.id, partner.id]);
+    // The specialist never answered but is told too (their chat shows the missed call).
     expect(
       out
         .events(CALL_EVENTS.logged)
@@ -616,9 +616,9 @@ describe('call history (call-log.ts)', () => {
         .sort(),
     ).toEqual(
       [
-        `user:${customer.id}`,
-        `user:${provider.id}`,
-        `user:${technician.id}`,
+        `user:${client.id}`,
+        `user:${partner.id}`,
+        `user:${specialist.id}`,
       ].sort(),
     );
   });
@@ -649,12 +649,12 @@ describe('call history (call-log.ts)', () => {
       { ...orderScope, recordCall: () => Promise.reject(new Error('db down')) },
     ]);
     failing.attach(out.emitter);
-    await failing.start(customer, 's-x', 'ORDER', ORDER);
+    await failing.start(client, 's-x', 'ORDER', ORDER);
     failing.leave('s-x');
     await flush();
     expect(out.events(CALL_EVENTS.logged)).toHaveLength(0);
     await expect(
-      failing.start(customer, 's-y', 'ORDER', ORDER),
+      failing.start(client, 's-y', 'ORDER', ORDER),
     ).resolves.toBeTruthy();
     failing.onModuleDestroy();
   });

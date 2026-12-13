@@ -36,7 +36,7 @@ export class OrderScheduleChangeController {
   @Get(':orderId/schedule-changes')
   @ApiOperation({
     summary:
-      "An order's schedule changes, newest first (its customer, provider, technician and staff)",
+      "An order's schedule changes, newest first (its client, partner, specialist and staff)",
   })
   list(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

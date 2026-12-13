@@ -38,7 +38,7 @@ export class ServiceAssigneeController {
 
   @Post('sync-my-skills')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Sync active skills for current authenticated provider' })
+  @ApiOperation({ summary: 'Sync active skills for current authenticated partner' })
   syncMySkills(
     @Req() req: AuthenticatedRequest,
     @Body() data: SyncMySkillsDto,
@@ -48,7 +48,7 @@ export class ServiceAssigneeController {
 
   @Get('my-skills')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get assigned skills for current authenticated provider' })
+  @ApiOperation({ summary: 'Get assigned skills for current authenticated partner' })
   getMySkills(@Req() req: AuthenticatedRequest) {
     return this.serviceAssigneeService.findByUser(req.user.id);
   }

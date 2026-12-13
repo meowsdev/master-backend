@@ -12,7 +12,7 @@ const LISTED_ROLES: UserRole[] = [UserRole.ADMIN, ...GRANTABLE_STAFF_ROLES];
 
 /*
  * Office staff (Manager, Support, HR, Counselor) and admins, managed by an admin from the website. A number has
- * one role only, so a customer's or provider's number can never become staff. Adding a number gives a staff
+ * one role only, so a client's or partner's number can never become staff. Adding a number gives a staff
  * position only; an existing office account (another admin too) can be moved to any office position, ADMIN
  * included, or turned off. The one account an admin can never change here is their own (owner, 2026-12-08).
  */

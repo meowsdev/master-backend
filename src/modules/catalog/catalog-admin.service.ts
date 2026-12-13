@@ -249,7 +249,7 @@ export class CatalogAdminService {
   }
 
   /**
-   * Keeps the sub-service's base price (used by older screens and the provider's skill list) equal to its
+   * Keeps the sub-service's base price (used by older screens and the partner's skill list) equal to its
    * cheapest live option, and its price unit equal to that option's.
    */
   private async syncBasePrice(serviceId: string) {

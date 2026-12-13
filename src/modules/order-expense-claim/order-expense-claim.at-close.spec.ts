@@ -18,9 +18,9 @@ const ORDER = {
   adminCommission: 100,
   commissionRate: 10,
   completedAt: null,
-  providerId: 'p1',
-  provider: { userId: 'prov' },
-  technician: { userId: 'tech' },
+  partnerId: 'p1',
+  partner: { userId: 'prov' },
+  specialist: { userId: 'tech' },
   paymentAndTip: null,
   revisions: [],
 };
@@ -50,7 +50,7 @@ describe('costs written when closing an order', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('cannot be more than what the customer pays (the cash paid, on a cancel)', async () => {
+  it('cannot be more than what the client pays (the cash paid, on a cancel)', async () => {
     await expect(
       build().service.checkAtClose('o1', parts, 150),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -62,28 +62,28 @@ describe('costs written when closing an order', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it("a technician's go to the provider first; a provider's straight to the admin", async () => {
+  it("a specialist's go to the partner first; a partner's straight to the admin", async () => {
     const tech = build();
     await tech.service.addAtClose('o1', parts, {
       id: 'tech',
-      role: 'TECHNICIAN',
+      role: 'SPECIALIST',
     });
     expect(
       tech.prisma.orderExpenseClaim.create.mock.calls[0][0].data,
     ).toMatchObject({
-      status: 'PROVIDER_REVIEW',
-      isFromTechnician: true,
+      status: 'PARTNER_REVIEW',
+      isFromSpecialist: true,
       claimedTotal: 200,
     });
 
     const prov = build();
     await prov.service.addAtClose('o1', parts, {
       id: 'prov',
-      role: 'PROVIDER',
+      role: 'PARTNER',
     });
     expect(
       prov.prisma.orderExpenseClaim.create.mock.calls[0][0].data,
-    ).toMatchObject({ status: 'PENDING', isFromTechnician: false });
+    ).toMatchObject({ status: 'PENDING', isFromSpecialist: false });
   });
 
   it('a cancelled order counts the cash paid as its bill', () => {
@@ -104,7 +104,7 @@ describe('costs written when closing an order', () => {
   });
 });
 
-// Online Work Complete keeps the old road (costs checked, order closed by the customer's payment, then a claim).
+// Online Work Complete keeps the old road (costs checked, order closed by the client's payment, then a claim).
 // A cash Work Complete sends its costs to the admin inside the request: see order-completion.service.spec.ts.
 describe('Work Complete / Revision Done with costs', () => {
   function completion(dueAmount = 0) {
@@ -136,7 +136,7 @@ describe('Work Complete / Revision Done with costs', () => {
     await service.complete(
       'o1',
       { paymentMode: 'ONLINE', expenses: parts } as never,
-      { id: 'prov', role: 'PROVIDER' } as never,
+      { id: 'prov', role: 'PARTNER' } as never,
     );
     expect(order).toEqual(['check', 'complete', 'claim']);
   });
@@ -153,7 +153,7 @@ describe('Work Complete / Revision Done with costs', () => {
       service.complete(
         'o1',
         { paymentMode: 'ONLINE', expenses: parts } as never,
-        { id: 'prov', role: 'PROVIDER' } as never,
+        { id: 'prov', role: 'PARTNER' } as never,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(completeWork).not.toHaveBeenCalled();
@@ -165,7 +165,7 @@ describe('Work Complete / Revision Done with costs', () => {
     await service.complete(
       'o1',
       { paymentMode: 'ONLINE' } as never,
-      { id: 'prov', role: 'PROVIDER' } as never,
+      { id: 'prov', role: 'PARTNER' } as never,
     );
     expect(expenses.checkAtClose).not.toHaveBeenCalled();
     expect(expenses.addAtClose).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe('Work Complete / Revision Done with costs', () => {
           wasQualityIssue: false,
           expenses: parts,
         },
-        { id: 'prov', role: 'PROVIDER' } as never,
+        { id: 'prov', role: 'PARTNER' } as never,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });

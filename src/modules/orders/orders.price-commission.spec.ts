@@ -1,6 +1,6 @@
 import { OrdersService } from './orders.service';
 
-/** A 30% provider's order, first priced at ৳2000 (commission ৳600). */
+/** A 30% partner's order, first priced at ৳2000 (commission ৳600). */
 function build() {
   const order = {
     id: 'o1',
@@ -12,7 +12,7 @@ function build() {
     advancePaid: 0,
     priceEditCount: 0,
     completedAt: null,
-    providerId: 'p1',
+    partnerId: 'p1',
   };
   const tx = { order: { update: jest.fn().mockResolvedValue(order) } };
   const prisma = {

@@ -40,7 +40,7 @@ export class ServiceDisplayFieldsDto {
   @MaxLength(100, { each: true })
   features?: string[];
 
-  /** FIXED = not countable; PER_UNIT / PER_SQFT = the customer picks how many when ordering. */
+  /** FIXED = not countable; PER_UNIT / PER_SQFT = the client picks how many when ordering. */
   @ApiPropertyOptional({ enum: PriceUnit, example: PriceUnit.PER_UNIT })
   @IsOptional()
   @IsEnum(PriceUnit)

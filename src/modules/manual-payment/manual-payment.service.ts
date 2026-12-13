@@ -19,7 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
 import { OrderCompletionService } from '../order-completion/order-completion.service';
-import { ProviderWalletService } from '../provider-wallet/provider-wallet.service';
+import { PartnerWalletService } from '../partner-wallet/partner-wallet.service';
 import {
   ManualPaymentPurpose,
   SubmitManualPaymentDto,
@@ -39,7 +39,7 @@ export const MANUAL_PAYMENT_STATUS = {
 
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
 
-/** An advance may be paid from the moment a provider took the order until it is settled. */
+/** An advance may be paid from the moment a partner took the order until it is settled. */
 const ADVANCE_STATUSES: OrderStatus[] = [
   OrderStatus.ACCEPTED,
   OrderStatus.IN_PROGRESS,
@@ -49,7 +49,7 @@ const ADVANCE_STATUSES: OrderStatus[] = [
  * bKash Personal "send money", by hand (owner, 2026-12-11). There is no payment gateway yet, so every online
  * payment works like this: the app shows the company's bKash number, the payer sends the money there and gives
  * the TrxID and a screenshot, and an office person checks the bKash account and approves it. The real payment
- * (completing the order, taking an advance off the due, clearing a provider's due) runs only on approval, through
+ * (completing the order, taking an advance off the due, clearing a partner's due) runs only on approval, through
  * the very same services an online payment used, so nothing downstream changes.
  *
  * Cash never comes here: it keeps its own path, untouched.
@@ -62,7 +62,7 @@ export class ManualPaymentService {
     private readonly prisma: PrismaService,
     private readonly completion: OrderCompletionService,
     private readonly advance: OrderAdvancePaymentService,
-    private readonly wallet: ProviderWalletService,
+    private readonly wallet: PartnerWalletService,
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly alerts?: AdminRequestAlertsService,
   ) {}
@@ -167,15 +167,15 @@ export class ManualPaymentService {
 
   /** Nothing may be sent for an order (or a due) that is not actually waiting for this money. */
   private async assertPayable(dto: SubmitManualPaymentDto, actor: Actor) {
-    if (dto.purpose === 'PROVIDER_DUE') {
-      const provider = await this.prisma.providerProfile.findUnique({
+    if (dto.purpose === 'PARTNER_DUE') {
+      const partner = await this.prisma.partnerProfile.findUnique({
         where: { userId: actor.id },
         select: { walletBalance: true },
       });
-      if (!provider) throw new NotFoundException('Provider profile not found');
+      if (!partner) throw new NotFoundException('Partner profile not found');
       const due =
-        Number(provider.walletBalance) < 0
-          ? -Number(provider.walletBalance)
+        Number(partner.walletBalance) < 0
+          ? -Number(partner.walletBalance)
           : 0;
       if (due <= 0) throw new BadRequestException('আপনার কোনো ডিউ নেই।');
       if (dto.amount > due)
@@ -192,21 +192,21 @@ export class ManualPaymentService {
       select: {
         orderStatus: true,
         dueAmount: true,
-        customer: { select: { userId: true } },
+        client: { select: { userId: true } },
         paymentAndTip: {
           select: { paymentMode: true, confirmationStatus: true },
         },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (order.customer.userId !== actor.id)
-      throw new ForbiddenException('Only the customer of this order can pay');
+    if (order.client.userId !== actor.id)
+      throw new ForbiddenException('Only the client of this order can pay');
 
     const due = Number(order.dueAmount);
     if (dto.purpose === 'ORDER_COMPLETION') {
       /*
        * An order completed from the admin's status box keeps its bill (it sets COMPLETED without touching
-       * dueAmount), so the customer's bKash send money for it has to be accepted here too — otherwise that
+       * dueAmount), so the client's bKash send money for it has to be accepted here too — otherwise that
        * bill can never be paid. It is refused at the source now ("complete means paid", owner 2026-12-13);
        * this is for the orders already in that state. A properly completed order owes 0 and a manual payment
        * is at least ৳1, so nothing new becomes payable. See isWaitingForOnlinePayment in order-completion.
@@ -227,7 +227,7 @@ export class ManualPaymentService {
 
     if (!ADVANCE_STATUSES.includes(order.orderStatus)) {
       throw new BadRequestException(
-        'An advance can be paid once a provider has accepted the order and before it is completed',
+        'An advance can be paid once a partner has accepted the order and before it is completed',
       );
     }
     if (dto.amount > due)
@@ -237,10 +237,10 @@ export class ManualPaymentService {
   }
 
   /**
-   * Who took the money on this order (owner, 2026-12-12). Office information: the customer and the provider never
+   * Who took the money on this order (owner, 2026-12-12). Office information: the client and the partner never
    * see it, every office role does.
    * - online: the staff member who checked the bKash send money and approved it;
-   * - cash: the staff member who approved the cash Work Complete (or a cancel the customer had paid cash on).
+   * - cash: the staff member who approved the cash Work Complete (or a cancel the client had paid cash on).
    */
   async receipts(orderId: string, actor: Actor) {
     if (!isOrderStaff(actor.role)) {
@@ -265,7 +265,7 @@ export class ManualPaymentService {
         where: {
           orderId,
           state: 'APPROVED',
-          OR: [{ toStatus: OrderStatus.COMPLETED }, { customerPaid: true }],
+          OR: [{ toStatus: OrderStatus.COMPLETED }, { clientPaid: true }],
         },
         orderBy: { decidedAt: 'asc' },
         select: {
@@ -273,7 +273,7 @@ export class ManualPaymentService {
           toStatus: true,
           billAmount: true,
           tipAmount: true,
-          customerPaidAmount: true,
+          clientPaidAmount: true,
           decidedById: true,
           decidedByName: true,
           decidedAt: true,
@@ -317,8 +317,8 @@ export class ManualPaymentService {
         method: 'CASH' as const,
         amount: Number(
           row.toStatus === OrderStatus.COMPLETED
-            ? (row.billAmount ?? row.customerPaidAmount ?? 0)
-            : (row.customerPaidAmount ?? 0),
+            ? (row.billAmount ?? row.clientPaidAmount ?? 0)
+            : (row.clientPaidAmount ?? 0),
         ),
         tipAmount: Number(row.tipAmount ?? 0),
         transactionId: null,
@@ -470,7 +470,7 @@ export class ManualPaymentService {
   }) {
     const amount = Number(payment.amount);
     const purpose = payment.purpose as ManualPaymentPurpose;
-    if (purpose === 'PROVIDER_DUE') {
+    if (purpose === 'PARTNER_DUE') {
       await this.wallet.confirmManualDue(payment.payerId, amount);
       return;
     }

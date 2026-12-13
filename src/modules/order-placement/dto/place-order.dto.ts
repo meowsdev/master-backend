@@ -138,27 +138,27 @@ export class PlaceOrderDto extends IntersectionType(
 }
 
 /** The admin's New order form asks who a number is before the order is placed. */
-export class CustomerLookupQueryDto {
+export class ClientLookupQueryDto {
   @ApiProperty({ example: '+8801712345678' })
   @IsPhoneNumber()
   phone!: string;
 }
 
-/** An order an admin places for a customer who did not order through the app. */
+/** An order an admin places for a client who did not order through the app. */
 export class AdminPlaceOrderDto extends PlaceOrderDto {
   @ApiProperty({
     example: '+8801712345678',
     description:
-      'The customer; created as a customer account if the number is new',
+      'The client; created as a client account if the number is new',
   })
   @IsPhoneNumber()
-  customerPhone!: string;
+  clientPhone!: string;
 
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  customerName?: string;
+  clientName?: string;
 }
 
 /** Bounds for a custom order's price, in BDT: stops a typo like 250000 instead of 2500. */
@@ -171,22 +171,22 @@ export const MAX_ORDER_DURATION_MIN = 24 * 60;
 
 /**
  * An admin's order for a service that is not in the catalog: the admin types the main service, the sub-service,
- * the details and the price. Everything else (customer, place, time) is the same as any admin order.
+ * the details and the price. Everything else (client, place, time) is the same as any admin order.
  */
 export class AdminCustomOrderDto {
   @ApiProperty({
     example: '+8801712345678',
     description:
-      'The customer; created as a customer account if the number is new',
+      'The client; created as a client account if the number is new',
   })
   @IsPhoneNumber()
-  customerPhone!: string;
+  clientPhone!: string;
 
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  customerName?: string;
+  clientName?: string;
 
   @ApiProperty({ example: 'Generator', maxLength: 100 })
   @IsString()
@@ -209,7 +209,7 @@ export class AdminCustomOrderDto {
   @ApiPropertyOptional({
     format: 'uuid',
     description:
-      "Optional: the catalog main service the problem belongs to (the Services tab's Custom card). Given, the order is that main service's custom request, like a customer's own: its chat tab and only providers of that service. Left out, the hidden custom service as before",
+      "Optional: the catalog main service the problem belongs to (the Services tab's Custom card). Given, the order is that main service's custom request, like a client's own: its chat tab and only partners of that service. Left out, the hidden custom service as before",
   })
   @IsOptional()
   @IsUUID()
@@ -218,7 +218,7 @@ export class AdminCustomOrderDto {
   @ApiPropertyOptional({
     enum: UNASSIGNED_STATUSES,
     description:
-      "Staff only (the + menu's Unassigned): no provider is asked and none hears of it. HOLD: kept on hold until staff send it to a provider (the visit's day is chosen then), with a follow-up time for the counselor. CANCELLED: kept as a cancelled order. Given, scheduledDate / timeSlot are not asked",
+      "Staff only (the + menu's Unassigned): no partner is asked and none hears of it. HOLD: kept on hold until staff send it to a partner (the visit's day is chosen then), with a follow-up time for the counselor. CANCELLED: kept as a cancelled order. Given, scheduledDate / timeSlot are not asked",
   })
   @IsOptional()
   @IsIn(UNASSIGNED_STATUSES)
@@ -231,7 +231,7 @@ export class AdminCustomOrderDto {
   @MaxLength(300)
   unassignedReason?: string;
 
-  @ApiPropertyOptional({ example: '2026-12-10', description: 'HOLD: the day the counselor follows up with the customer' })
+  @ApiPropertyOptional({ example: '2026-12-10', description: 'HOLD: the day the counselor follows up with the client' })
   @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'HOLD')
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'followUpDate must be YYYY-MM-DD' })
   followUpDate?: string;
@@ -246,7 +246,7 @@ export class AdminCustomOrderDto {
     minimum: MIN_CUSTOM_ORDER_PRICE,
     maximum: MAX_CUSTOM_ORDER_PRICE,
     description:
-      'Optional: left out, the order waits for a price, which the provider sends after the visit (like a customer custom order)',
+      'Optional: left out, the order waits for a price, which the partner sends after the visit (like a client custom order)',
   })
   @IsOptional()
   @IsInt()
@@ -284,7 +284,7 @@ export class AdminCustomOrderDto {
   @MaxLength(300)
   addressDetail?: string;
 
-  /** Not asked for an Unassigned order (unassignedStatus): its visit day is chosen when staff send it to a provider. */
+  /** Not asked for an Unassigned order (unassignedStatus): its visit day is chosen when staff send it to a partner. */
   @ApiProperty({ example: '2026-11-20' })
   @ValidateIf((dto: AdminCustomOrderDto) => !dto.unassignedStatus)
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
@@ -364,8 +364,8 @@ export class PlaceCartOrderDto extends OrderPlaceFieldsDto {
   description?: string;
 }
 
-/** The customer's Custom card: a problem not in the catalog. No price; the provider quotes after a free visit. */
-export class CustomerCustomOrderDto extends OrderPlaceFieldsDto {
+/** The client's Custom card: a problem not in the catalog. No price; the partner quotes after a free visit. */
+export class ClientCustomOrderDto extends OrderPlaceFieldsDto {
   @ApiProperty({
     format: 'uuid',
     description: 'The main service the problem belongs to',
@@ -380,27 +380,27 @@ export class CustomerCustomOrderDto extends OrderPlaceFieldsDto {
   description!: string;
 }
 
-/** A cart an admin orders for a customer, identified by phone number (created as a customer if new). */
+/** A cart an admin orders for a client, identified by phone number (created as a client if new). */
 export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
   @ApiProperty({
     example: '+8801712345678',
     description:
-      'The customer; created as a customer account if the number is new',
+      'The client; created as a client account if the number is new',
   })
   @IsPhoneNumber()
-  customerPhone!: string;
+  clientPhone!: string;
 
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  customerName?: string;
+  clientName?: string;
 }
 
 /**
- * The + button's Quotation (a provider or an admin): a custom order made with its first price, item by item, for
- * the customer to accept in the order chat. The same customer, service and place as a custom order, but no fixed
- * price: the order's price is the quotation the customer accepts.
+ * The + button's Quotation (a partner or an admin): a custom order made with its first price, item by item, for
+ * the client to accept in the order chat. The same client, service and place as a custom order, but no fixed
+ * price: the order's price is the quotation the client accepts.
  */
 export class QuotationOrderDto extends IntersectionType(
   OmitType(AdminCustomOrderDto, [

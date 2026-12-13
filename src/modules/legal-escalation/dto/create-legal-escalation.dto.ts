@@ -20,7 +20,7 @@ export class CreateLegalEscalationDto {
   policeGdNumber?: string;
 
   @ApiProperty({
-    example: 'Locking both provider and orders pending police investigation.',
+    example: 'Locking both partner and orders pending police investigation.',
     description: 'Additional notes by admin or legal officer',
     required: false,
   })

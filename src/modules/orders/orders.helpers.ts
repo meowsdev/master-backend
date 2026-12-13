@@ -1,7 +1,7 @@
 import { OrderStatus, Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import {
-  assertCustomerExists,
+  assertClientExists,
   assertServiceAvailable,
 } from '../../common/load-profile';
 
@@ -11,8 +11,8 @@ export const ORDER_RELATIONS_INCLUDE = {
   createdBy: { select: { id: true, name: true, profilePhoto: true, role: true } },
   // The counselor looking after the order, for `people`. order-view drops this relation from every response.
   counselor: { select: { id: true, name: true, username: true, profilePhoto: true } },
-  // Explicit fields: the customer must never receive the provider's wallet, earnings or blocked flag.
-  provider: {
+  // Explicit fields: the client must never receive the partner's wallet, earnings or blocked flag.
+  partner: {
     select: {
       id: true,
       userId: true,
@@ -30,7 +30,7 @@ export const ORDER_RELATIONS_INCLUDE = {
           name: true,
           username: true,
           profilePhoto: true,
-          // The provider's default saved address is shown to customers as the workshop.
+          // The partner's default saved address is shown to clients as the workshop.
           addresses: {
             orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
             take: 1,
@@ -43,7 +43,7 @@ export const ORDER_RELATIONS_INCLUDE = {
       },
     },
   },
-  customer: {
+  client: {
     include: {
       user: {
         select: {
@@ -54,13 +54,13 @@ export const ORDER_RELATIONS_INCLUDE = {
           mobileNumber: true,
           role: true,
           status: true,
-          // False until the customer verifies their number by OTP: such a customer cannot pay online.
+          // False until the client verifies their number by OTP: such a client cannot pay online.
           isVerified: true,
         },
       },
     },
   },
-  technician: {
+  specialist: {
     include: {
       user: {
         select: {
@@ -81,22 +81,22 @@ export const ORDER_RELATIONS_INCLUDE = {
   paymentAndTip: true,
   advancePayments: { select: { amount: true, method: true, totalAtPayment: true, dueAfter: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
   revisions: true,
-  providerReview: true,
-  // The provider's rating of the customer: the customer, the provider side and admins all see it on the order.
-  customerRating: { select: { rating: true, comment: true, createdAt: true, publishedAt: true } },
-  // A provider's / technician's hold, cancel or cash Work Complete waiting for an admin (at most one at a time).
+  partnerReview: true,
+  // The partner's rating of the client: the client, the partner side and admins all see it on the order.
+  clientRating: { select: { rating: true, comment: true, createdAt: true, publishedAt: true } },
+  // A partner's / specialist's hold, cancel or cash Work Complete waiting for an admin (at most one at a time).
   statusRequests: {
     where: { state: 'PENDING' },
     orderBy: { createdAt: 'desc' },
     take: 1,
-    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, followUpAt: true, customerPaid: true, customerPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, createdAt: true },
+    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, followUpAt: true, clientPaid: true, clientPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, createdAt: true },
   },
 } satisfies Prisma.OrderInclude;
 
 /**
- * The platform keeps a share of every job; on cash jobs the provider owes it, on online jobs the platform already
- * holds it. Each provider has their own percent (ProviderProfile.commissionRate, set by an admin); this is the
- * percent a new provider starts with.
+ * The platform keeps a share of every job; on cash jobs the partner owes it, on online jobs the platform already
+ * holds it. Each partner has their own percent (PartnerProfile.commissionRate, set by an admin); this is the
+ * percent a new partner starts with.
  */
 export const DEFAULT_COMMISSION_PERCENT = 10;
 
@@ -110,23 +110,23 @@ export const DEFAULT_PLATFORM_ORDER_COMMISSION = 50;
 
 type GlobalCommissionReader = { platformSetting: { findUnique: Prisma.TransactionClient['platformSetting']['findUnique'] } };
 
-/** The admin's global commission on orders from the platform, for providers without their own rate. */
+/** The admin's global commission on orders from the platform, for partners without their own rate. */
 export async function readPlatformOrderCommission(client: GlobalCommissionReader): Promise<number> {
   const row = await client.platformSetting.findUnique({ where: { id: 'default' }, select: { platformOrderCommissionRate: true } });
   return row ? Number(row.platformOrderCommissionRate) : DEFAULT_PLATFORM_ORDER_COMMISSION;
 }
 
-/** A provider's rate on platform orders: their own if an admin set one, else the global rate. Never 0 by accident. */
+/** A partner's rate on platform orders: their own if an admin set one, else the global rate. Never 0 by accident. */
 export const effectiveCommissionRate = (ownRate: Prisma.Decimal | number | null, globalRate: number): number =>
   ownRate === null ? globalRate : Number(ownRate);
 
-/** The commission percent a provider is on now for orders from the platform (their own, or the global rate). */
-export async function providerCommissionPercent(
-  client: { providerProfile: { findUnique: Prisma.TransactionClient['providerProfile']['findUnique'] } } & GlobalCommissionReader,
-  providerId: string,
+/** The commission percent a partner is on now for orders from the platform (their own, or the global rate). */
+export async function partnerCommissionPercent(
+  client: { partnerProfile: { findUnique: Prisma.TransactionClient['partnerProfile']['findUnique'] } } & GlobalCommissionReader,
+  partnerId: string,
 ): Promise<number> {
-  const provider = await client.providerProfile.findUnique({ where: { id: providerId }, select: { commissionRate: true } });
-  if (provider && provider.commissionRate !== null) return Number(provider.commissionRate);
+  const partner = await client.partnerProfile.findUnique({ where: { id: partnerId }, select: { commissionRate: true } });
+  if (partner && partner.commissionRate !== null) return Number(partner.commissionRate);
   return readPlatformOrderCommission(client);
 }
 
@@ -166,7 +166,7 @@ export function calculateOrderPrices(data: PriceCalculationInput) {
 
 export async function handleCommissionBalance(
   tx: any,
-  order: { orderStatus: string; adminCommission: any; providerId: string; completedAt?: Date | string | null },
+  order: { orderStatus: string; adminCommission: any; partnerId: string; completedAt?: Date | string | null },
   newStatus?: string,
 ) {
   // An order is settled once: completing it again after a revision charges nothing and counts nothing.
@@ -174,15 +174,15 @@ export async function handleCommissionBalance(
   if (newStatus === 'COMPLETED' && order.orderStatus !== 'COMPLETED') {
     const commission = Number(order.adminCommission || 0);
     if (commission > 0) {
-      const provider = await tx.providerProfile.findUnique({
-        where: { id: order.providerId },
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: order.partnerId },
         select: { id: true, walletBalance: true },
       });
 
-      if (provider) {
-        const newBalance = Number(provider.walletBalance) - commission;
-        await tx.providerProfile.update({
-          where: { id: order.providerId },
+      if (partner) {
+        const newBalance = Number(partner.walletBalance) - commission;
+        await tx.partnerProfile.update({
+          where: { id: order.partnerId },
           data: {
             walletBalance: newBalance,
             isAvailable: newBalance >= 0,
@@ -192,8 +192,8 @@ export async function handleCommissionBalance(
         });
       }
     } else {
-      await tx.providerProfile.update({
-        where: { id: order.providerId },
+      await tx.partnerProfile.update({
+        where: { id: order.partnerId },
         data: {
           totalCompletedOrders: { increment: 1 },
         },
@@ -202,43 +202,43 @@ export async function handleCommissionBalance(
   }
 }
 
-export async function assertProvider(prisma: any, providerId: string) {
-  const provider = await prisma.providerProfile.findUnique({
-    where: { id: providerId },
+export async function assertPartner(prisma: any, partnerId: string) {
+  const partner = await prisma.partnerProfile.findUnique({
+    where: { id: partnerId },
     select: { id: true, walletBalance: true },
   });
 
-  if (!provider) {
-    throw new BadRequestException('Provider profile not found');
+  if (!partner) {
+    throw new BadRequestException('Partner profile not found');
   }
 
-  const balance = Number(provider.walletBalance);
+  const balance = Number(partner.walletBalance);
   if (balance < 0) {
-    // The provider still sees new orders; they take one once the previous due is paid.
+    // The partner still sees new orders; they take one once the previous due is paid.
     throw new BadRequestException(
       `Please clear your previous due of ৳${Math.ceil(-balance)} first, then you can accept new orders.`,
     );
   }
 }
 
-export function assertCustomer(prisma: any, customerId: string) {
-  return assertCustomerExists(prisma, customerId);
+export function assertClient(prisma: any, clientId: string) {
+  return assertClientExists(prisma, clientId);
 }
 
 export function assertService(prisma: any, serviceId: string) {
   return assertServiceAvailable(prisma, serviceId);
 }
 
-export async function assertTechnician(prisma: any, technicianId?: string) {
-  if (!technicianId) return;
+export async function assertSpecialist(prisma: any, specialistId?: string) {
+  if (!specialistId) return;
 
-  const technician = await prisma.technicianProfile.findUnique({
-    where: { id: technicianId },
+  const specialist = await prisma.specialistProfile.findUnique({
+    where: { id: specialistId },
     select: { id: true },
   });
 
-  if (!technician) {
-    throw new BadRequestException('Technician profile not found');
+  if (!specialist) {
+    throw new BadRequestException('Specialist profile not found');
   }
 }
 

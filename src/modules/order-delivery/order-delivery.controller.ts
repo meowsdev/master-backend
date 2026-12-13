@@ -24,7 +24,7 @@ export class OrderDeliveryController {
   @Get(':orderId/deliveries')
   @ApiOperation({
     summary:
-      "A digital order's delivered links, newest first. The customer sees the links only once the order is paid.",
+      "A digital order's delivered links, newest first. The client sees the links only once the order is paid.",
   })
   list(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -37,7 +37,7 @@ export class OrderDeliveryController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Hand the finished digital work over as a link (the order\'s provider / technician, or staff)',
+      'Hand the finished digital work over as a link (the order\'s partner / specialist, or staff)',
   })
   add(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

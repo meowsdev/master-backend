@@ -68,8 +68,8 @@ export class UpdateServiceRevisionDto {
 export class PostRevisionFeedbackeDto {
   @ApiProperty({
     example: false,
-    description: 'Whether customer wants to continue with thie provider',
+    description: 'Whether client wants to continue with thie partner',
   })
   @IsBoolean()
-  continueWithProvider: boolean;
+  continueWithPartner: boolean;
 }

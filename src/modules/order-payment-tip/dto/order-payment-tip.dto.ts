@@ -56,9 +56,9 @@ export class CreateOrderPaymentTipDto {
   @ApiPropertyOptional({ example: '2026-09-12T17:30:00.000Z' })
   @IsOptional()
   @IsDateString()
-  customerConfirmedAt?: string;
+  clientConfirmedAt?: string;
 
-  @ApiPropertyOptional({ example: 'Customer disputed the paid amount' })
+  @ApiPropertyOptional({ example: 'Client disputed the paid amount' })
   @IsOptional()
   @IsString()
   disputeReason?: string;
@@ -118,9 +118,9 @@ export class UpdateOrderPaymentTipDto {
   @ApiPropertyOptional({ example: '2026-09-12T17:30:00.000Z' })
   @IsOptional()
   @IsDateString()
-  customerConfirmedAt?: string;
+  clientConfirmedAt?: string;
 
-  @ApiPropertyOptional({ example: 'Customer disputed the paid amount' })
+  @ApiPropertyOptional({ example: 'Client disputed the paid amount' })
   @IsOptional()
   @IsString()
   disputeReason?: string;

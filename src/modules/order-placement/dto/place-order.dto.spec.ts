@@ -44,8 +44,8 @@ const placeOrder = {
 };
 
 const quotationOrder = {
-  customerPhone: '+8801712345678',
-  customerName: 'Rafi',
+  clientPhone: '+8801712345678',
+  clientName: 'Rafi',
   mainServiceName: 'Generator',
   subServiceName: 'Generator servicing',
   description: 'Will not start',
@@ -110,9 +110,9 @@ describe('order placement request contract', () => {
 
   it('keeps the admin order on top of the same fields', () => {
     expect(
-      fieldsOf(check(AdminPlaceOrderDto, { ...placeOrder, customerPhone: '+8801712345678' })),
+      fieldsOf(check(AdminPlaceOrderDto, { ...placeOrder, clientPhone: '+8801712345678' })),
     ).toEqual([]);
-    expect(fieldsOf(check(AdminPlaceOrderDto, placeOrder))).toEqual(['customerPhone']);
+    expect(fieldsOf(check(AdminPlaceOrderDto, placeOrder))).toEqual(['clientPhone']);
   });
 
   it('accepts a full valid quotation order', () => {

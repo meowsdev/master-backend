@@ -4,7 +4,7 @@ import { AdminRequestsModule } from '../admin-requests/admin-requests.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrderAdvancePaymentModule } from '../order-advance-payment/order-advance-payment.module';
 import { OrderCompletionModule } from '../order-completion/order-completion.module';
-import { ProviderWalletModule } from '../provider-wallet/provider-wallet.module';
+import { PartnerWalletModule } from '../partner-wallet/partner-wallet.module';
 import {
   AdminManualPaymentController,
   ManualPaymentController,
@@ -19,7 +19,7 @@ import { ManualPaymentService } from './manual-payment.service';
     AdminRequestsModule,
     OrderCompletionModule,
     OrderAdvancePaymentModule,
-    ProviderWalletModule,
+    PartnerWalletModule,
   ],
   controllers: [ManualPaymentController, AdminManualPaymentController],
   providers: [ManualPaymentService],

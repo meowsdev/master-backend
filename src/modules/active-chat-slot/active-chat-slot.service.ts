@@ -10,31 +10,31 @@ import {
   UpdateActiveChatSlotDto,
 } from './dto/active-chat-slot.dto';
 import {
-  assertCustomerExists,
-  assertProviderExists,
+  assertClientExists,
+  assertPartnerExists,
   assertServiceAvailable,
 } from '../../common/load-profile';
-import { PROVIDER_AND_CUSTOMER_INCLUDE } from '../../common/party-user-include';
+import { PARTNER_AND_CLIENT_INCLUDE } from '../../common/party-user-include';
 
 @Injectable()
 export class ActiveChatSlotService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(data: CreateActiveChatSlotDto) {
-    await this.assertProvider(data.providerId);
-    await this.assertCustomer(data.customerId);
+    await this.assertPartner(data.partnerId);
+    await this.assertClient(data.clientId);
     await this.assertService(data.serviceId);
 
     const runnitnOrder = await this.prisma.order.findFirst({
       where: {
-        customerId: data.customerId,
+        clientId: data.clientId,
         orderStatus: 'IN_PROGRESS',
-        providerId: {
-          not: data.providerId,
+        partnerId: {
+          not: data.partnerId,
         },
       },
       include: {
-        provider: {
+        partner: {
           include: {
             user: {
               select: {
@@ -48,14 +48,14 @@ export class ActiveChatSlotService {
 
     if (runnitnOrder) {
       throw new BadRequestException(
-        `Cannot switch provider. You currently have an active order in progress with ${runnitnOrder.provider.user.name || 'another provider'}. Please complete that order before switching providers. `,
+        `Cannot switch partner. You currently have an active order in progress with ${runnitnOrder.partner.user.name || 'another partner'}. Please complete that order before switching partners. `,
       );
     }
 
     await this.prisma.activeChatSlot.updateMany({
       where: {
-        customerId: data.customerId,
-        providerId: { not: data.providerId },
+        clientId: data.clientId,
+        partnerId: { not: data.partnerId },
         status: { in: [ChatSlotStatus.ACTIVE, ChatSlotStatus.PAUSED] },
       },
       data: {
@@ -65,8 +65,8 @@ export class ActiveChatSlotService {
 
     const existingSlot = await this.prisma.activeChatSlot.findFirst({
       where: {
-        providerId: data.providerId,
-        customerId: data.customerId,
+        partnerId: data.partnerId,
+        clientId: data.clientId,
         serviceId: data.serviceId,
       },
     });
@@ -85,8 +85,8 @@ export class ActiveChatSlotService {
 
     return this.prisma.activeChatSlot.create({
       data: {
-        providerId: data.providerId,
-        customerId: data.customerId,
+        partnerId: data.partnerId,
+        clientId: data.clientId,
         serviceId: data.serviceId,
         status: data.status ?? ChatSlotStatus.ACTIVE,
       },
@@ -101,17 +101,17 @@ export class ActiveChatSlotService {
     });
   }
 
-  findByProvider(providerId: string) {
+  findByPartner(partnerId: string) {
     return this.prisma.activeChatSlot.findMany({
-      where: { providerId },
+      where: { partnerId },
       orderBy: { createdAt: 'desc' },
       include: this.includeRelations(),
     });
   }
 
-  findByCustomer(customerId: string) {
+  findByClient(clientId: string) {
     return this.prisma.activeChatSlot.findMany({
-      where: { customerId },
+      where: { clientId },
       orderBy: { createdAt: 'desc' },
       include: this.includeRelations(),
     });
@@ -161,15 +161,15 @@ export class ActiveChatSlotService {
   }
 
   private includeRelations() {
-    return { ...PROVIDER_AND_CUSTOMER_INCLUDE, service: true };
+    return { ...PARTNER_AND_CLIENT_INCLUDE, service: true };
   }
 
-  private assertProvider(providerId: string) {
-    return assertProviderExists(this.prisma, providerId);
+  private assertPartner(partnerId: string) {
+    return assertPartnerExists(this.prisma, partnerId);
   }
 
-  private assertCustomer(customerId: string) {
-    return assertCustomerExists(this.prisma, customerId);
+  private assertClient(clientId: string) {
+    return assertClientExists(this.prisma, clientId);
   }
 
   private assertService(serviceId: string) {

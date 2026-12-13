@@ -110,7 +110,7 @@ export class UpdateMainServiceCatalogDto {
   @IsInt()
   sortOrder?: number;
 
-  /** false = unpublished: customers do not see it (staff still do). */
+  /** false = unpublished: clients do not see it (staff still do). */
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
@@ -146,7 +146,7 @@ export class UpdateSubServiceCatalogDto {
   @IsInt()
   sortOrder?: number;
 
-  /** false = unpublished: customers do not see it (staff still do). */
+  /** false = unpublished: clients do not see it (staff still do). */
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()

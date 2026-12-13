@@ -13,7 +13,7 @@ import { OrderDeliveryService } from './order-delivery.service';
   imports: [
     PrismaModule,
     NotificationsModule,
-    // Sending the work asks the customer to pay, through the completion service (and that module imports this one).
+    // Sending the work asks the client to pay, through the completion service (and that module imports this one).
     forwardRef(() => OrderCompletionModule),
   ],
   controllers: [OrderDeliveryController],

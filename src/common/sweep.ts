@@ -7,7 +7,7 @@ import { Logger } from '@nestjs/common';
  * catch { logger.error(...) }` by hand, and only one of them — `HoldFollowUpScheduler` — also kept an
  * `isRunning` flag. The rest could overlap themselves: `OrderDispatchScheduler` fires every 10 seconds,
  * so one slow database round trip is enough for a second run to start while the first still holds the
- * same orders, and offer them to two waves of providers at once.
+ * same orders, and offer them to two waves of partners at once.
  *
  * `createSweep` gives every scheduler that flag, and the same "never let a sweep take the process down"
  * handling. A skipped run is not an error: the next tick picks the work up.

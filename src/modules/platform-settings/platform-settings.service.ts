@@ -8,7 +8,7 @@ import {
 
 const SETTINGS_ID = 'default';
 
-export interface ProviderOrderChargeSetting {
+export interface PartnerOrderChargeSetting {
   enabled: boolean;
   /** Percent (10 = 10%). */
   rate: number;
@@ -21,70 +21,70 @@ type SettingsReader = {
 };
 
 /**
- * The platform's charge on an order a provider creates for their own customer: the admin's one rule for every
- * provider. With no settings row yet it is on at the default percent (10%).
+ * The platform's charge on an order a partner creates for their own client: the admin's one rule for every
+ * partner. With no settings row yet it is on at the default percent (10%).
  */
-export async function readProviderOrderCharge(
+export async function readPartnerOrderCharge(
   client: SettingsReader,
-): Promise<ProviderOrderChargeSetting> {
+): Promise<PartnerOrderChargeSetting> {
   const row = await client.platformSetting.findUnique({
     where: { id: SETTINGS_ID },
   });
   return row
     ? {
-        enabled: row.providerOrderChargeEnabled,
-        rate: Number(row.providerOrderChargeRate),
+        enabled: row.partnerOrderChargeEnabled,
+        rate: Number(row.partnerOrderChargeRate),
       }
     : { enabled: true, rate: DEFAULT_COMMISSION_PERCENT };
 }
 
-/** The percent a provider-created order is charged at: 0 while the charge is off. */
-export function providerOrderChargePercent(
-  setting: ProviderOrderChargeSetting,
+/** The percent a partner-created order is charged at: 0 while the charge is off. */
+export function partnerOrderChargePercent(
+  setting: PartnerOrderChargeSetting,
 ): number {
   return setting.enabled ? setting.rate : 0;
 }
 
 /**
- * The charge on an order this provider creates for their own customer: their own percent if an admin set one on
- * their details, else the admin's one rule for every provider (0 while it is off).
+ * The charge on an order this partner creates for their own client: their own percent if an admin set one on
+ * their details, else the admin's one rule for every partner (0 while it is off).
  */
 export async function ownOrderChargePercentFor(
   client: SettingsReader & {
-    providerProfile: {
-      findUnique: Prisma.TransactionClient['providerProfile']['findUnique'];
+    partnerProfile: {
+      findUnique: Prisma.TransactionClient['partnerProfile']['findUnique'];
     };
   },
-  providerId: string,
+  partnerId: string,
 ): Promise<number> {
-  const provider = await client.providerProfile.findUnique({
-    where: { id: providerId },
+  const partner = await client.partnerProfile.findUnique({
+    where: { id: partnerId },
     select: { ownOrderChargeRate: true },
   });
   if (
-    provider?.ownOrderChargeRate !== null &&
-    provider?.ownOrderChargeRate !== undefined
+    partner?.ownOrderChargeRate !== null &&
+    partner?.ownOrderChargeRate !== undefined
   )
-    return Number(provider.ownOrderChargeRate);
-  return providerOrderChargePercent(await readProviderOrderCharge(client));
+    return Number(partner.ownOrderChargeRate);
+  return partnerOrderChargePercent(await readPartnerOrderCharge(client));
 }
 
 @Injectable()
 export class PlatformSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  getProviderOrderCharge() {
-    return readProviderOrderCharge(this.prisma);
+  getPartnerOrderCharge() {
+    return readPartnerOrderCharge(this.prisma);
   }
 
   /** Applies to orders created from now on; a running order keeps the percent it was created with. */
-  async setProviderOrderCharge(
-    setting: ProviderOrderChargeSetting,
+  async setPartnerOrderCharge(
+    setting: PartnerOrderChargeSetting,
     adminId: string,
-  ): Promise<ProviderOrderChargeSetting> {
+  ): Promise<PartnerOrderChargeSetting> {
     const data = {
-      providerOrderChargeEnabled: setting.enabled,
-      providerOrderChargeRate: setting.rate,
+      partnerOrderChargeEnabled: setting.enabled,
+      partnerOrderChargeRate: setting.rate,
       updatedById: adminId,
     };
     const row = await this.prisma.platformSetting.upsert({
@@ -93,8 +93,8 @@ export class PlatformSettingsService {
       update: data,
     });
     return {
-      enabled: row.providerOrderChargeEnabled,
-      rate: Number(row.providerOrderChargeRate),
+      enabled: row.partnerOrderChargeEnabled,
+      rate: Number(row.partnerOrderChargeRate),
     };
   }
 
@@ -103,8 +103,8 @@ export class PlatformSettingsService {
   }
 
   /**
-   * The global commission on orders from the platform, for every provider without their own rate (new providers).
-   * Providers with their own rate keep it; new orders only, running orders keep their percent.
+   * The global commission on orders from the platform, for every partner without their own rate (new partners).
+   * Partners with their own rate keep it; new orders only, running orders keep their percent.
    */
   async setPlatformOrderCommission(rate: number, adminId: string) {
     const data = { platformOrderCommissionRate: rate, updatedById: adminId };

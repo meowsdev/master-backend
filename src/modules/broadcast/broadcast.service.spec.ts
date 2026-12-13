@@ -12,20 +12,20 @@ const person = (
   mobileNumber: `+8801${id}`,
   profilePhoto: null,
   isVerified: true,
-  customerProfile: role === 'CUSTOMER' ? { id: `cp-${id}` } : null,
-  providerProfile:
-    role === 'PROVIDER'
+  clientProfile: role === 'CLIENT' ? { id: `cp-${id}` } : null,
+  partnerProfile:
+    role === 'PARTNER'
       ? { id: `pp-${id}`, companyName: null, kyc: { status: 'APPROVED' } }
       : null,
-  technicianProfile: role === 'TECHNICIAN' ? { id: `tp-${id}` } : null,
+  specialistProfile: role === 'SPECIALIST' ? { id: `tp-${id}` } : null,
   ...extra,
 });
 
 function build(
   people = [
-    person('c1', 'CUSTOMER'),
-    person('c2', 'CUSTOMER'),
-    person('c3', 'CUSTOMER'),
+    person('c1', 'CLIENT'),
+    person('c2', 'CLIENT'),
+    person('c3', 'CLIENT'),
   ],
   storedExtra: Record<string, unknown> = {},
 ) {
@@ -46,7 +46,7 @@ function build(
     id: 'b1',
     createdById: 'admin',
     message: 'অফার!',
-    audienceRole: 'CUSTOMER',
+    audienceRole: 'CLIENT',
     verification: 'ALL',
     pickMode: 'ALL',
     topN: null,
@@ -65,10 +65,10 @@ function build(
     order: {
       groupBy: jest.fn(({ by }: { by: string[] }) =>
         Promise.resolve(
-          by[0] === 'customerId'
+          by[0] === 'clientId'
             ? [
-                { customerId: 'cp-c2', _count: { _all: 5 } },
-                { customerId: 'cp-c3', _count: { _all: 2 } },
+                { clientId: 'cp-c2', _count: { _all: 5 } },
+                { clientId: 'cp-c3', _count: { _all: 2 } },
               ]
             : [],
         ),
@@ -107,7 +107,7 @@ describe('BroadcastService', () => {
   it('picks the top N by completed orders', async () => {
     const { service } = build();
     const top = await service.resolveRecipients({
-      audienceRole: 'CUSTOMER',
+      audienceRole: 'CLIENT',
       pickMode: 'TOP',
       topN: 2,
     });
@@ -120,7 +120,7 @@ describe('BroadcastService', () => {
   it('sends only to the hand-picked people, minus the excluded', async () => {
     const { service } = build();
     const rows = await service.resolveRecipients({
-      audienceRole: 'CUSTOMER',
+      audienceRole: 'CLIENT',
       pickMode: 'SELECTED',
       includeIds: ['c1', 'c3'],
       excludeIds: ['c3'],
@@ -145,7 +145,7 @@ describe('BroadcastService', () => {
     const { service } = build();
     await expect(
       service.create('admin', {
-        audienceRole: 'CUSTOMER',
+        audienceRole: 'CLIENT',
         message: 'hi',
         viaApp: false,
         viaSms: false,
@@ -153,7 +153,7 @@ describe('BroadcastService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       service.create('admin', {
-        audienceRole: 'CUSTOMER',
+        audienceRole: 'CLIENT',
         message: 'hi',
         scheduledAt: '2020-01-01T00:00:00Z',
       }),
@@ -164,7 +164,7 @@ describe('BroadcastService', () => {
     const { service, prisma } = build();
     const later = new Date(Date.now() + 3600_000).toISOString();
     await service.create('admin', {
-      audienceRole: 'CUSTOMER',
+      audienceRole: 'CLIENT',
       message: 'hi',
       scheduledAt: later,
     });
@@ -253,7 +253,7 @@ describe('BroadcastService', () => {
     const { service } = build();
     await expect(
       service.create('admin', {
-        audienceRole: 'CUSTOMER',
+        audienceRole: 'CLIENT',
         channel: 'NOTIFICATION',
         message: 'hi',
       }),
@@ -284,9 +284,9 @@ describe('BroadcastService', () => {
             {
               role: {
                 in: [
-                  'CUSTOMER',
-                  'PROVIDER',
-                  'TECHNICIAN',
+                  'CLIENT',
+                  'PARTNER',
+                  'SPECIALIST',
                   'ADMIN',
                   'MANAGER',
                   'SUPPORT',

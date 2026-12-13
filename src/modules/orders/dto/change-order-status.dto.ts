@@ -19,7 +19,7 @@ export class ChangeOrderStatusDto {
   @IsBoolean()
   onHold?: boolean;
 
-  @ApiProperty({ example: 'কাস্টমার বাসায় নেই, পরে আসতে বলেছেন' })
+  @ApiProperty({ example: 'ক্লায়েন্ট বাসায় নেই, পরে আসতে বলেছেন' })
   @IsString()
   @MinLength(3)
   @MaxLength(500)
@@ -27,18 +27,18 @@ export class ChangeOrderStatusDto {
 
   @ApiPropertyOptional({
     example: true,
-    description: 'Hold / cancel: did the customer pay anything (cash, to the provider)? Optional, so older apps keep working.',
+    description: 'Hold / cancel: did the client pay anything (cash, to the partner)? Optional, so older apps keep working.',
   })
   @IsOptional()
   @IsBoolean()
-  customerPaid?: boolean;
+  clientPaid?: boolean;
 
-  @ApiPropertyOptional({ example: 500, description: 'How much the customer paid, in taka. Required when customerPaid is true.' })
+  @ApiPropertyOptional({ example: 500, description: 'How much the client paid, in taka. Required when clientPaid is true.' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(1_000_000)
-  customerPaidAmount?: number;
+  clientPaidAmount?: number;
 
   @ApiPropertyOptional({ type: [ExpenseItemDto], description: 'Cancel only: parts / costs spent on the job. They go to an admin for approval.' })
   @IsOptional()
@@ -50,7 +50,7 @@ export class ChangeOrderStatusDto {
 
   @ApiPropertyOptional({
     type: OrderFollowUpDto,
-    description: "Hold of a running order: the day and slot to follow up with the customer (the app requires it; optional here so older apps keep working).",
+    description: "Hold of a running order: the day and slot to follow up with the client (the app requires it; optional here so older apps keep working).",
   })
   @IsOptional()
   @ValidateNested()

@@ -3,9 +3,9 @@ import { OrderNotifierService } from './order-notifier.service';
 const ORDER = {
   referenceCode: 'SUP-1001',
   counselorId: 'counselor-user',
-  customer: { userId: 'customer-user' },
-  provider: { userId: 'provider-user' },
-  technician: { userId: 'technician-user' },
+  client: { userId: 'client-user' },
+  partner: { userId: 'partner-user' },
+  specialist: { userId: 'specialist-user' },
 };
 
 function setup(order: unknown = ORDER) {
@@ -27,7 +27,7 @@ describe('OrderNotifierService', () => {
   it('tells everyone on the order, with the order number in front', async () => {
     const { service, notifications } = setup();
     await service.notifyOrder('o1', {
-      to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: 'কাজ শুরু হয়েছে',
     });
     expect(
@@ -35,10 +35,10 @@ describe('OrderNotifierService', () => {
         .map((input) => input.userId)
         .sort(),
     ).toEqual([
+      'client-user',
       'counselor-user',
-      'customer-user',
-      'provider-user',
-      'technician-user',
+      'partner-user',
+      'specialist-user',
     ]);
     expect(titlesOf(notifications)[0].title).toBe(
       'অর্ডার #SUP-1001: কাজ শুরু হয়েছে',
@@ -48,22 +48,22 @@ describe('OrderNotifierService', () => {
   it('leaves out the person who did it, and anyone told another way', async () => {
     const { service, notifications } = setup();
     await service.notifyOrder('o1', {
-      to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: 'অর্ডার বাতিল হয়েছে',
-      exceptUserId: 'provider-user',
+      exceptUserId: 'partner-user',
       skipUserIds: ['counselor-user', null],
     });
     expect(
       titlesOf(notifications)
         .map((input) => input.userId)
         .sort(),
-    ).toEqual(['customer-user', 'technician-user']);
+    ).toEqual(['client-user', 'specialist-user']);
   });
 
   it('sends nothing when the order is gone, and never throws', async () => {
     const { service, notifications } = setup(null);
     await expect(
-      service.notifyOrder('gone', { to: ['CUSTOMER'], text: 'x' }),
+      service.notifyOrder('gone', { to: ['CLIENT'], text: 'x' }),
     ).resolves.toBeUndefined();
     expect(notifications.notify).not.toHaveBeenCalled();
   });
@@ -78,7 +78,7 @@ describe('OrderNotifierService', () => {
       notifications as never,
     );
     await expect(
-      service.notifyOrder('o1', { to: ['CUSTOMER'], text: 'x' }),
+      service.notifyOrder('o1', { to: ['CLIENT'], text: 'x' }),
     ).resolves.toBeUndefined();
     expect(notifications.notify).not.toHaveBeenCalled();
   });
@@ -99,9 +99,9 @@ describe('OrderNotifierService', () => {
 
   it('notifyOthers leaves the actor out', async () => {
     const { service, notifications } = setup();
-    await service.notifyOthers('o1', 'দাম বদলেছে', 'customer-user');
+    await service.notifyOthers('o1', 'দাম বদলেছে', 'client-user');
     expect(titlesOf(notifications).map((input) => input.userId)).not.toContain(
-      'customer-user',
+      'client-user',
     );
   });
 });

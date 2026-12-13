@@ -16,7 +16,7 @@ export class CreateChatSessionDto {
   })
   @IsString()
   @IsOptional()
-  customerProfileId?: string;
+  clientProfileId?: string;
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -24,5 +24,5 @@ export class CreateChatSessionDto {
   })
   @IsString()
   @IsOptional()
-  providerId?: string;
+  partnerId?: string;
 }

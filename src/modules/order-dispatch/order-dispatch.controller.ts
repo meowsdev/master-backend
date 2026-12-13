@@ -22,7 +22,7 @@ export class OrderDispatchController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Provider turns down the offer of a new order (the order stays open for other providers)',
+      'Partner turns down the offer of a new order (the order stays open for other partners)',
   })
   decline(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

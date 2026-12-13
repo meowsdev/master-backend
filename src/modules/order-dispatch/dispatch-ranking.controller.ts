@@ -15,7 +15,7 @@ import {
   UpdateDispatchSettingsDto,
 } from './dto/dispatch-ranking.dto';
 import { OrderDispatchService } from './order-dispatch.service';
-import { ProviderRankingService } from './provider-ranking.service';
+import { PartnerRankingService } from './partner-ranking.service';
 import { RANKING_PRESETS } from './ranking-rules';
 import { Auth } from '../auth/decorators/auth.decorator';
 
@@ -24,14 +24,14 @@ import { Auth } from '../auth/decorators/auth.decorator';
 @Controller('admin/dispatch-ranking')
 export class DispatchRankingController {
   constructor(
-    private readonly ranking: ProviderRankingService,
+    private readonly ranking: PartnerRankingService,
     private readonly dispatch: OrderDispatchService,
   ) {}
 
   @Get()
   @ApiOperation({
     summary:
-      'ADMIN: whether new orders go to providers by dispatch score, the weights, and the presets',
+      'ADMIN: whether new orders go to partners by dispatch score, the weights, and the presets',
   })
   async get() {
     return { ...(await this.ranking.getSettings()), presets: RANKING_PRESETS };
@@ -72,7 +72,7 @@ export class DispatchRankingController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      "ADMIN: work out every provider's dispatch numbers now (otherwise every 15 minutes)",
+      "ADMIN: work out every partner's dispatch numbers now (otherwise every 15 minutes)",
   })
   refresh() {
     return this.ranking.refreshAllStats();

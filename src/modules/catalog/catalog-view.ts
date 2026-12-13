@@ -1,5 +1,5 @@
 /**
- * Pure helpers that shape catalog rows for the customer app. No database access, so they are unit tested directly.
+ * Pure helpers that shape catalog rows for the client app. No database access, so they are unit tested directly.
  */
 
 export interface VariantPrice {
@@ -70,11 +70,11 @@ export function ownOrInherited<T>(
 export const DEFAULT_HOW_TO_ORDER = [
   'Select service: pick the service and option you need, then add it to the cart.',
   'Book your schedule: choose a date and a time slot that suits you.',
-  'Place order: confirm, and chat with your provider in the order tab.',
+  'Place order: confirm, and chat with your partner in the order tab.',
 ];
 
-/** Reviewers are shown by first name only; the rest of a customer's name stays private. */
+/** Reviewers are shown by first name only; the rest of a client's name stays private. */
 export function reviewerName(name: string | null | undefined): string {
   const first = name?.trim().split(/\s+/)[0];
-  return first || 'Customer';
+  return first || 'Client';
 }

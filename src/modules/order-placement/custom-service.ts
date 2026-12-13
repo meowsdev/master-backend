@@ -5,7 +5,7 @@ type Client = PrismaClient | Prisma.TransactionClient;
 /**
  * An admin's custom order (a service that is not in the catalog, typed by hand) still needs a service row,
  * because every order belongs to one. They all hang off this one hidden service. It is inactive, so it never
- * shows in the catalog, the customer's service list or a provider's service settings; the names the admin
+ * shows in the catalog, the client's service list or a partner's service settings; the names the admin
  * typed live on the order's booking detail (customServiceName / subServiceName) and are shown instead.
  */
 export const CUSTOM_SERVICE_SLUG = 'admin-custom-order';
@@ -35,7 +35,7 @@ export async function ensureCustomService(client: Client): Promise<string> {
   return service.id;
 }
 
-/** True for the hidden custom service: its orders go to every available provider in the area, whatever they offer. */
+/** True for the hidden custom service: its orders go to every available partner in the area, whatever they offer. */
 export async function isCustomServiceId(client: Client, serviceId: string): Promise<boolean> {
   if (cachedId) return serviceId === cachedId;
   const service = await client.service.findUnique({ where: { id: serviceId }, select: { slug: true } });

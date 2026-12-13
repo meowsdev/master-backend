@@ -9,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import { NotificationsService } from '../notifications/notifications.service';
-import { DUE_CASH_STATUS } from '../provider-wallet/due-cash.service';
+import { DUE_CASH_STATUS } from '../partner-wallet/due-cash.service';
 
 /** Who asks for the counts or the list. Without one (old callers), everything is counted, as for an admin. */
 export interface RequestViewer {
@@ -49,7 +49,7 @@ const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
 const MANUAL_PAYMENT_REASON: Record<string, string> = {
   ORDER_COMPLETION: 'বিকাশ পেমেন্ট (বিল)',
   ORDER_ADVANCE: 'বিকাশ পেমেন্ট (অগ্রিম / বকেয়া)',
-  PROVIDER_DUE: 'বিকাশ পেমেন্ট (ডিউ)',
+  PARTNER_DUE: 'বিকাশ পেমেন্ট (ডিউ)',
 };
 
 const statusKindLabel = (request: {
@@ -84,8 +84,8 @@ export class AdminRequestAlertsService {
   // ---- Counts and the list (the admin's "অনুমোদন" tab) ----
 
   /**
-   * Cash a provider paid for their due (owner, 2026-12-09): an admin sees every waiting one, a counselor only those
-   * sent to them (the counselor of the provider's latest cash order).
+   * Cash a partner paid for their due (owner, 2026-12-09): an admin sees every waiting one, a counselor only those
+   * sent to them (the counselor of the partner's latest cash order).
    */
   private dueCashWhere(viewer?: RequestViewer) {
     return {
@@ -155,7 +155,7 @@ export class AdminRequestAlertsService {
           onHold: true,
           reason: true,
           billAmount: true,
-          customerPaidAmount: true,
+          clientPaidAmount: true,
           createdAt: true,
           order: { select: orderSelect },
         },
@@ -182,7 +182,7 @@ export class AdminRequestAlertsService {
           orderId: true,
           amount: true,
           createdAt: true,
-          provider: {
+          partner: {
             select: {
               userId: true,
               companyName: true,
@@ -231,8 +231,8 @@ export class AdminRequestAlertsService {
         amount:
           request.billAmount !== null
             ? Number(request.billAmount)
-            : request.customerPaidAmount !== null
-              ? Number(request.customerPaidAmount)
+            : request.clientPaidAmount !== null
+              ? Number(request.clientPaidAmount)
               : null,
         createdAt: request.createdAt,
       })),
@@ -248,7 +248,7 @@ export class AdminRequestAlertsService {
         amount: Number(claim.claimedTotal),
         createdAt: claim.createdAt,
       })),
-      // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"); the order is the provider's latest cash order, if any.
+      // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"); the order is the partner's latest cash order, if any.
       ...cashPayments.map((payment) => ({
         id: payment.id,
         type: 'DUE_CASH',
@@ -256,12 +256,12 @@ export class AdminRequestAlertsService {
         referenceCode: payment.order?.referenceCode ?? null,
         serviceName: payment.order?.service?.name ?? null,
         requestedByName:
-          payment.provider.companyName || payment.provider.user.name,
-        requestedByRole: 'PROVIDER',
+          payment.partner.companyName || payment.partner.user.name,
+        requestedByRole: 'PARTNER',
         reason: 'ক্যাশ জমা (ডিউ)',
         amount: Number(payment.amount),
         createdAt: payment.createdAt,
-        providerUserId: payment.provider.userId,
+        partnerUserId: payment.partner.userId,
       })),
       // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"), after the screenshot and TrxID are checked.
       ...bkashPayments.map((payment) => ({
@@ -323,14 +323,14 @@ export class AdminRequestAlertsService {
         where: { id: withdrawalId },
         select: {
           amount: true,
-          provider: {
+          partner: {
             select: { companyName: true, user: { select: { name: true } } },
           },
         },
       });
       if (!withdrawal) return;
       const name =
-        withdrawal.provider.companyName || withdrawal.provider.user.name;
+        withdrawal.partner.companyName || withdrawal.partner.user.name;
       const text = ['উইথড্র', taka(Number(withdrawal.amount)), name]
         .filter(Boolean)
         .join(' · ');
@@ -354,7 +354,7 @@ export class AdminRequestAlertsService {
           order: { select: { referenceCode: true } },
         },
       });
-      // Only costs that reached the admin queue (a technician's go to their provider first).
+      // Only costs that reached the admin queue (a specialist's go to their partner first).
       if (!claim || claim.status !== ExpenseClaimStatus.PENDING) return;
       const text = [
         'খরচ',
@@ -469,7 +469,7 @@ export class AdminRequestAlertsService {
           status: true,
           transactionRef: true,
           reviewNote: true,
-          provider: { select: { userId: true } },
+          partner: { select: { userId: true } },
         },
       });
       if (!withdrawal || withdrawal.status === WithdrawalStatus.PENDING) return;
@@ -480,7 +480,7 @@ export class AdminRequestAlertsService {
       } else if (withdrawal.status === WithdrawalStatus.REJECTED) {
         text = `আপনার ${amount} উইথড্র রিকোয়েস্ট বাতিল করা হয়েছে। টাকা আপনার ব্যালেন্সে ফিরে এসেছে।${withdrawal.reviewNote ? `\nকারণ: ${withdrawal.reviewNote}` : ''}`;
       } else {
-        // Taken back by the provider: nothing to tell them.
+        // Taken back by the partner: nothing to tell them.
         await this.toAdmins({
           kind: 'WITHDRAWAL',
           action: 'ANSWERED',
@@ -488,9 +488,9 @@ export class AdminRequestAlertsService {
         });
         return;
       }
-      await this.toMember(withdrawal.provider.userId, text, deciderId);
+      await this.toMember(withdrawal.partner.userId, text, deciderId);
       this.events?.publishToUser(
-        withdrawal.provider.userId,
+        withdrawal.partner.userId,
         'withdrawalUpdated',
         { id: withdrawalId, status: withdrawal.status },
       );

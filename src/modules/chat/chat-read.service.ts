@@ -50,8 +50,8 @@ const PREVIEW_BY_TYPE: Partial<Record<MessageType, string>> = {
 /*
  * Who is in a chat, how far each of them has read it, and what a new message's alert says.
  *
- * Members of an order tab: the customer, the order's provider and technician, and the staff (admin, manager,
- * counselor) who joined the chat by opening it (the owner's rule). Other providers who once had an order in the same
+ * Members of an order tab: the client, the order's partner and specialist, and the staff (admin, manager,
+ * counselor) who joined the chat by opening it (the owner's rule). Other partners who once had an order in the same
  * conversation are not members of this tab. Unread is per person (ChatReadMark), so one person reading a group chat
  * does not clear it for the others.
  */
@@ -63,8 +63,8 @@ export class ChatReadService {
     const session = await this.prisma.chatSession.findUnique({
       where: { id: sessionId },
       select: {
-        customerId: true,
-        providerId: true,
+        clientId: true,
+        partnerId: true,
         counselorId: true,
         participants: {
           where: { isActive: true },
@@ -74,25 +74,25 @@ export class ChatReadService {
     });
     if (!session) return [];
 
-    const ids = new Set<string>([session.customerId]);
+    const ids = new Set<string>([session.clientId]);
     if (orderId) {
       const order = await this.prisma.order.findUnique({
         where: { id: orderId },
         select: {
           orderStatus: true,
-          provider: { select: { userId: true } },
-          technician: { select: { userId: true } },
+          partner: { select: { userId: true } },
+          specialist: { select: { userId: true } },
         },
       });
-      // A pending order's provider is only a stand-in (an Unassigned hold order chats before anyone has it): not told.
-      const hasRealProvider = order?.orderStatus !== OrderStatus.PENDING;
-      if (hasRealProvider && order?.provider?.userId) ids.add(order.provider.userId);
-      if (hasRealProvider && order?.technician?.userId) ids.add(order.technician.userId);
+      // A pending order's partner is only a stand-in (an Unassigned hold order chats before anyone has it): not told.
+      const hasRealPartner = order?.orderStatus !== OrderStatus.PENDING;
+      if (hasRealPartner && order?.partner?.userId) ids.add(order.partner.userId);
+      if (hasRealPartner && order?.specialist?.userId) ids.add(order.specialist.userId);
       for (const participant of session.participants) {
         if (isOrderStaff(participant.user?.role)) ids.add(participant.userId);
       }
     } else {
-      if (session.providerId) ids.add(session.providerId);
+      if (session.partnerId) ids.add(session.partnerId);
       if (session.counselorId) ids.add(session.counselorId);
       for (const participant of session.participants)
         ids.add(participant.userId);
@@ -118,7 +118,7 @@ export class ChatReadService {
       DO UPDATE SET "lastReadAt" = GREATEST("ChatReadMark"."lastReadAt", EXCLUDED."lastReadAt"), "updatedAt" = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`;
   }
 
-  /** Unread messages of every order tab this person is in (customer, provider, technician, or staff who joined). */
+  /** Unread messages of every order tab this person is in (client, partner, specialist, or staff who joined). */
   async unread(
     userId: string,
     role: string | null | undefined,
@@ -136,12 +136,12 @@ export class ChatReadService {
         AND m."isDeleted" = false
         AND (r."lastReadAt" IS NULL OR m."createdAt" > r."lastReadAt")
         AND (
-          m."sessionId" IN (SELECT s."id" FROM "ChatSession" s WHERE s."customerId" = ${userId})
+          m."sessionId" IN (SELECT s."id" FROM "ChatSession" s WHERE s."clientId" = ${userId})
           OR m."orderId" IN (
-            SELECT o."id" FROM "Order" o JOIN "ProviderProfile" pp ON pp."id" = o."providerId" WHERE pp."userId" = ${userId}
+            SELECT o."id" FROM "Order" o JOIN "PartnerProfile" pp ON pp."id" = o."partnerId" WHERE pp."userId" = ${userId}
           )
           OR m."orderId" IN (
-            SELECT o."id" FROM "Order" o JOIN "TechnicianProfile" tp ON tp."id" = o."technicianId" WHERE tp."userId" = ${userId}
+            SELECT o."id" FROM "Order" o JOIN "SpecialistProfile" tp ON tp."id" = o."specialistId" WHERE tp."userId" = ${userId}
           )
           OR (${isStaff} AND EXISTS (
             SELECT 1 FROM "ChatParticipant" p

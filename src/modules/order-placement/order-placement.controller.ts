@@ -17,8 +17,8 @@ import {
   QuotationOrderDto,
   AdminPlaceCartOrderDto,
   AdminPlaceOrderDto,
-  CustomerCustomOrderDto,
-  CustomerLookupQueryDto,
+  ClientCustomOrderDto,
+  ClientLookupQueryDto,
   PlaceCartOrderDto,
   PlaceOrderDto,
   QuoteCartDto,
@@ -75,14 +75,14 @@ export class OrderPlacementController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Customer custom order: no price until the provider visits and the customer accepts a quote',
+      'Client custom order: no price until the partner visits and the client accepts a quote',
   })
   placeCustom(
-    @Body() dto: CustomerCustomOrderDto,
+    @Body() dto: ClientCustomOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
     assertNotOfficeStaff(req.user);
-    return this.placement.placeCustomerCustomOrder(dto, req.user);
+    return this.placement.placeClientCustomOrder(dto, req.user);
   }
 
   @Post()
@@ -97,14 +97,14 @@ export class OrderPlacementController {
   }
 
   @CounselorMay('canCreateOrders')
-  @Get('admin/customer')
+  @Get('admin/client')
   @Auth([UserRole.ADMIN, UserRole.MANAGER])
   @ApiOperation({
     summary:
-      "ADMIN: who this number is, with the customer's name and last place, to fill the New order form",
+      "ADMIN: who this number is, with the client's name and last place, to fill the New order form",
   })
-  lookupCustomer(@Query() query: CustomerLookupQueryDto) {
-    return this.placement.lookupCustomer(query.phone);
+  lookupClient(@Query() query: ClientLookupQueryDto) {
+    return this.placement.lookupClient(query.phone);
   }
 
   @CounselorMay('canCreateOrders')
@@ -115,11 +115,11 @@ export class OrderPlacementController {
     summary:
       'ADMIN: order a service that is not in the catalog (typed main service, sub-service, details, price)',
   })
-  async placeCustomForCustomer(
+  async placeCustomForClient(
     @Body() dto: AdminCustomOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.placement.placeCustomOrderForCustomer(
+    return this.placement.placeCustomOrderForClient(
       dto,
       await this.placement.originFor(req.user),
     );
@@ -131,9 +131,9 @@ export class OrderPlacementController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'ADMIN: Quotation: a custom order made with its first price (item by item), offered to providers; the customer accepts the price in the order chat',
+      'ADMIN: Quotation: a custom order made with its first price (item by item), offered to partners; the client accepts the price in the order chat',
   })
-  async placeQuotationForCustomer(
+  async placeQuotationForClient(
     @Body() dto: QuotationOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
@@ -149,13 +149,13 @@ export class OrderPlacementController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'ADMIN: order a cart of options for a customer by phone number (name optional)',
+      'ADMIN: order a cart of options for a client by phone number (name optional)',
   })
-  async placeCartForCustomer(
+  async placeCartForClient(
     @Body() dto: AdminPlaceCartOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.placement.placeCartOrderForCustomer(
+    return this.placement.placeCartOrderForClient(
       dto,
       await this.placement.originFor(req.user),
     );
@@ -166,50 +166,50 @@ export class OrderPlacementController {
   @Auth([UserRole.ADMIN, UserRole.MANAGER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'ADMIN: place an order for a customer by phone number',
+    summary: 'ADMIN: place an order for a client by phone number',
   })
-  async placeForCustomer(
+  async placeForClient(
     @Body() dto: AdminPlaceOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.placement.placeOrderForCustomer(
+    return this.placement.placeOrderForClient(
       dto,
       await this.placement.originFor(req.user),
     );
   }
 
   /*
-   * A provider books for their own customer by phone number, with the same forms as an admin. The order is
-   * theirs at once (never offered to other providers) and is charged by the admin's provider-order rule.
-   * There is no customer lookup for providers: they must not read other people's names and addresses.
+   * A partner books for their own client by phone number, with the same forms as an admin. The order is
+   * theirs at once (never offered to other partners) and is charged by the admin's partner-order rule.
+   * There is no client lookup for partners: they must not read other people's names and addresses.
    */
-  // A technician uses it too: the order is their provider's, with the technician on it (originFor).
-  @Post('provider/custom')
-  @Auth([UserRole.PROVIDER, UserRole.TECHNICIAN])
+  // A specialist uses it too: the order is their partner's, with the specialist on it (originFor).
+  @Post('partner/custom')
+  @Auth([UserRole.PARTNER, UserRole.SPECIALIST])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      "PROVIDER / TECHNICIAN: own order (a technician's goes to their provider) for a service not in the catalog",
+      "PARTNER / SPECIALIST: own order (a specialist's goes to their partner) for a service not in the catalog",
   })
-  async providerPlaceCustom(
+  async partnerPlaceCustom(
     @Body() dto: AdminCustomOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.placement.placeCustomOrderForCustomer(
+    return this.placement.placeCustomOrderForClient(
       dto,
       await this.placement.originFor(req.user),
     );
   }
 
-  // A technician uses it too, like provider/custom: the order is their provider's, with the technician on it.
-  @Post('provider/quotation')
-  @Auth([UserRole.PROVIDER, UserRole.TECHNICIAN])
+  // A specialist uses it too, like partner/custom: the order is their partner's, with the specialist on it.
+  @Post('partner/quotation')
+  @Auth([UserRole.PARTNER, UserRole.SPECIALIST])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      "PROVIDER / TECHNICIAN: Quotation: own custom order made with its first price (a technician's goes to their provider); the customer accepts the price in the order chat",
+      "PARTNER / SPECIALIST: Quotation: own custom order made with its first price (a specialist's goes to their partner); the client accepts the price in the order chat",
   })
-  async providerPlaceQuotation(
+  async partnerPlaceQuotation(
     @Body() dto: QuotationOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
@@ -219,33 +219,33 @@ export class OrderPlacementController {
     );
   }
 
-  @Post('provider/cart')
-  @Auth([UserRole.PROVIDER])
+  @Post('partner/cart')
+  @Auth([UserRole.PARTNER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'PROVIDER: own order of a cart for a customer by phone number',
+    summary: 'PARTNER: own order of a cart for a client by phone number',
   })
-  async providerPlaceCart(
+  async partnerPlaceCart(
     @Body() dto: AdminPlaceCartOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.placement.placeCartOrderForCustomer(
+    return this.placement.placeCartOrderForClient(
       dto,
       await this.placement.originFor(req.user),
     );
   }
 
-  @Post('provider')
-  @Auth([UserRole.PROVIDER])
+  @Post('partner')
+  @Auth([UserRole.PARTNER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'PROVIDER: own order for a customer by phone number',
+    summary: 'PARTNER: own order for a client by phone number',
   })
-  async providerPlace(
+  async partnerPlace(
     @Body() dto: AdminPlaceOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.placement.placeOrderForCustomer(
+    return this.placement.placeOrderForClient(
       dto,
       await this.placement.originFor(req.user),
     );

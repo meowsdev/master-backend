@@ -17,13 +17,13 @@ import {
 } from 'class-validator';
 
 export const AUDIENCE_ROLES = [
-  'CUSTOMER',
-  'PROVIDER',
-  'TECHNICIAN',
+  'CLIENT',
+  'PARTNER',
+  'SPECIALIST',
   'COUNSELOR',
   /** Every office account: admin, manager, support, HR and counselor. */
   'STAFF',
-  /** Customers, providers and technicians (what "সবাই" has always meant here). */
+  /** Clients, partners and specialists (what "সবাই" has always meant here). */
   'ALL',
   /** Every account of every role, office staff included. */
   'EVERYONE',

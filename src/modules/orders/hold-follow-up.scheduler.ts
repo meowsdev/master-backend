@@ -5,7 +5,7 @@ import { createSweep } from '../../common/sweep';
 import { FOLLOW_UP_WINDOW_MS, recordMissIfDue, RUNNING_STATUSES } from './hold-follow-up';
 
 /*
- * Every 5 minutes: a provider's follow-up whose slot is over, with the order still held and the time not moved, is
+ * Every 5 minutes: a partner's follow-up whose slot is over, with the order still held and the time not moved, is
  * recorded as missed (it counts in their punctuality) and becomes the counselor's to handle (owner, 2026-12-08). The
  * order stays held with the same time, so staff see it overdue in their list.
  */
@@ -27,7 +27,7 @@ export class HoldFollowUpScheduler {
           orderStatus: { in: RUNNING_STATUSES },
           followUpAt: { lte: new Date(now.getTime() - FOLLOW_UP_WINDOW_MS) },
         },
-        select: { id: true, providerId: true, isOnHold: true, followUpAt: true, followUpByWorker: true, orderStatus: true },
+        select: { id: true, partnerId: true, isOnHold: true, followUpAt: true, followUpByWorker: true, orderStatus: true },
         take: 200,
       });
       for (const order of due) {

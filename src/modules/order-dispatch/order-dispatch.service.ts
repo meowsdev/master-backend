@@ -21,28 +21,28 @@ import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { isCustomServiceId } from '../order-placement/custom-service';
 import {
   commissionFor,
-  providerCommissionPercent,
+  partnerCommissionPercent,
 } from '../orders/orders.helpers';
 import type { UserEventPublisher } from './user-events';
 import {
-  ProviderRankingService,
+  PartnerRankingService,
   offerSeconds,
-} from './provider-ranking.service';
-import { RankingWeights, dispatchScore, rankProviders } from './ranking-rules';
-import { kycAllowsOrdersWhere } from '../provider-kyc/kyc-rules';
+} from './partner-ranking.service';
+import { RankingWeights, dispatchScore, rankPartners } from './ranking-rules';
+import { kycAllowsOrdersWhere } from '../partner-kyc/kyc-rules';
 import { acceptanceStamp } from '../orders/order-view';
 
-/** How many providers hear about a new order at once. */
-const providersPerWave = () =>
-  Number(process.env.DISPATCH_PROVIDERS_PER_WAVE) || 5;
-/** The assignment log's mode for the providers of a staff-started round's first wave (see dispatchNextWave). */
+/** How many partners hear about a new order at once. */
+const partnersPerWave = () =>
+  Number(process.env.DISPATCH_PARTNERS_PER_WAVE) || 5;
+/** The assignment log's mode for the partners of a staff-started round's first wave (see dispatchNextWave). */
 export const WAVE_ROUND_MODE = 'WAVES';
-/** With ranking on, at most this many eligible providers are scored to pick each wave. */
+/** With ranking on, at most this many eligible partners are scored to pick each wave. */
 const RANKING_POOL = 200;
 
 type Tx = Prisma.TransactionClient;
 
-/** Where the work will be done: the district and upazila the customer picked on the order. */
+/** Where the work will be done: the district and upazila the client picked on the order. */
 export interface ServiceLocation {
   districtId: number;
   upazilaId: number;
@@ -55,7 +55,7 @@ export class OrderDispatchService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(USER_EVENT_PUBLISHER) private readonly events: UserEventPublisher,
-    private readonly ranking: ProviderRankingService,
+    private readonly ranking: PartnerRankingService,
     @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
@@ -88,7 +88,7 @@ export class OrderDispatchService {
 
     const [stats, profiles] = await Promise.all([
       this.ranking.statsFor(ids),
-      this.prisma.providerProfile.findMany({
+      this.prisma.partnerProfile.findMany({
         where: { id: { in: ids } },
         select: {
           id: true,
@@ -103,65 +103,65 @@ export class OrderDispatchService {
         profile.companyName?.trim() ||
           profile.user.name ||
           profile.user.username ||
-          'Provider',
+          'Partner',
       ]),
     );
-    const ranked = rankProviders(ids, stats, input.weights, offerSeconds());
-    const perWave = providersPerWave();
+    const ranked = rankPartners(ids, stats, input.weights, offerSeconds());
+    const perWave = partnersPerWave();
 
     return {
       area,
-      providersPerWave: perWave,
-      providers: ranked.map((id, index) => {
-        const providerStats = stats.get(id) ?? null;
-        const result = providerStats
-          ? dispatchScore(providerStats, input.weights, offerSeconds())
+      partnersPerWave: perWave,
+      partners: ranked.map((id, index) => {
+        const partnerStats = stats.get(id) ?? null;
+        const result = partnerStats
+          ? dispatchScore(partnerStats, input.weights, offerSeconds())
           : null;
         return {
-          providerId: id,
-          name: names.get(id) ?? 'Provider',
+          partnerId: id,
+          name: names.get(id) ?? 'Partner',
           position: index + 1,
           wave: Math.floor(index / perWave) + 1,
           score: result?.score ?? null,
           parts: result?.parts ?? null,
-          stats: providerStats,
+          stats: partnerStats,
         };
       }),
     };
   }
 
   /**
-   * Providers who may be offered this order: they enabled the service as a skill, are active and available
+   * Partners who may be offered this order: they enabled the service as a skill, are active and available
    * (a negative wallet does not count against them: they are offered it but must clear the due before
-   * accepting), are not the customer themselves, and were not offered it before.
-   * Better rated and more experienced providers are asked first. A provider with no skills never appears.
+   * accepting), are not the client themselves, and were not offered it before.
+   * Better rated and more experienced partners are asked first. A partner with no skills never appears.
    *
-   * Where the work is done decides who is asked: providers who cover the order's upazila first and, once
-   * none of those is left, providers who cover its district. A provider with no service area is never
+   * Where the work is done decides who is asked: partners who cover the order's upazila first and, once
+   * none of those is left, partners who cover its district. A partner with no service area is never
    * asked. An order without a location (an admin-made custom order) skips the area check.
    */
-  async findEligibleProviderIds(
+  async findEligiblePartnerIds(
     order: {
       serviceId: string;
       serviceIds?: string[];
-      customerUserId?: string;
+      clientUserId?: string;
       location?: ServiceLocation | null;
       /**
-       * Which of the two kinds the order is (docs/digital-service.md). Given, only providers of that kind are
-       * asked; a digital order also skips the area check, because a digital provider works everywhere. Left out
+       * Which of the two kinds the order is (docs/digital-service.md). Given, only partners of that kind are
+       * asked; a digital order also skips the area check, because a digital partner works everywhere. Left out
        * (an older caller), nothing changes: every kind is asked, exactly as before.
        */
       serviceKind?: ServiceKind;
     },
     alreadyOfferedIds: string[] = [],
     client: Tx | PrismaService = this.prisma,
-    take = providersPerWave(),
+    take = partnersPerWave(),
   ) {
-    const kindFilter: Prisma.ProviderProfileWhereInput = order.serviceKind
+    const kindFilter: Prisma.PartnerProfileWhereInput = order.serviceKind
       ? { kind: order.serviceKind }
       : {};
     if (!order.location || order.serviceKind === ServiceKind.DIGITAL)
-      return this.queryProviders(
+      return this.queryPartners(
         order,
         alreadyOfferedIds,
         client,
@@ -169,7 +169,7 @@ export class OrderDispatchService {
         kindFilter,
       );
 
-    const inUpazila = await this.queryProviders(
+    const inUpazila = await this.queryPartners(
       order,
       alreadyOfferedIds,
       client,
@@ -180,28 +180,28 @@ export class OrderDispatchService {
       },
     );
     if (inUpazila.length > 0) return inUpazila;
-    return this.queryProviders(order, alreadyOfferedIds, client, take, {
+    return this.queryPartners(order, alreadyOfferedIds, client, take, {
       ...kindFilter,
       serviceAreas: { some: { districtId: order.location.districtId } },
     });
   }
 
   /**
-   * With the admin's dispatch ranking on, the eligible providers (up to RANKING_POOL) are ordered by their dispatch
+   * With the admin's dispatch ranking on, the eligible partners (up to RANKING_POOL) are ordered by their dispatch
    * score and the best `take` are asked. Off (the default), or if ranking fails for any reason, the old order
    * (rating, then completed orders) stands: a ranking problem never stops an order from going out.
    */
-  private async queryProviders(
+  private async queryPartners(
     order: {
       serviceId: string;
       serviceIds?: string[];
-      customerUserId?: string;
+      clientUserId?: string;
       serviceKind?: ServiceKind;
     },
     alreadyOfferedIds: string[],
     client: Tx | PrismaService,
     take: number,
-    areaFilter: Prisma.ProviderProfileWhereInput,
+    areaFilter: Prisma.PartnerProfileWhereInput,
   ) {
     const settings = await this.ranking.getSettings().catch(() => null);
     if (!settings?.isEnabled)
@@ -221,7 +221,7 @@ export class OrderDispatchService {
       areaFilter,
     );
     try {
-      return rankProviders(
+      return rankPartners(
         pool,
         await this.ranking.statsFor(pool),
         settings.weights,
@@ -235,20 +235,20 @@ export class OrderDispatchService {
     }
   }
 
-  /** Every provider who may be offered this order, in the old order (rating, then completed orders). */
+  /** Every partner who may be offered this order, in the old order (rating, then completed orders). */
   private async eligibleIds(
     order: {
       serviceId: string;
       serviceIds?: string[];
-      customerUserId?: string;
+      clientUserId?: string;
       serviceKind?: ServiceKind;
     },
     alreadyOfferedIds: string[],
     client: Tx | PrismaService,
     take: number,
-    areaFilter: Prisma.ProviderProfileWhereInput,
+    areaFilter: Prisma.PartnerProfileWhereInput,
   ) {
-    // An admin's custom order (a service not in the catalog) goes to every available provider in the area:
+    // An admin's custom order (a service not in the catalog) goes to every available partner in the area:
     // nobody has that service switched on, so the skill filter would leave no one.
     const isCustom = await isCustomServiceId(client, order.serviceId);
     const skillFilter = isCustom
@@ -257,34 +257,34 @@ export class OrderDispatchService {
           client,
           order.serviceIds?.length ? order.serviceIds : [order.serviceId],
         );
-    const providers = await client.providerProfile.findMany({
+    const partners = await client.partnerProfile.findMany({
       where: {
         ...areaFilter,
         // A company employee (Permanent) is never offered an order: theirs are given to them straight away, and only
         // in their own upazilas (pickCompanyEmployee; owner, 2026-12-09).
         isCompanyEmployee: false,
         // A negative wallet still gets the offer (and its notification); accepting waits until the due is
-        // cleared (assertProvider). Such a provider is marked unavailable only because of the wallet.
+        // cleared (assertPartner). Such a partner is marked unavailable only because of the wallet.
         OR: [{ isAvailable: true }, { isBlockedForNegative: true }],
         ...(alreadyOfferedIds.length > 0
           ? { id: { notIn: alreadyOfferedIds } }
           : {}),
-        // Verified (KYC approved), or a provider from before KYC was required who is still in their grace period.
+        // Verified (KYC approved), or a partner from before KYC was required who is still in their grace period.
         AND: [kycAllowsOrdersWhere()],
         user: {
           /*
-           * Home & Field: only accounts on the provider side right now, as always. Digital: an approved provider
-           * sitting on their customer side counts too (owner, 2026-12-12) — kycAllowsOrdersWhere above already
-           * makes sure the provider side is verified.
+           * Home & Field: only accounts on the partner side right now, as always. Digital: an approved partner
+           * sitting on their client side counts too (owner, 2026-12-12) — kycAllowsOrdersWhere above already
+           * makes sure the partner side is verified.
            */
           role:
             order.serviceKind === ServiceKind.DIGITAL
-              ? { in: [UserRole.PROVIDER, UserRole.CUSTOMER] }
-              : UserRole.PROVIDER,
+              ? { in: [UserRole.PARTNER, UserRole.CLIENT] }
+              : UserRole.PARTNER,
           status: 'ACTIVE',
           isRestricted: false,
-          ...(order.customerUserId
-            ? { id: { not: order.customerUserId } }
+          ...(order.clientUserId
+            ? { id: { not: order.clientUserId } }
             : {}),
           ...skillFilter,
         },
@@ -293,11 +293,11 @@ export class OrderDispatchService {
       take,
       select: { id: true },
     });
-    return providers.map((provider) => provider.id);
+    return partners.map((partner) => partner.id);
   }
 
   /**
-   * The company employee (Permanent provider) who gets this order straight away, if any (owner, 2026-12-09): one who
+   * The company employee (Permanent partner) who gets this order straight away, if any (owner, 2026-12-09): one who
    * works in the order's upazila (never outside it) and offers its service, active, verified and taking orders. With
    * several, the one with the fewest running orders, then the best rated. Null: none, the order is offered as usual.
    */
@@ -305,7 +305,7 @@ export class OrderDispatchService {
     order: {
       serviceId: string;
       serviceIds?: string[];
-      customerUserId?: string;
+      clientUserId?: string;
       location?: ServiceLocation | null;
       /** Given, only an employee of that kind is picked (docs/digital-service.md). */
       serviceKind?: ServiceKind;
@@ -320,7 +320,7 @@ export class OrderDispatchService {
           client,
           order.serviceIds?.length ? order.serviceIds : [order.serviceId],
         );
-    const employees = await client.providerProfile.findMany({
+    const employees = await client.partnerProfile.findMany({
       where: {
         ...(order.serviceKind ? { kind: order.serviceKind } : {}),
         isCompanyEmployee: true,
@@ -329,11 +329,11 @@ export class OrderDispatchService {
         OR: [{ isAvailable: true }, { isBlockedForNegative: true }],
         AND: [kycAllowsOrdersWhere()],
         user: {
-          role: UserRole.PROVIDER,
+          role: UserRole.PARTNER,
           status: 'ACTIVE',
           isRestricted: false,
-          ...(order.customerUserId
-            ? { id: { not: order.customerUserId } }
+          ...(order.clientUserId
+            ? { id: { not: order.clientUserId } }
             : {}),
           ...skillFilter,
         },
@@ -362,12 +362,12 @@ export class OrderDispatchService {
   }
 
   /**
-   * Offers the order to the next group of providers, unless a group is still deciding or the order has
+   * Offers the order to the next group of partners, unless a group is still deciding or the order has
    * been taken. Runs under a lock on the order row, so the first wave and the timed follow-up waves can
-   * never overlap. Returns how many providers were offered the order.
+   * never overlap. Returns how many partners were offered the order.
    */
   /**
-   * Which skills a provider needs. A cart order needs every sub-service in it switched on. A customer's custom
+   * Which skills a partner needs. A cart order needs every sub-service in it switched on. A client's custom
    * order (the main service's hidden "Custom" sub-service) goes to anyone offering any sub-service of that main service.
    */
   private async skillFilter(
@@ -402,7 +402,7 @@ export class OrderDispatchService {
   }
 
   /**
-   * Offers a pending order to the next group of providers. `freshRoundBy` (staff's "Send to a provider" → Offer, owner
+   * Offers a pending order to the next group of partners. `freshRoundBy` (staff's "Send to a partner" → Offer, owner
    * 2026-12-08): the open offers are withdrawn and a new round starts from the top of the ranking, everyone eligible
    * again (an earlier answer is replaced by the new one), and a staff Hold order's hold is lifted once someone is
    * asked. The round is remembered by its first wave's 'WAVES' rows in the assignment log, so later waves of the same
@@ -425,15 +425,15 @@ export class OrderDispatchService {
           orderStatus: true,
           isOnHold: true,
           serviceId: true,
-          // Which of the two kinds it is (docs/digital-service.md): only providers of that kind are asked, and a
+          // Which of the two kinds it is (docs/digital-service.md): only partners of that kind are asked, and a
           // digital order is not narrowed by area.
           serviceKind: true,
           items: { select: { subServiceId: true } },
-          customer: { select: { userId: true } },
+          client: { select: { userId: true } },
           bookingDetail: { select: { districtId: true, upazilaId: true } },
           offers: {
             select: {
-              providerId: true,
+              partnerId: true,
               wave: true,
               status: true,
               expiresAt: true,
@@ -457,8 +457,8 @@ export class OrderDispatchService {
       );
       if (isWaveStillOpen && !isFreshRound) return null;
 
-      // A Permanent provider (company employee) of this upazila gets it straight away: no offer, no Accept. It runs
-      // at once (IN_PROGRESS), exactly as when a provider accepts or staff assign it; all open offers are withdrawn.
+      // A Permanent partner (company employee) of this upazila gets it straight away: no offer, no Accept. It runs
+      // at once (IN_PROGRESS), exactly as when a partner accepts or staff assign it; all open offers are withdrawn.
       const employeeId = await this.pickCompanyEmployee(
         {
           serviceId: order.serviceId,
@@ -467,7 +467,7 @@ export class OrderDispatchService {
             (order.items?.length
               ? order.items.map((item) => item.subServiceId)
               : undefined),
-          customerUserId: order.customer.userId,
+          clientUserId: order.client.userId,
           location: knownLocation ?? order.bookingDetail,
           serviceKind: order.serviceKind,
         },
@@ -477,7 +477,7 @@ export class OrderDispatchService {
         await tx.order.update({
           where: { id: orderId },
           data: {
-            providerId: employeeId,
+            partnerId: employeeId,
             orderStatus: OrderStatus.IN_PROGRESS,
             ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS),
             isOnHold: false,
@@ -504,7 +504,7 @@ export class OrderDispatchService {
         (offer) => !roundStart || offer.createdAt >= roundStart,
       );
 
-      const providerIds = await this.findEligibleProviderIds(
+      const partnerIds = await this.findEligiblePartnerIds(
         // The first wave runs before the booking details are saved, so the caller hands the location over.
         {
           serviceId: order.serviceId,
@@ -514,14 +514,14 @@ export class OrderDispatchService {
             (order.items?.length
               ? order.items.map((item) => item.subServiceId)
               : undefined),
-          customerUserId: order.customer.userId,
+          clientUserId: order.client.userId,
           location: knownLocation ?? order.bookingDetail,
           serviceKind: order.serviceKind,
         },
-        askedThisRound.map((offer) => offer.providerId),
+        askedThisRound.map((offer) => offer.partnerId),
         tx,
       );
-      if (providerIds.length === 0) return null;
+      if (partnerIds.length === 0) return null;
 
       if (isFreshRound) {
         // Start from the top: whoever holds an open offer now loses it (they may be asked again in this round).
@@ -541,10 +541,10 @@ export class OrderDispatchService {
             },
           });
         await tx.orderAssignmentLog.createMany({
-          data: providerIds.map((providerId) => ({
+          data: partnerIds.map((partnerId) => ({
             orderId,
             actorId: options.freshRoundBy!,
-            providerId,
+            partnerId,
             mode: WAVE_ROUND_MODE,
             createdAt: now,
           })),
@@ -553,18 +553,18 @@ export class OrderDispatchService {
 
       const wave = Math.max(0, ...order.offers.map((offer) => offer.wave)) + 1;
       const expiresAt = new Date(now.getTime() + offerSeconds() * 1000);
-      // An offer row is one per provider and order: one asked in an earlier round gets theirs renewed. createdAt is
+      // An offer row is one per partner and order: one asked in an earlier round gets theirs renewed. createdAt is
       // when this offer was made (the round check above reads it).
-      const hasRow = new Set(order.offers.map((offer) => offer.providerId));
-      const renewed = providerIds.filter((providerId) =>
-        hasRow.has(providerId),
+      const hasRow = new Set(order.offers.map((offer) => offer.partnerId));
+      const renewed = partnerIds.filter((partnerId) =>
+        hasRow.has(partnerId),
       );
-      const fresh = providerIds.filter((providerId) => !hasRow.has(providerId));
+      const fresh = partnerIds.filter((partnerId) => !hasRow.has(partnerId));
       if (fresh.length > 0)
         await tx.orderOffer.createMany({
-          data: fresh.map((providerId) => ({
+          data: fresh.map((partnerId) => ({
             orderId,
-            providerId,
+            partnerId,
             wave,
             expiresAt,
             createdAt: now,
@@ -572,7 +572,7 @@ export class OrderDispatchService {
         });
       if (renewed.length > 0) {
         await tx.orderOffer.updateMany({
-          where: { orderId, providerId: { in: renewed } },
+          where: { orderId, partnerId: { in: renewed } },
           data: {
             status: OfferStatus.OFFERED,
             wave,
@@ -582,7 +582,7 @@ export class OrderDispatchService {
           },
         });
       }
-      return { providerIds, expiresAt };
+      return { partnerIds, expiresAt };
     });
 
     if (!offered) return 0;
@@ -590,37 +590,37 @@ export class OrderDispatchService {
       await this.notifyAssigned(orderId, offered.assignedTo);
       return 1;
     }
-    if (!offered.providerIds || !offered.expiresAt) return 0;
-    await this.notifyOffered(orderId, offered.providerIds, offered.expiresAt);
-    return offered.providerIds.length;
+    if (!offered.partnerIds || !offered.expiresAt) return 0;
+    await this.notifyOffered(orderId, offered.partnerIds, offered.expiresAt);
+    return offered.partnerIds.length;
   }
 
   /**
-   * Tells each offered provider's open app about the new order, right after the offers are saved. A failure
-   * here must never undo the dispatch: the provider's list still picks the offer up on its next refresh.
+   * Tells each offered partner's open app about the new order, right after the offers are saved. A failure
+   * here must never undo the dispatch: the partner's list still picks the offer up on its next refresh.
    */
   private async notifyOffered(
     orderId: string,
-    providerIds: string[],
+    partnerIds: string[],
     expiresAt: Date,
   ) {
     try {
-      const [order, providers] = await Promise.all([
+      const [order, partners] = await Promise.all([
         this.prisma.order.findUnique({
           where: { id: orderId },
           select: { referenceCode: true, service: { select: { name: true } } },
         }),
-        this.prisma.providerProfile.findMany({
-          where: { id: { in: providerIds } },
+        this.prisma.partnerProfile.findMany({
+          where: { id: { in: partnerIds } },
           select: { userId: true },
         }),
       ]);
       void this.notifier?.notifyUsers(
         orderId,
-        providers.map(({ userId }) => userId),
+        partners.map(({ userId }) => userId),
         { text: 'নতুন অর্ডারের অফার', body: 'সময় শেষ হওয়ার আগে গ্রহণ করুন।' },
       );
-      for (const { userId } of providers) {
+      for (const { userId } of partners) {
         this.events.publishToUser(userId, 'orderOffer', {
           orderId,
           referenceCode: order?.referenceCode ?? null,
@@ -630,44 +630,44 @@ export class OrderDispatchService {
       }
     } catch (error) {
       this.logger.warn(
-        `Could not notify providers about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not notify partners about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
 
-  /** Tells the Permanent provider's open app that an order was given to them (the same event as staff's Assign). */
-  private async notifyAssigned(orderId: string, providerId: string) {
+  /** Tells the Permanent partner's open app that an order was given to them (the same event as staff's Assign). */
+  private async notifyAssigned(orderId: string, partnerId: string) {
     try {
-      const [order, provider] = await Promise.all([
+      const [order, partner] = await Promise.all([
         this.prisma.order.findUnique({
           where: { id: orderId },
           select: { referenceCode: true, service: { select: { name: true } } },
         }),
-        this.prisma.providerProfile.findUnique({
-          where: { id: providerId },
+        this.prisma.partnerProfile.findUnique({
+          where: { id: partnerId },
           select: { userId: true },
         }),
       ]);
-      if (provider) {
-        void this.notifier?.notifyUsers(orderId, [provider.userId], {
+      if (partner) {
+        void this.notifier?.notifyUsers(orderId, [partner.userId], {
           text: 'নতুন অর্ডার আপনাকে দেওয়া হয়েছে',
           body: 'নির্ধারিত সময়ে কাজ শুরু করুন।',
         });
         void this.notifier?.notifyOrder(orderId, {
-          to: ['CUSTOMER', 'COUNSELOR'],
-          text: 'প্রোভাইডার ঠিক হয়েছে',
+          to: ['CLIENT', 'COUNSELOR'],
+          text: 'পার্টনার ঠিক হয়েছে',
           body: 'নির্ধারিত সময়ে কাজ শুরু হবে।',
         });
       }
-      if (provider)
-        this.events.publishToUser(provider.userId, 'orderAssigned', {
+      if (partner)
+        this.events.publishToUser(partner.userId, 'orderAssigned', {
           orderId,
           referenceCode: order?.referenceCode ?? null,
           serviceName: order?.service.name ?? null,
         });
     } catch (error) {
       this.logger.warn(
-        `Could not notify the provider about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not notify the partner about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -705,14 +705,14 @@ export class OrderDispatchService {
     return offered;
   }
 
-  /** The provider must hold a live offer for the order to take it. Returns that offer's id. */
+  /** The partner must hold a live offer for the order to take it. Returns that offer's id. */
   async assertLiveOffer(
     orderId: string,
-    providerId: string,
+    partnerId: string,
     client: Tx | PrismaService = this.prisma,
   ): Promise<string> {
     const offer = await client.orderOffer.findUnique({
-      where: { orderId_providerId: { orderId, providerId } },
+      where: { orderId_partnerId: { orderId, partnerId } },
     });
     if (
       !offer ||
@@ -725,18 +725,18 @@ export class OrderDispatchService {
   }
 
   /**
-   * Settles the offers once a provider has taken the order: theirs is accepted, everyone else's is withdrawn.
-   * Call it in the same transaction that gave the order to this provider.
+   * Settles the offers once a partner has taken the order: theirs is accepted, everyone else's is withdrawn.
+   * Call it in the same transaction that gave the order to this partner.
    */
   async closeOffersAfterAcceptance(
     tx: Tx,
     orderId: string,
-    acceptedProviderId: string,
+    acceptedPartnerId: string,
   ): Promise<void> {
     const now = new Date();
-    // The order now runs on the accepting provider's own commission percent (it was the stand-in's until now).
+    // The order now runs on the accepting partner's own commission percent (it was the stand-in's until now).
     const [percent, order] = await Promise.all([
-      providerCommissionPercent(tx, acceptedProviderId),
+      partnerCommissionPercent(tx, acceptedPartnerId),
       tx.order.findUnique({
         where: { id: orderId },
         select: { totalPrice: true },
@@ -752,44 +752,44 @@ export class OrderDispatchService {
       });
     }
     await tx.orderOffer.updateMany({
-      where: { orderId, providerId: acceptedProviderId },
+      where: { orderId, partnerId: acceptedPartnerId },
       data: { status: OfferStatus.ACCEPTED, respondedAt: now },
     });
     await tx.orderOffer.updateMany({
       where: {
         orderId,
-        providerId: { not: acceptedProviderId },
+        partnerId: { not: acceptedPartnerId },
         status: OfferStatus.OFFERED,
       },
       data: { status: OfferStatus.WITHDRAWN, respondedAt: now },
     });
   }
 
-  /** A provider turns down their offer. The order stays for the others; if that was the last open offer, the next group is asked at once. */
+  /** A partner turns down their offer. The order stays for the others; if that was the last open offer, the next group is asked at once. */
   async declineOffer(
     orderId: string,
     actor: { id: string; role: UserRole },
   ): Promise<{ declined: true }> {
-    if (actor.role !== UserRole.PROVIDER)
-      throw new ForbiddenException('Only a provider can decline an offer');
-    const provider = await this.prisma.providerProfile.findUnique({
+    if (actor.role !== UserRole.PARTNER)
+      throw new ForbiddenException('Only a partner can decline an offer');
+    const partner = await this.prisma.partnerProfile.findUnique({
       where: { userId: actor.id },
       select: { id: true },
     });
-    if (!provider) throw new NotFoundException('Provider profile not found');
+    if (!partner) throw new NotFoundException('Partner profile not found');
 
     const declined = await this.prisma.orderOffer.updateMany({
-      where: { orderId, providerId: provider.id, status: OfferStatus.OFFERED },
+      where: { orderId, partnerId: partner.id, status: OfferStatus.OFFERED },
       data: { status: OfferStatus.DECLINED, respondedAt: new Date() },
     });
     if (declined.count === 0)
       throw new ConflictException(
         'There is no open offer for you on this order',
       );
-    // An admin's reassignment offer on a running order ends here too (the order stays with its provider).
+    // An admin's reassignment offer on a running order ends here too (the order stays with its partner).
     try {
       await this.prisma.orderReassignment.updateMany({
-        where: { orderId, toProviderId: provider.id, state: 'OFFERED' },
+        where: { orderId, toPartnerId: partner.id, state: 'OFFERED' },
         data: { state: 'CLOSED' },
       });
     } catch (error) {

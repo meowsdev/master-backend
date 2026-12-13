@@ -3,18 +3,18 @@ import { counselorMay } from './counselor-permissions';
 import { UserRole } from '@prisma/client';
 
 /*
- * Who may do what with roles and technicians. This is the single source of truth
+ * Who may do what with roles and specialists. This is the single source of truth
  * (AGENTS.md §10); controllers and services use these, never their own lists.
  */
 
 /**
  * Roles a person may pick for themselves while signing up. Every other role
- * (ADMIN, MANAGER, SUPPORT, HR, COUNSELOR, TECHNICIAN) is granted by an administrator, otherwise
+ * (ADMIN, MANAGER, SUPPORT, HR, COUNSELOR, SPECIALIST) is granted by an administrator, otherwise
  * anyone could simply register as one (a counselor is staff: every order and its chat).
  */
 export const SELF_SERVICE_SIGNUP_ROLES: readonly UserRole[] = [
-  UserRole.CUSTOMER,
-  UserRole.PROVIDER,
+  UserRole.CLIENT,
+  UserRole.PARTNER,
 ];
 
 /**
@@ -41,7 +41,7 @@ export const ORDER_STAFF_ROLES: readonly UserRole[] = [
 ];
 
 /**
- * Staff who may put any running order on hold or resume it. The order's own provider and technician may too
+ * Staff who may put any running order on hold or resume it. The order's own partner and specialist may too
  * (checked in the orders service).
  */
 export const ORDER_HOLD_STAFF_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.MANAGER];
@@ -61,22 +61,22 @@ export const isOrderStaff = (role?: UserRole | string | null): boolean =>
   role !== undefined && role !== null && (ORDER_STAFF_ROLES as readonly string[]).includes(role);
 
 /**
- * Only these roles may create a technician for any provider, move one between providers, or put one on an
- * order through the general order update. A provider may add technicians to their OWN team only
- * (`technician-profile` my-team routes). Choosing which of a provider's OWN technicians works on an order is a separate,
- * narrower right of that order's provider and of an admin (`modules/order-technician`).
+ * Only these roles may create a specialist for any partner, move one between partners, or put one on an
+ * order through the general order update. A partner may add specialists to their OWN team only
+ * (`specialist-profile` my-team routes). Choosing which of a partner's OWN specialists works on an order is a separate,
+ * narrower right of that order's partner and of an admin (`modules/order-specialist`).
  */
-export const TECHNICIAN_MANAGER_ROLES: readonly UserRole[] = [UserRole.ADMIN];
+export const SPECIALIST_MANAGER_ROLES: readonly UserRole[] = [UserRole.ADMIN];
 
-export const canManageTechnicians = (role?: UserRole | null): boolean =>
-  role !== undefined && role !== null && (TECHNICIAN_MANAGER_ROLES.includes(role) || counselorMay(role, 'canManageTechnicians'));
+export const canManageSpecialists = (role?: UserRole | null): boolean =>
+  role !== undefined && role !== null && (SPECIALIST_MANAGER_ROLES.includes(role) || counselorMay(role, 'canManageSpecialists'));
 
-export const TECHNICIAN_MANAGEMENT_DENIED_MESSAGE =
-  'Only an administrator can create technicians or assign them to a provider or an order';
+export const SPECIALIST_MANAGEMENT_DENIED_MESSAGE =
+  'Only an administrator can create specialists or assign them to a partner or an order';
 
-/** Throws unless the actor is allowed to manage technicians. */
-export function assertCanManageTechnicians(role?: UserRole | null): void {
-  if (!canManageTechnicians(role)) {
-    throw new ForbiddenException(TECHNICIAN_MANAGEMENT_DENIED_MESSAGE);
+/** Throws unless the actor is allowed to manage specialists. */
+export function assertCanManageSpecialists(role?: UserRole | null): void {
+  if (!canManageSpecialists(role)) {
+    throw new ForbiddenException(SPECIALIST_MANAGEMENT_DENIED_MESSAGE);
   }
 }

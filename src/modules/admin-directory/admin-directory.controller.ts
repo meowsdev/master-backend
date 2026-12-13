@@ -4,7 +4,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { providerAccountWhere } from '../provider-kyc/kyc-rules';
+import { partnerAccountWhere } from '../partner-kyc/kyc-rules';
 import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Admin')
@@ -13,17 +13,17 @@ import { Auth } from '../auth/decorators/auth.decorator';
 export class AdminDirectoryController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Every provider with their standing: level, rating, what they owe, KYC state. Read-only. */
+  /** Every partner with their standing: level, rating, what they owe, KYC state. Read-only. */
   @CounselorMay('canAssignOrders', 'canViewMemberDetails', 'canChatWithMembers')
-  @Get('providers')
+  @Get('partners')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'ADMIN: list providers with level, rating, wallet and KYC status' })
-  async providers() {
-    const providers = await this.prisma.providerProfile.findMany({
-      // Only accounts that really are providers (on their provider or their customer side right now), and customers
-      // who applied to be one, so their KYC can be reviewed. A stray profile row on a plain customer is not listed.
-      where: providerAccountWhere(),
+  @ApiOperation({ summary: 'ADMIN: list partners with level, rating, wallet and KYC status' })
+  async partners() {
+    const partners = await this.prisma.partnerProfile.findMany({
+      // Only accounts that really are partners (on their partner or their client side right now), and clients
+      // who applied to be one, so their KYC can be reviewed. A stray profile row on a plain client is not listed.
+      where: partnerAccountWhere(),
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -39,9 +39,9 @@ export class AdminDirectoryController {
         _count: { select: { orders: true } },
       },
     });
-    return providers.map(({ walletBalance, ...provider }) => ({
-      ...provider,
-      // A negative wallet is what the provider owes the platform.
+    return partners.map(({ walletBalance, ...partner }) => ({
+      ...partner,
+      // A negative wallet is what the partner owes the platform.
       dueAmount: Number(walletBalance) < 0 ? -Number(walletBalance) : 0,
     }));
   }

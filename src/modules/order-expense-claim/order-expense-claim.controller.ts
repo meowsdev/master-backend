@@ -33,7 +33,7 @@ export class OrderExpenseClaimController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Provider / technician sends the parts and costs of a finished job for admin review',
+      'Partner / specialist sends the parts and costs of a finished job for admin review',
   })
   submit(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -57,7 +57,7 @@ export class OrderExpenseClaimController {
 
   @Get(':orderId/expense-claims')
   @ApiOperation({
-    summary: "An order's cost claims (its provider / technician and staff)",
+    summary: "An order's cost claims (its partner / specialist and staff)",
   })
   list(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -86,7 +86,7 @@ export class OrderExpenseClaimController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({
     summary:
-      'Admin sends it back to the provider, with a note and optionally the amounts they think are right',
+      'Admin sends it back to the partner, with a note and optionally the amounts they think are right',
   })
   reject(
     @Param('claimId', new ParseUUIDPipe()) claimId: string,
@@ -96,38 +96,38 @@ export class OrderExpenseClaimController {
     return this.claims.reject(claimId, dto, req.user);
   }
 
-  @Patch('expense-claims/:claimId/provider-accept')
-  @Roles(UserRole.PROVIDER)
+  @Patch('expense-claims/:claimId/partner-accept')
+  @Roles(UserRole.PARTNER)
   @ApiOperation({
     summary:
-      'Provider accepts the costs (amounts may change) and sends them to an admin',
+      'Partner accepts the costs (amounts may change) and sends them to an admin',
   })
-  providerAccept(
+  partnerAccept(
     @Param('claimId', new ParseUUIDPipe()) claimId: string,
     @Body() dto: ApproveExpenseClaimDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.claims.providerAccept(claimId, dto, req.user);
+    return this.claims.partnerAccept(claimId, dto, req.user);
   }
 
-  @Patch('expense-claims/:claimId/provider-return')
-  @Roles(UserRole.PROVIDER)
+  @Patch('expense-claims/:claimId/partner-return')
+  @Roles(UserRole.PARTNER)
   @ApiOperation({
-    summary: "Provider sends the technician's costs back to them with a note",
+    summary: "Partner sends the specialist's costs back to them with a note",
   })
-  providerReturn(
+  partnerReturn(
     @Param('claimId', new ParseUUIDPipe()) claimId: string,
     @Body() dto: RejectExpenseClaimDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.claims.providerReturn(claimId, dto.note, req.user);
+    return this.claims.partnerReturn(claimId, dto.note, req.user);
   }
 
   @Patch('expense-claims/:claimId/resubmit')
-  @Roles(UserRole.TECHNICIAN)
+  @Roles(UserRole.SPECIALIST)
   @ApiOperation({
     summary:
-      'Technician changes the costs the provider sent back and sends them again',
+      'Specialist changes the costs the partner sent back and sends them again',
   })
   resubmit(
     @Param('claimId', new ParseUUIDPipe()) claimId: string,

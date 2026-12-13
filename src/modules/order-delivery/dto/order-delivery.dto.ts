@@ -12,7 +12,7 @@ export class AddOrderDeliveryDto {
   @MaxLength(MAX_DELIVERY_LINK)
   link!: string;
 
-  /** What was delivered, in the provider's own words. */
+  /** What was delivered, in the partner's own words. */
   @ApiPropertyOptional({ example: 'লোগোর সোর্স ফাইল ও PNG দেওয়া হয়েছে।' })
   @IsOptional()
   @IsString()

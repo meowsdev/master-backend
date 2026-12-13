@@ -3,8 +3,8 @@ import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-c
 import { AUTO_APPROVER } from './auto-approver';
 
 /*
- * A provider's auto-approval (admin's toggle, off by default): hold / cancel requests and job costs that waited an
- * hour for an admin are approved on their own. Only for providers with the toggle on (the query filters on it).
+ * A partner's auto-approval (admin's toggle, off by default): hold / cancel requests and job costs that waited an
+ * hour for an admin are approved on their own. Only for partners with the toggle on (the query filters on it).
  */
 
 const NOW = new Date('2026-12-05T12:00:00Z');
@@ -17,15 +17,15 @@ describe('auto-approving hold / cancel requests', () => {
     return { service, prisma, approve };
   }
 
-  it("looks only at requests an hour old, of providers with auto-approval on, and never a customer's", async () => {
+  it("looks only at requests an hour old, of partners with auto-approval on, and never a client's", async () => {
     const { service, prisma } = build([]);
     await service.autoApproveDueRequests(NOW);
     expect(prisma.orderStatusRequest.findMany.mock.calls[0][0].where).toEqual({
       state: 'PENDING',
-      // A customer's own cancel request always waits for staff (owner, 2026-12-10).
-      requestedByRole: { not: 'CUSTOMER' },
+      // A client's own cancel request always waits for staff (owner, 2026-12-10).
+      requestedByRole: { not: 'CLIENT' },
       createdAt: { lte: new Date('2026-12-05T11:00:00Z') },
-      order: { provider: { autoApproveRequests: true } },
+      order: { partner: { autoApproveRequests: true } },
     });
   });
 
@@ -40,7 +40,7 @@ describe('auto-approving hold / cancel requests', () => {
   it('saves no user id for the auto-approver', async () => {
     const prisma = {
       orderStatusRequest: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'r1', orderId: 'o1', toStatus: null, onHold: true, reason: 'parts late', customerPaid: null, requestedById: 'prov', requestedByRole: 'PROVIDER' }),
+        findUnique: jest.fn().mockResolvedValue({ id: 'r1', orderId: 'o1', toStatus: null, onHold: true, reason: 'parts late', clientPaid: null, requestedById: 'prov', requestedByRole: 'PARTNER' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn(),
       },
@@ -72,13 +72,13 @@ describe('auto-approving job costs', () => {
     await expect(service.autoApproveDue(NOW)).resolves.toBe(1);
     expect(approve).toHaveBeenCalledWith('old', { items }, AUTO_APPROVER);
     expect(approve).not.toHaveBeenCalledWith('new', expect.anything(), expect.anything());
-    expect(prisma.orderExpenseClaim.findMany.mock.calls[0][0].where).toEqual({ status: 'PENDING', order: { provider: { autoApproveRequests: true } } });
+    expect(prisma.orderExpenseClaim.findMany.mock.calls[0][0].where).toEqual({ status: 'PENDING', order: { partner: { autoApproveRequests: true } } });
   });
 
-  it("counts a technician's costs from when the provider passed them on", async () => {
+  it("counts a specialist's costs from when the partner passed them on", async () => {
     const history = [
       { action: 'SUBMITTED', at: '2026-12-05T09:00:00Z' },
-      { action: 'PROVIDER_ACCEPTED', at: '2026-12-05T11:30:00Z' },
+      { action: 'PARTNER_ACCEPTED', at: '2026-12-05T11:30:00Z' },
     ];
     const { service, approve } = build([{ id: 'c1', items: [], history, createdAt: new Date('2026-12-05T09:00:00Z') }]);
     await service.autoApproveDue(NOW);

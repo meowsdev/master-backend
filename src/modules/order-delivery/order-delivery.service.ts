@@ -21,7 +21,7 @@ import { OrderCompletionService } from '../order-completion/order-completion.ser
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { isOrderStaff } from '../auth/role-policy';
 import { AddOrderDeliveryDto, MAX_DELIVERY_LINK } from './dto/order-delivery.dto';
-import { assertOnOrder, isOrderCustomer, isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
+import { assertOnOrder, isOrderClient, isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
 import { loadOrderOrThrow } from '../../common/load-order';
 
 interface Actor {
@@ -52,7 +52,7 @@ const DELIVERABLE_STATUSES: OrderStatus[] = [
 export const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value.trim());
 
 /**
- * The link is open once the order is paid in full. Until then the customer sees that the delivery arrived, with the
+ * The link is open once the order is paid in full. Until then the client sees that the delivery arrived, with the
  * note and the time, but not the link itself (owner, 2026-12-12: "পেমেন্ট কমপ্লিট না করা পর্যন্ত ইউজার সেটার
  * অ্যাক্সেস পাবে না").
  */
@@ -62,8 +62,8 @@ export const isDeliveryPaid = (order: {
 }) => order.paymentStatus === PaymentStatus.PAID || Number(order.dueAmount) <= 0;
 
 /**
- * Digital work is handed over as a link. The provider (or the technician on the order, or staff) sends it; whoever is
- * on the order sees that it arrived. Only the customer's view is locked: everyone working on the order, and staff,
+ * Digital work is handed over as a link. The partner (or the specialist on the order, or staff) sends it; whoever is
+ * on the order sees that it arrived. Only the client's view is locked: everyone working on the order, and staff,
  * always see the link. Home & Field orders never use this: they are finished on site.
  */
 @Injectable()
@@ -90,7 +90,7 @@ export class OrderDeliveryService {
     });
     const isLocked = this.isLockedFor(order, actor);
     return {
-      /** True only for the customer of an unpaid order: the links are hidden but the deliveries are not. */
+      /** True only for the client of an unpaid order: the links are hidden but the deliveries are not. */
       isLocked,
       dueAmount: Number(order.dueAmount),
       canAdd: this.mayAdd(order, actor),
@@ -104,12 +104,12 @@ export class OrderDeliveryService {
     };
   }
 
-  /** The provider / technician on the order (or staff) hands the finished work over. */
+  /** The partner / specialist on the order (or staff) hands the finished work over. */
   async add(orderId: string, dto: AddOrderDeliveryDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
     if (!this.mayAdd(order, actor))
       throw new ForbiddenException(
-        'Only the provider or technician handling this order can deliver the work',
+        'Only the partner or specialist handling this order can deliver the work',
       );
     if (!DELIVERABLE_STATUSES.includes(order.orderStatus))
       throw new BadRequestException(
@@ -126,23 +126,23 @@ export class OrderDeliveryService {
       select: { id: true, note: true, createdAt: true },
     });
     this.announce(order, actor.id);
-    // Sending the work is the completion request on a digital order: the customer then pays from the card, and
+    // Sending the work is the completion request on a digital order: the client then pays from the card, and
     // that payment completes the order (owner, 2026-12-12).
     await this.askForPayment(order, actor);
     return created;
   }
 
   /**
-   * Digital only: the worker handed the work over, so the order starts waiting for the customer's online payment
+   * Digital only: the worker handed the work over, so the order starts waiting for the client's online payment
    * (the same state "কাজ শেষ" puts it in). Best effort — the link is saved either way: staff sending a link do not
-   * complete anybody's work, an order already waiting stays as it is, and an unverified customer, an open revision
+   * complete anybody's work, an order already waiting stays as it is, and an unverified client, an open revision
    * or a price still being agreed simply leave the order running, to be finished the usual way.
    */
   private async askForPayment(order: LoadedOrder, actor: Actor) {
     if (!this.completion) return;
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) return;
     if (!isWorkingPartner(order, actor)) return;
-    // Already paid for once: this is the 7-day warranty, which the provider closes with "Revision Done".
+    // Already paid for once: this is the 7-day warranty, which the partner closes with "Revision Done".
     if (order.completedAt) return;
     try {
       // The work was sent back before it was accepted and has now been redone: that revision is over.
@@ -204,7 +204,7 @@ export class OrderDeliveryService {
   private announce(order: LoadedOrder, exceptUserId: string) {
     const due = Number(order.dueAmount);
     void this.notifier?.notifyOrder(order.id, {
-      to: ['CUSTOMER', 'COUNSELOR'],
+      to: ['CLIENT', 'COUNSELOR'],
       text: 'কাজের ফাইল / লিঙ্ক পাঠানো হয়েছে',
       body: isDeliveryPaid(order)
         ? 'লিঙ্কটি চ্যাট থেকে খুলতে পারবেন।'
@@ -224,8 +224,8 @@ export class OrderDeliveryService {
 
   private isLockedFor(order: LoadedOrder, actor: Actor) {
     if (isDeliveryPaid(order)) return false;
-    // Everyone working on the order, and staff, see their own work; only the customer waits for the payment.
-    return isOrderCustomer(order, actor) && !isOrderStaff(actor.role);
+    // Everyone working on the order, and staff, see their own work; only the client waits for the payment.
+    return isOrderClient(order, actor) && !isOrderStaff(actor.role);
   }
 
   private mayAdd(order: LoadedOrder, actor: Actor) {

@@ -4,8 +4,8 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import {
   PlatformOrderCommissionDto,
-  ProviderOrderChargeDto,
-} from './dto/provider-order-charge.dto';
+  PartnerOrderChargeDto,
+} from './dto/partner-order-charge.dto';
 import { PlatformSettingsService } from './platform-settings.service';
 import { Auth } from '../auth/decorators/auth.decorator';
 
@@ -16,33 +16,33 @@ export class PlatformSettingsController {
   constructor(private readonly settings: PlatformSettingsService) {}
 
   @CounselorMay('canViewEarnings', 'canSetCommission')
-  @Get('provider-order-charge')
+  @Get('partner-order-charge')
   @ApiOperation({
     summary:
-      'ADMIN: the charge on orders providers create for their own customers',
+      'ADMIN: the charge on orders partners create for their own clients',
   })
-  getProviderOrderCharge() {
-    return this.settings.getProviderOrderCharge();
+  getPartnerOrderCharge() {
+    return this.settings.getPartnerOrderCharge();
   }
 
   @CounselorMay('canSetCommission')
-  @Patch('provider-order-charge')
+  @Patch('partner-order-charge')
   @ApiOperation({
     summary:
       'ADMIN: turn that charge on or off and set its percent (new orders only)',
   })
-  setProviderOrderCharge(
-    @Body() dto: ProviderOrderChargeDto,
+  setPartnerOrderCharge(
+    @Body() dto: PartnerOrderChargeDto,
     @Req() req: { user: { id: string } },
   ) {
-    return this.settings.setProviderOrderCharge(dto, req.user.id);
+    return this.settings.setPartnerOrderCharge(dto, req.user.id);
   }
 
   @CounselorMay('canViewEarnings', 'canSetCommission')
   @Get('platform-order-commission')
   @ApiOperation({
     summary:
-      'ADMIN: the global commission on orders from the platform (providers without their own rate)',
+      'ADMIN: the global commission on orders from the platform (partners without their own rate)',
   })
   getPlatformOrderCommission() {
     return this.settings.getPlatformOrderCommission();

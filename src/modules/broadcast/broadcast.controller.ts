@@ -21,7 +21,7 @@ import {
 } from './dto/broadcast.dto';
 import { Auth } from '../auth/decorators/auth.decorator';
 
-/** Admin only: offers and notices to many customers, providers and technicians at once. */
+/** Admin only: offers and notices to many clients, partners and specialists at once. */
 @ApiTags('Broadcasts')
 @Auth([UserRole.ADMIN], 'canSendBroadcasts')
 @Controller('broadcasts')
@@ -45,7 +45,7 @@ export class BroadcastController {
       AUDIENCE_ROLES as readonly string[]
     ).includes(role ?? '')
       ? (role as AudienceRole)
-      : 'CUSTOMER';
+      : 'CLIENT';
     const verify: Verification = (VERIFICATIONS as readonly string[]).includes(
       verification ?? '',
     )

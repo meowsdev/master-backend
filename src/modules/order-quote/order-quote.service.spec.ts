@@ -15,15 +15,15 @@ const order = (overrides: Record<string, unknown> = {}) => ({
   id: 'o1',
   orderStatus: 'ACCEPTED',
   isPricePending: true,
-  // A customer's own custom order unless a test says otherwise.
-  createdByRole: 'CUSTOMER',
+  // A client's own custom order unless a test says otherwise.
+  createdByRole: 'CLIENT',
   isOnHold: false,
   holdReason: null,
   advancePaid: 0,
   commissionRate: 12,
-  customer: { userId: 'cust' },
-  provider: { userId: 'prov' },
-  technician: null,
+  client: { userId: 'cust' },
+  partner: { userId: 'prov' },
+  specialist: null,
   ...overrides,
 });
 
@@ -60,16 +60,16 @@ function setup(
 }
 
 describe('OrderQuoteService', () => {
-  const provider = { id: 'prov', role: 'PROVIDER' as never };
-  const customer = { id: 'cust', role: 'CUSTOMER' as never };
+  const partner = { id: 'prov', role: 'PARTNER' as never };
+  const client = { id: 'cust', role: 'CLIENT' as never };
   const items = [
     { label: 'Labour', amount: 1500 },
     { label: 'Parts', amount: 500 },
   ];
 
-  it('lets the provider price an accepted custom order, replacing an unanswered price', async () => {
+  it('lets the partner price an accepted custom order, replacing an unanswered price', async () => {
     const { service, tx } = setup();
-    const created = await service.send('o1', { items }, provider);
+    const created = await service.send('o1', { items }, partner);
     expect(created).toMatchObject({ totalAmount: 2000, requestedById: 'prov' });
     expect(tx.orderQuote.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -79,27 +79,27 @@ describe('OrderQuoteService', () => {
     );
   });
 
-  it('refuses a price from anyone else, for a priced order, or before the provider takes it', async () => {
+  it('refuses a price from anyone else, for a priced order, or before the partner takes it', async () => {
     await expect(
-      setup().service.send('o1', { items }, customer),
+      setup().service.send('o1', { items }, client),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
       setup(order({ isPricePending: false })).service.send(
         'o1',
         { items },
-        provider,
+        partner,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       setup(order({ orderStatus: 'PENDING' })).service.send(
         'o1',
         { items },
-        provider,
+        partner,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('on a timed order, the provider prices only after "arrived"; untimed orders and admins are not held', async () => {
+  it('on a timed order, the partner prices only after "arrived"; untimed orders and admins are not held', async () => {
     const visit = {
       isTimed: true,
       arrivedAt: null,
@@ -109,13 +109,13 @@ describe('OrderQuoteService', () => {
       },
     };
     await expect(
-      setup(order(visit)).service.send('o1', { items }, provider),
+      setup(order(visit)).service.send('o1', { items }, partner),
     ).rejects.toThrow('পৌঁছেছি');
     await expect(
       setup(order({ ...visit, arrivedAt: new Date() })).service.send(
         'o1',
         { items },
-        provider,
+        partner,
       ),
     ).resolves.toMatchObject({ totalAmount: 2000 });
     // Old (untimed) order, or one without a readable visit time: as before.
@@ -123,14 +123,14 @@ describe('OrderQuoteService', () => {
       setup(order({ ...visit, isTimed: false })).service.send(
         'o1',
         { items },
-        provider,
+        partner,
       ),
     ).resolves.toMatchObject({ totalAmount: 2000 });
     await expect(
       setup(order({ ...visit, bookingDetail: null })).service.send(
         'o1',
         { items },
-        provider,
+        partner,
       ),
     ).resolves.toMatchObject({ totalAmount: 2000 });
     // An admin edits a quotation's price without visiting.
@@ -143,9 +143,9 @@ describe('OrderQuoteService', () => {
     ).resolves.toMatchObject({ totalAmount: 2000 });
   });
 
-  it('prices the order when the customer accepts', async () => {
+  it('prices the order when the client accepts', async () => {
     const { service, tx } = setup();
-    await service.respond('q1', 'ACCEPTED', customer);
+    await service.respond('q1', 'ACCEPTED', client);
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: 'o1' },
       // The order's own commission percent (12%), not the default.
@@ -153,21 +153,21 @@ describe('OrderQuoteService', () => {
     });
   });
 
-  it('cancels the order when the customer rejects', async () => {
+  it('cancels the order when the client rejects', async () => {
     const { service, tx } = setup();
-    await service.respond('q1', 'REJECTED', customer);
+    await service.respond('q1', 'REJECTED', client);
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: 'o1' },
       data: { orderStatus: 'CANCELLED' },
     });
   });
 
-  it('answers only once and only as the customer', async () => {
+  it('answers only once and only as the client', async () => {
     await expect(
-      setup(order(), undefined, 0).service.respond('q1', 'ACCEPTED', customer),
+      setup(order(), undefined, 0).service.respond('q1', 'ACCEPTED', client),
     ).rejects.toBeInstanceOf(ConflictException);
     await expect(
-      setup().service.respond('q1', 'ACCEPTED', provider),
+      setup().service.respond('q1', 'ACCEPTED', partner),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -188,7 +188,7 @@ describe('OrderQuoteService', () => {
     const admin = { id: 'adm', role: 'ADMIN' as never };
     const quotation = (overrides: Record<string, unknown> = {}) =>
       order({
-        createdByRole: 'PROVIDER',
+        createdByRole: 'PARTNER',
         orderStatus: 'IN_PROGRESS',
         ...overrides,
       });
@@ -216,11 +216,11 @@ describe('OrderQuoteService', () => {
       ).toThrow(BadRequestException);
     });
 
-    it("lets an admin edit the price once a provider took the order, but not on a customer's own custom order", async () => {
+    it("lets an admin edit the price once a partner took the order, but not on a client's own custom order", async () => {
       await expect(
         setup(quotation()).service.send('o1', { items }, admin),
       ).resolves.toMatchObject({ totalAmount: 2000 });
-      // Before a provider takes it there is no chat yet, so no one changes the price.
+      // Before a partner takes it there is no chat yet, so no one changes the price.
       await expect(
         setup(
           quotation({ createdByRole: 'ADMIN', orderStatus: 'PENDING' }),
@@ -229,11 +229,11 @@ describe('OrderQuoteService', () => {
       await expect(
         setup(order()).service.send('o1', { items }, admin),
       ).rejects.toBeInstanceOf(ForbiddenException);
-      // The stand-in provider of a pending order cannot price it.
+      // The stand-in partner of a pending order cannot price it.
       await expect(
         setup(
           quotation({ createdByRole: 'ADMIN', orderStatus: 'PENDING' }),
-        ).service.send('o1', { items }, provider),
+        ).service.send('o1', { items }, partner),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -241,7 +241,7 @@ describe('OrderQuoteService', () => {
       const capped = (row: ReturnType<typeof order>, count: number) => {
         const env = setup(row);
         env.prisma.orderQuote.count.mockResolvedValue(count);
-        return env.service.send('o1', { items }, provider);
+        return env.service.send('o1', { items }, partner);
       };
       await expect(capped(quotation(), 9)).resolves.toBeDefined();
       await expect(capped(quotation(), 10)).rejects.toBeInstanceOf(
@@ -252,20 +252,20 @@ describe('OrderQuoteService', () => {
       );
     });
 
-    it('lifts the 72-hour hold when a new price is sent or the customer accepts, and only that hold', async () => {
+    it('lifts the 72-hour hold when a new price is sent or the client accepts, and only that hold', async () => {
       const autoHeld = quotation({
         isOnHold: true,
         holdReason: QUOTATION_AUTO_HOLD_REASON,
       });
       const sent = setup(autoHeld);
-      await sent.service.send('o1', { items }, provider);
+      await sent.service.send('o1', { items }, partner);
       expect(sent.tx.order.update).toHaveBeenCalledWith({
         where: { id: 'o1' },
         data: { isOnHold: false, holdReason: null, heldAt: null },
       });
 
       const accepted = setup(autoHeld);
-      await accepted.service.respond('q1', 'ACCEPTED', customer);
+      await accepted.service.respond('q1', 'ACCEPTED', client);
       const [[acceptArgs]] = accepted.tx.order.update.mock.calls as [
         [{ data: Record<string, unknown> }],
       ];
@@ -275,9 +275,9 @@ describe('OrderQuoteService', () => {
       });
 
       const heldByAdmin = setup(
-        quotation({ isOnHold: true, holdReason: 'Customer away' }),
+        quotation({ isOnHold: true, holdReason: 'Client away' }),
       );
-      await heldByAdmin.service.send('o1', { items }, provider);
+      await heldByAdmin.service.send('o1', { items }, partner);
       expect(heldByAdmin.tx.order.update).not.toHaveBeenCalled();
     });
 
@@ -295,7 +295,7 @@ describe('OrderQuoteService', () => {
       expect(query.where).toMatchObject({
         isPricePending: true,
         isOnHold: false,
-        createdByRole: { in: ['PROVIDER', 'ADMIN'] },
+        createdByRole: { in: ['PARTNER', 'ADMIN'] },
       });
       const [[write]] = updateMany.mock.calls as [
         [{ data: Record<string, unknown> }],
@@ -314,7 +314,7 @@ describe('OrderQuoteService', () => {
 describe('OrderQuoteService.autoAcceptUnverifiedQuotes', () => {
   const now = new Date('2026-12-07T12:00:00Z');
 
-  it('accepts a price an unverified customer left 15 minutes, as if they pressed Accept', async () => {
+  it('accepts a price an unverified client left 15 minutes, as if they pressed Accept', async () => {
     const { service, prisma, tx } = setup(order({ isOnHold: true, holdReason: QUOTATION_AUTO_HOLD_REASON, isTimed: false }));
     (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
 
@@ -322,16 +322,16 @@ describe('OrderQuoteService.autoAcceptUnverifiedQuotes', () => {
 
     const query = (prisma.orderQuote as Record<string, jest.Mock>).findMany.mock.calls[0][0];
     expect(query.where.createdAt.lte).toEqual(new Date(now.getTime() - UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES * 60_000));
-    expect(query.where.order.customer).toEqual({ user: { isVerified: false } });
+    expect(query.where.order.client).toEqual({ user: { isVerified: false } });
     expect(tx.orderQuote.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ id: 'q1', status: 'PENDING', order: { customer: { user: { isVerified: false } } } }), data: { status: 'ACCEPTED', respondedAt: now } }),
+      expect.objectContaining({ where: expect.objectContaining({ id: 'q1', status: 'PENDING', order: { client: { user: { isVerified: false } } } }), data: { status: 'ACCEPTED', respondedAt: now } }),
     );
     const data = tx.order.update.mock.calls[0][0].data;
     expect(data).toMatchObject(acceptedQuotePrices(2000, 0, 12));
     expect(data).toMatchObject({ isOnHold: false, holdReason: null });
   });
 
-  it('leaves it when the customer answered or verified in between', async () => {
+  it('leaves it when the client answered or verified in between', async () => {
     const { service, prisma, tx } = setup(order(), { id: 'q1', orderId: 'o1', totalAmount: 2000 }, 0);
     (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
     await expect(service.autoAcceptUnverifiedQuotes(now)).resolves.toBe(0);

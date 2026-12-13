@@ -7,10 +7,10 @@ import { LocationsService } from '../locations/locations.service';
 import { OrderOrigin, OrdersService } from '../orders/orders.service';
 import { AreaNotCoveredException } from '../orders/area-not-covered.exception';
 import { UnservedOrderDraft, UnservedOrderRequestsService } from '../unserved-order-requests/unserved-order-requests.service';
-import { AdminCustomOrderDto, QuotationOrderDto, AdminPlaceCartOrderDto, AdminPlaceOrderDto, CustomerCustomOrderDto, OrderPlaceFieldsDto, PlaceCartOrderDto, PlaceOrderDto, QuoteCartDto, QuoteOrderDto } from './dto/place-order.dto';
+import { AdminCustomOrderDto, QuotationOrderDto, AdminPlaceCartOrderDto, AdminPlaceOrderDto, ClientCustomOrderDto, OrderPlaceFieldsDto, PlaceCartOrderDto, PlaceOrderDto, QuoteCartDto, QuoteOrderDto } from './dto/place-order.dto';
 import { ensureCustomService } from './custom-service';
 import { assertQuoteHasNoPhoneNumber, buildQuoteItems } from '../order-quote/order-quote.service';
-import { kycAllowsOrders } from '../provider-kyc/kyc-rules';
+import { kycAllowsOrders } from '../partner-kyc/kyc-rules';
 import { ensureCategoryCustomService } from '../catalog/catalog-custom';
 import { calculateCartQuote, calculateQuote, PriceLine, PricedAnswer } from './order-pricing';
 import { assertValidSchedule, dhakaToday, TIME_SLOTS } from './order-schedule';
@@ -48,8 +48,8 @@ export class OrderPlacementService {
   ) {}
 
   /**
-   * Creates the order; when no provider covers its area, keeps the request for staff (it is not an order) and
-   * still refuses it, with the saved request's id, so the customer is told we will let them know.
+   * Creates the order; when no partner covers its area, keeps the request for staff (it is not an order) and
+   * still refuses it, with the saved request's id, so the client is told we will let them know.
    */
   private async createOrder(create: () => ReturnType<OrdersService['create']>, draft: () => UnservedOrderDraft) {
     try {
@@ -117,41 +117,41 @@ export class OrderPlacementService {
   }
 
   /**
-   * An admin books on behalf of a customer. The number is the customer's identity: an existing customer is
-   * reused, a new number becomes a customer account (no name needed; they can sign in later with OTP). The
+   * An admin books on behalf of a client. The number is the client's identity: an existing client is
+   * reused, a new number becomes a client account (no name needed; they can sign in later with OTP). The
    * order then goes through exactly the same pricing, area matching and dispatch as one placed in the app.
    */
-  async placeOrderForCustomer(dto: AdminPlaceOrderDto, origin: OrderOrigin) {
-    const { customerPhone, customerName, ...order } = dto;
-    const customerId = await this.resolveCustomerForAdmin(customerPhone, customerName);
-    return this.placeOrder(order, { id: customerId, role: UserRole.CUSTOMER }, origin);
+  async placeOrderForClient(dto: AdminPlaceOrderDto, origin: OrderOrigin) {
+    const { clientPhone, clientName, ...order } = dto;
+    const clientId = await this.resolveClientForAdmin(clientPhone, clientName);
+    return this.placeOrder(order, { id: clientId, role: UserRole.CLIENT }, origin);
   }
 
   /**
-   * Who is booking for a customer by phone number: a staff member (the order is dispatched as usual), or a
-   * provider for their own customer (the order is theirs at once, charged by the admin's provider-order rule).
+   * Who is booking for a client by phone number: a staff member (the order is dispatched as usual), or a
+   * partner for their own client (the order is theirs at once, charged by the admin's partner-order rule).
    */
   async originFor(user: { id: string; role: UserRole }): Promise<OrderOrigin> {
-    if (user.role === UserRole.TECHNICIAN) return this.technicianOrigin(user.id);
-    if (user.role !== UserRole.PROVIDER) return { createdByRole: OrderCreator.ADMIN, createdById: user.id };
-    const provider = await this.prisma.providerProfile.findUnique({ where: { userId: user.id }, select: { id: true, kycGraceUntil: true, isAutoVerified: true, kyc: { select: { status: true } } } });
-    if (!provider) throw new BadRequestException('Provider profile not found');
-    // Same rule as getting offers: verified, or still in the grace period of a provider from before KYC.
-    if (!kycAllowsOrders(provider)) throw new ForbiddenException('Complete your verification (KYC) and wait for approval before creating orders');
-    return { createdByRole: OrderCreator.PROVIDER, createdById: user.id, ownProviderId: provider.id };
+    if (user.role === UserRole.SPECIALIST) return this.specialistOrigin(user.id);
+    if (user.role !== UserRole.PARTNER) return { createdByRole: OrderCreator.ADMIN, createdById: user.id };
+    const partner = await this.prisma.partnerProfile.findUnique({ where: { userId: user.id }, select: { id: true, kycGraceUntil: true, isAutoVerified: true, kyc: { select: { status: true } } } });
+    if (!partner) throw new BadRequestException('Partner profile not found');
+    // Same rule as getting offers: verified, or still in the grace period of a partner from before KYC.
+    if (!kycAllowsOrders(partner)) throw new ForbiddenException('Complete your verification (KYC) and wait for approval before creating orders');
+    return { createdByRole: OrderCreator.PARTNER, createdById: user.id, ownPartnerId: partner.id };
   }
 
   /**
-   * A technician creates an order for the provider they work under: it is that provider's own order (theirs at once,
-   * charged by the provider-order rule, only while the provider may take orders) with this technician on it. Recorded
-   * as made by the provider's side (there is no TECHNICIAN creator), with the technician's account as its creator.
+   * A specialist creates an order for the partner they work under: it is that partner's own order (theirs at once,
+   * charged by the partner-order rule, only while the partner may take orders) with this specialist on it. Recorded
+   * as made by the partner's side (there is no SPECIALIST creator), with the specialist's account as its creator.
    */
-  private async technicianOrigin(userId: string): Promise<OrderOrigin> {
-    const technician = await this.prisma.technicianProfile.findUnique({
+  private async specialistOrigin(userId: string): Promise<OrderOrigin> {
+    const specialist = await this.prisma.specialistProfile.findUnique({
       where: { userId },
       select: {
         id: true,
-        providerAgency: {
+        partnerAgency: {
           select: {
             id: true,
             kycGraceUntil: true,
@@ -161,46 +161,46 @@ export class OrderPlacementService {
         },
       },
     });
-    const provider = technician?.providerAgency;
-    if (!technician || !provider)
+    const partner = specialist?.partnerAgency;
+    if (!specialist || !partner)
       throw new ForbiddenException(
-        "You are not in a provider's team, so you cannot create orders",
+        "You are not in a partner's team, so you cannot create orders",
       );
-    if (!kycAllowsOrders(provider))
+    if (!kycAllowsOrders(partner))
       throw new ForbiddenException(
-        'Your provider must complete verification (KYC) before orders can be created',
+        'Your partner must complete verification (KYC) before orders can be created',
       );
     return {
-      createdByRole: OrderCreator.PROVIDER,
+      createdByRole: OrderCreator.PARTNER,
       createdById: userId,
-      ownProviderId: provider.id,
-      technicianId: technician.id,
+      ownPartnerId: partner.id,
+      specialistId: specialist.id,
     };
   }
 
   /**
    * An admin books a service that is not in the catalog: they type the main service, the sub-service, the
    * details and the price. The order hangs off the hidden custom service, keeps the typed names on its booking
-   * detail (every order screen shows those), and is offered to every available provider in the area.
+   * detail (every order screen shows those), and is offered to every available partner in the area.
    */
-  async placeCustomOrderForCustomer(dto: AdminCustomOrderDto, origin: OrderOrigin) {
+  async placeCustomOrderForClient(dto: AdminCustomOrderDto, origin: OrderOrigin) {
     const mainServiceName = dto.mainServiceName.trim();
     const subServiceName = dto.subServiceName.trim();
     if (!mainServiceName || !subServiceName) throw new BadRequestException('Write the main service and the sub-service');
-    // Providers read all of these, so none may carry a phone number.
+    // Partners read all of these, so none may carry a phone number.
     [mainServiceName, subServiceName, dto.description].forEach((text) => assertNoPhoneNumber(text));
     // A digital custom order is delivered online: no district, no upazila, no address (owner, 2026-12-12).
     const category = dto.categoryId ? await this.categoryOrFail(dto.categoryId) : null;
     const isDigital = category?.kind === ServiceKind.DIGITAL;
     const place = this.resolvePlace(dto, isDigital);
-    // Staff's Unassigned order (owner, 2026-12-08): nobody is asked. HOLD waits for a follow-up with the customer, then
-    // staff send it to a provider (choosing the visit's day there); CANCELLED is kept as a cancelled order.
+    // Staff's Unassigned order (owner, 2026-12-08): nobody is asked. HOLD waits for a follow-up with the client, then
+    // staff send it to a partner (choosing the visit's day there); CANCELLED is kept as a cancelled order.
     const unassigned = dto.unassignedStatus;
-    if (unassigned && origin.ownProviderId) throw new BadRequestException('Only staff can keep an order without a provider');
+    if (unassigned && origin.ownPartnerId) throw new BadRequestException('Only staff can keep an order without a partner');
     const reason = dto.unassignedReason?.trim();
     if (unassigned === 'CANCELLED' && (!reason || reason.length < 3)) throw new BadRequestException('Write why the order is cancelled');
     // The booking row needs a day and slot. An Unassigned order has no visit yet, so it holds a stand-in (the follow-up,
-    // or today for a cancelled one) until staff choose the real one when sending it to a provider.
+    // or today for a cancelled one) until staff choose the real one when sending it to a partner.
     let schedule: { date: string; slot: string };
     let followUpAt: Date | undefined;
     if (unassigned === 'HOLD') {
@@ -217,18 +217,18 @@ export class OrderPlacementService {
     }
 
     // A catalog main service (the Services tab's Custom card): the order is that service's custom request, like a
-    // customer's own (its chat tab, its providers). Without one: the hidden custom service, offered to everyone.
+    // client's own (its chat tab, its partners). Without one: the hidden custom service, offered to everyone.
     const categoryServiceId = category ? await ensureCategoryCustomService(this.prisma, category.id) : null;
 
-    const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
+    const clientId = await this.resolveClientForAdmin(dto.clientPhone, dto.clientName);
     const serviceId = categoryServiceId ?? (await ensureCustomService(this.prisma));
     const location = this.serviceLocationOf(place, isDigital);
-    // No price given: like a customer's custom order, it waits for the price the provider sends after the visit.
+    // No price given: like a client's custom order, it waits for the price the partner sends after the visit.
     const isPricePending = dto.price === undefined;
     const price = dto.price ?? 0;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: price }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(unassigned ? { unassigned: { status: unassigned, reason: reason || 'প্রোভাইডার পরে ঠিক করা হবে', followUpAt } } : {}) }),
-      () => ({ ...this.draftPlace({ ...dto, ...place, scheduledDate: schedule.date, timeSlot: schedule.slot }, customerId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
+      () => this.orders.create({ serviceId, originalPrice: price }, { id: clientId, role: UserRole.CLIENT }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(unassigned ? { unassigned: { status: unassigned, reason: reason || 'পার্টনার পরে ঠিক করা হবে', followUpAt } } : {}) }),
+      () => ({ ...this.draftPlace({ ...dto, ...place, scheduledDate: schedule.date, timeSlot: schedule.slot }, clientId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 
     const priceLine = { label: subServiceName, unitPrice: price, count: 1, amount: price };
@@ -266,7 +266,7 @@ export class OrderPlacementService {
         }),
       ]);
     } catch (error) {
-      // Never leave a priced order behind without the details the provider needs.
+      // Never leave a priced order behind without the details the partner needs.
       await this.prisma.order.delete({ where: { id: order.id } });
       throw error;
     }
@@ -281,46 +281,46 @@ export class OrderPlacementService {
       }
     }
 
-    // An online job has no address to remember on the customer's profile.
-    if (!isDigital) await this.rememberAddress(customerId, place);
+    // An online job has no address to remember on the client's profile.
+    if (!isDigital) await this.rememberAddress(clientId, place);
     return { order, quote: { lines: priceLines, total: price } };
   }
 
   /**
-   * The customer an admin books for. The number is their identity: an existing customer is reused (found
-   * however the number was stored: +880..., 880..., 01...), a new number becomes a customer account.
+   * The client an admin books for. The number is their identity: an existing client is reused (found
+   * however the number was stored: +880..., 880..., 01...), a new number becomes a client account.
    */
-  private async resolveCustomerForAdmin(customerPhone: string, customerName?: string) {
-    const customer = await this.findUserByPhone(customerPhone);
-    if (customer && customer.role !== UserRole.CUSTOMER) {
-      throw new BadRequestException(`This number belongs to a ${customer.role.toLowerCase()}, not a customer`);
+  private async resolveClientForAdmin(clientPhone: string, clientName?: string) {
+    const client = await this.findUserByPhone(clientPhone);
+    if (client && client.role !== UserRole.CLIENT) {
+      throw new BadRequestException(`This number belongs to a ${client.role.toLowerCase()}, not a client`);
     }
-    if (customer && customer.status !== 'ACTIVE') {
-      throw new BadRequestException('This customer is blocked or banned and cannot be ordered for');
+    if (client && client.status !== 'ACTIVE') {
+      throw new BadRequestException('This client is blocked or banned and cannot be ordered for');
     }
-    if (customer) return customer.id;
+    if (client) return client.id;
     const created = await this.prisma.user.create({
-      data: { mobileNumber: customerPhone, name: customerName?.trim() || null, role: UserRole.CUSTOMER, status: 'ACTIVE' },
+      data: { mobileNumber: clientPhone, name: clientName?.trim() || null, role: UserRole.CLIENT, status: 'ACTIVE' },
       select: { id: true },
     });
     return created.id;
   }
 
   /**
-   * Admin's New order form: who this number is, so the form fills in the customer's name and the place they
+   * Admin's New order form: who this number is, so the form fills in the client's name and the place they
    * use (their saved address, else their latest order's). `found: false` for a new number.
    */
-  async lookupCustomer(phone: string) {
+  async lookupClient(phone: string) {
     const user = await this.findUserByPhone(phone);
     if (!user) return { found: false as const };
 
     const base = { found: true as const, name: user.name, role: user.role, status: user.status };
-    if (user.role !== UserRole.CUSTOMER) return { ...base, districtId: null, upazilaId: null, addressDetail: null };
+    if (user.role !== UserRole.CLIENT) return { ...base, districtId: null, upazilaId: null, addressDetail: null };
 
     const [saved, lastOrder] = await Promise.all([
       this.prisma.userAddress.findFirst({ where: { userId: user.id, isDefault: true }, select: { addressText: true } }),
       this.prisma.orderBookingDetail.findFirst({
-        where: { order: { customer: { userId: user.id } } },
+        where: { order: { client: { userId: user.id } } },
         orderBy: { createdAt: 'desc' },
         select: { districtId: true, upazilaId: true, addressDetail: true },
       }),
@@ -346,16 +346,16 @@ export class OrderPlacementService {
   }
 
   /**
-   * The + button's Quotation (a provider or an admin): a custom order with no fixed price, made together with its
-   * first price (the quotation), item by item. A provider's is theirs and running at once; an admin's is offered to
-   * providers like any admin order. The customer talks it over in the order chat; the provider or an admin can edit
+   * The + button's Quotation (a partner or an admin): a custom order with no fixed price, made together with its
+   * first price (the quotation), item by item. A partner's is theirs and running at once; an admin's is offered to
+   * partners like any admin order. The client talks it over in the order chat; the partner or an admin can edit
    * the price (OrderQuoteService.send); accepting makes it the order's price, as for any custom order.
    */
   async placeQuotationOrder(dto: QuotationOrderDto, origin: OrderOrigin) {
     const mainServiceName = dto.mainServiceName.trim();
     const subServiceName = dto.subServiceName.trim();
     if (!mainServiceName || !subServiceName) throw new BadRequestException('Write the main service and the sub-service');
-    // Providers and the customer read all of these, so none may carry a phone number.
+    // Partners and the client read all of these, so none may carry a phone number.
     [mainServiceName, subServiceName, dto.description].forEach((text) => assertNoPhoneNumber(text));
     assertQuoteHasNoPhoneNumber(dto);
 
@@ -372,17 +372,17 @@ export class OrderPlacementService {
     // Checked before anything is saved: a quotation without a counted line has no price to accept.
     const { items, totalAmount } = buildQuoteItems(dto.items);
 
-    const customerId = await this.resolveCustomerForAdmin(dto.customerPhone, dto.customerName);
+    const clientId = await this.resolveClientForAdmin(dto.clientPhone, dto.clientName);
     // The chosen main service's own custom service, so a digital quotation is a digital order (its chat tab, its
-    // providers); without one, the hidden custom service as before.
+    // partners); without one, the hidden custom service as before.
     const serviceId = category
       ? await ensureCategoryCustomService(this.prisma, category.id)
       : await ensureCustomService(this.prisma);
     // A digital order is not matched by area at all (docs/digital-service.md).
     const location = this.serviceLocationOf(place, isDigital);
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: 0 }, { id: customerId, role: UserRole.CUSTOMER }, location, { origin, isPricePending: true }),
-      () => ({ ...this.draftPlace({ ...dto, ...place }, customerId, origin), serviceName: `Quotation: ${mainServiceName} · ${subServiceName}`, description: dto.description, lines: items, totalAmount }),
+      () => this.orders.create({ serviceId, originalPrice: 0 }, { id: clientId, role: UserRole.CLIENT }, location, { origin, isPricePending: true }),
+      () => ({ ...this.draftPlace({ ...dto, ...place }, clientId, origin), serviceName: `Quotation: ${mainServiceName} · ${subServiceName}`, description: dto.description, lines: items, totalAmount }),
     );
 
     try {
@@ -424,13 +424,13 @@ export class OrderPlacementService {
       throw error;
     }
 
-    // An online job has no address to remember on the customer's profile.
-    if (!isDigital) await this.rememberAddress(customerId, place);
+    // An online job has no address to remember on the client's profile.
+    if (!isDigital) await this.rememberAddress(clientId, place);
     return { order, quote: { lines: [], total: totalAmount } };
   }
 
   async placeOrder(dto: PlaceOrderDto, user: { id: string; role: UserRole }, origin?: OrderOrigin) {
-    // The provider reads this text, so it cannot carry the customer's phone number.
+    // The partner reads this text, so it cannot carry the client's phone number.
     assertNoPhoneNumber(dto.description);
     const { subService, quote } = await this.priceSelection(dto);
 
@@ -442,7 +442,7 @@ export class OrderPlacementService {
       throw new BadRequestException('Unsupported image attachment');
     }
 
-    // Reuses the order rules: provider matching and one active order per service.
+    // Reuses the order rules: partner matching and one active order per service.
     const order = await this.createOrder(
       () => this.orders.create({ serviceId: subService.id, originalPrice: quote.total }, user, this.serviceLocationOf(place, isDigital), { origin }),
       () => ({ ...this.draftPlace({ ...dto, ...place }, user.id, origin), categoryId: subService.categoryId, serviceId: subService.id, serviceName: subService.name, description: dto.description, lines: quote.lines, totalAmount: quote.total }),
@@ -483,20 +483,20 @@ export class OrderPlacementService {
         }),
       ]);
     } catch (error) {
-      // Never leave a priced order behind without the details the provider needs.
+      // Never leave a priced order behind without the details the partner needs.
       await this.prisma.order.delete({ where: { id: order.id } });
       throw error;
     }
 
-    // An online job has no address to remember on the customer's profile.
+    // An online job has no address to remember on the client's profile.
     if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote };
   }
 
   /**
-   * Keeps the place of the latest order on the customer's profile (district, upazila and the default saved
+   * Keeps the place of the latest order on the client's profile (district, upazila and the default saved
    * address), so the next Place Order form starts filled in. The order is already placed, so a failure
-   * here is only logged: the customer just types the address again next time.
+   * here is only logged: the client just types the address again next time.
    */
   private async rememberAddress(userId: string, place: OrderPlace) {
     const addressText = place.addressDetail.trim();
@@ -520,13 +520,13 @@ export class OrderPlacementService {
 
   /**
    * A cart of one main service's options becomes one order (one chat tab). Its first sub-service is the order's
-   * service for older screens; every option is an order item, and only providers offering all of them are asked.
+   * service for older screens; every option is an order item, and only partners offering all of them are asked.
    */
-  /** An admin orders a cart for a customer by phone number; then it is exactly the customer's own cart order. */
-  async placeCartOrderForCustomer(dto: AdminPlaceCartOrderDto, origin: OrderOrigin) {
-    const { customerPhone, customerName, ...cart } = dto;
-    const customerId = await this.resolveCustomerForAdmin(customerPhone, customerName);
-    return this.placeCartOrder(cart, { id: customerId, role: UserRole.CUSTOMER }, origin);
+  /** An admin orders a cart for a client by phone number; then it is exactly the client's own cart order. */
+  async placeCartOrderForClient(dto: AdminPlaceCartOrderDto, origin: OrderOrigin) {
+    const { clientPhone, clientName, ...cart } = dto;
+    const clientId = await this.resolveClientForAdmin(clientPhone, clientName);
+    return this.placeCartOrder(cart, { id: clientId, role: UserRole.CLIENT }, origin);
   }
 
   async placeCartOrder(dto: PlaceCartOrderDto, user: { id: string; role: UserRole }, origin?: OrderOrigin) {
@@ -563,21 +563,21 @@ export class OrderPlacementService {
         this.bookingDetail(order.id, dto, { subServiceId: serviceIds[0], subServiceName: title, quantity: quote.lines[0].count, description: dto.description, lines: quote.lines }, place),
       ]);
     } catch (error) {
-      // Never leave a priced order behind without the details the provider needs.
+      // Never leave a priced order behind without the details the partner needs.
       await this.prisma.order.delete({ where: { id: order.id } });
       throw error;
     }
 
-    // An online job has no address to remember on the customer's profile.
+    // An online job has no address to remember on the client's profile.
     if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote };
   }
 
   /**
-   * The customer's Custom card: a problem the catalog does not list. The order has no price (the visit is free);
-   * it lands in the main service's chat as a tab and the provider sends a quote after the visit (OrderQuoteService).
+   * The client's Custom card: a problem the catalog does not list. The order has no price (the visit is free);
+   * it lands in the main service's chat as a tab and the partner sends a quote after the visit (OrderQuoteService).
    */
-  async placeCustomerCustomOrder(dto: CustomerCustomOrderDto, user: { id: string; role: UserRole }) {
+  async placeClientCustomOrder(dto: ClientCustomOrderDto, user: { id: string; role: UserRole }) {
     assertNoPhoneNumber(dto.description);
     const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true, name: true, kind: true } });
     if (!category) throw new NotFoundException('Service not found');
@@ -603,7 +603,7 @@ export class OrderPlacementService {
       throw error;
     }
 
-    // An online job has no address to remember on the customer's profile.
+    // An online job has no address to remember on the client's profile.
     if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote: { lines: [], total: 0 } };
   }
@@ -624,13 +624,13 @@ export class OrderPlacementService {
   private draftPlace(
     // Every caller spreads the resolved place over the dto, so an online job carries ONLINE_PLACE here.
     dto: OrderPlace & Pick<OrderPlaceFieldsDto, 'scheduledDate' | 'timeSlot'>,
-    customerUserId: string,
+    clientUserId: string,
     origin?: OrderOrigin,
   ): Omit<UnservedOrderDraft, 'serviceName'> {
     return {
-      customerUserId,
-      createdByRole: origin?.createdByRole ?? OrderCreator.CUSTOMER,
-      createdById: origin?.createdById ?? customerUserId,
+      clientUserId,
+      createdByRole: origin?.createdByRole ?? OrderCreator.CLIENT,
+      createdById: origin?.createdById ?? clientUserId,
       districtId: dto.districtId,
       upazilaId: dto.upazilaId,
       addressDetail: dto.addressDetail,

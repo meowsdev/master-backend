@@ -25,7 +25,7 @@ export class OrderQuoteController {
   @Post(':orderId/quotes')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Provider sends the price of a custom order after the visit',
+    summary: 'Partner sends the price of a custom order after the visit',
   })
   send(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -38,7 +38,7 @@ export class OrderQuoteController {
   @Get(':orderId/quotes')
   @ApiOperation({
     summary:
-      'Prices sent for a custom order (its customer, provider and staff)',
+      'Prices sent for a custom order (its client, partner and staff)',
   })
   list(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -49,7 +49,7 @@ export class OrderQuoteController {
 
   @Patch('quotes/:quoteId/accept')
   @ApiOperation({
-    summary: 'Customer accepts: the quote becomes the order price',
+    summary: 'Client accepts: the quote becomes the order price',
   })
   accept(
     @Param('quoteId', new ParseUUIDPipe()) quoteId: string,
@@ -60,7 +60,7 @@ export class OrderQuoteController {
 
   @Patch('quotes/:quoteId/reject')
   @ApiOperation({
-    summary: 'Customer rejects: the order is cancelled, nothing to pay',
+    summary: 'Client rejects: the order is cancelled, nothing to pay',
   })
   reject(
     @Param('quoteId', new ParseUUIDPipe()) quoteId: string,

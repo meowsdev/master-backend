@@ -15,8 +15,8 @@ import { CallLog, callLogPreview, callLogText } from '../call-log';
 import { supportIdentityOf } from '../../company-profile/company-showcase';
 
 /*
- * 1-to-1 call in a support thread (staff ⇄ one provider, technician or customer). Same rule as the support chat:
- * - the member (provider / technician / customer) calls: every active support staff member rings (admin, manager,
+ * 1-to-1 call in a support thread (staff ⇄ one partner, specialist or client). Same rule as the support chat:
+ * - the member (partner / specialist / client) calls: every active support staff member rings (admin, manager,
  *   support); the first who answers takes the call and the others stop ringing;
  * - staff call: only that member rings;
  * - support lock: while one staff member handles the thread, a member's call rings only them (the web also hides

@@ -1,21 +1,21 @@
-import { ProviderLevel } from '@prisma/client';
+import { PartnerLevel } from '@prisma/client';
 import {
   DEFAULT_WEIGHTS,
-  ProviderRankingStats,
+  PartnerRankingStats,
   RankingWeights,
   behaviourScore,
   dispatchScore,
   factorValues,
-  rankProviders,
+  rankPartners,
 } from './ranking-rules';
 
-const base: ProviderRankingStats = {
+const base: PartnerRankingStats = {
   responseRate: 90,
   avgResponseSeconds: 30,
   successScore: 8,
   rating: 4.5,
   behaviour: 100,
-  level: ProviderLevel.LEVEL_1,
+  level: PartnerLevel.LEVEL_1,
   completedOrders: 20,
   activeOrders: 1,
   punctuality: 90,
@@ -71,7 +71,7 @@ describe('factor values', () => {
     ]).toEqual([0.5, 0.5, 0.5, 0.5]);
   });
 
-  it('lifts a provider with fewer than 5 completed orders, most for the newest', () => {
+  it('lifts a partner with fewer than 5 completed orders, most for the newest', () => {
     expect(factorValues({ ...base, completedOrders: 0 }, 90).newcomer).toBe(1);
     expect(
       factorValues({ ...base, completedOrders: 4 }, 90).newcomer,
@@ -110,7 +110,7 @@ describe('dispatch score', () => {
 });
 
 describe('behaviour with the platform', () => {
-  it('is full for a provider who pays dues on time', () => {
+  it('is full for a partner who pays dues on time', () => {
     expect(behaviourScore(500, 0)).toBe(100);
   });
 
@@ -121,34 +121,34 @@ describe('behaviour with the platform', () => {
   });
 });
 
-describe('ranking providers', () => {
+describe('ranking partners', () => {
   it('puts the best responder first when response counts most', () => {
     const stats = new Map([
       ['slow', { ...base, responseRate: 50 }],
       ['fast', { ...base, responseRate: 100 }],
     ]);
     expect(
-      rankProviders(['slow', 'fast'], stats, only('responseRate'), 90),
+      rankPartners(['slow', 'fast'], stats, only('responseRate'), 90),
     ).toEqual(['fast', 'slow']);
   });
 
-  it('spreads work: with workload weighted, the provider with fewer running orders comes first', () => {
+  it('spreads work: with workload weighted, the partner with fewer running orders comes first', () => {
     const stats = new Map([
       ['busy', { ...base, activeOrders: 4 }],
       ['free', { ...base, activeOrders: 0 }],
     ]);
     expect(
-      rankProviders(['busy', 'free'], stats, only('workload'), 90),
+      rankPartners(['busy', 'free'], stats, only('workload'), 90),
     ).toEqual(['free', 'busy']);
   });
 
-  it('keeps the incoming (rating) order on a tie, and never drops a provider without stats', () => {
+  it('keeps the incoming (rating) order on a tie, and never drops a partner without stats', () => {
     const stats = new Map([
       ['a', base],
       ['b', base],
     ]);
     expect(
-      rankProviders(['a', 'b', 'no-stats'], stats, only('behaviour'), 90),
+      rankPartners(['a', 'b', 'no-stats'], stats, only('behaviour'), 90),
     ).toEqual(['a', 'b', 'no-stats']);
   });
 });

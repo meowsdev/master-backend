@@ -5,20 +5,20 @@ import {
 } from '@nestjs/common';
 import { OrderExpenseClaimService } from './order-expense-claim.service';
 
-const PROVIDER = { id: 'provider-user', role: 'PROVIDER' };
-const TECHNICIAN = { id: 'tech-user', role: 'TECHNICIAN' };
+const PARTNER = { id: 'partner-user', role: 'PARTNER' };
+const SPECIALIST = { id: 'tech-user', role: 'SPECIALIST' };
 const ADMIN = { id: 'admin-user', role: 'ADMIN' };
 
 type Claim = {
   id: string;
   orderId: string;
   status: string;
-  isFromTechnician: boolean;
+  isFromSpecialist: boolean;
   history: unknown[];
   items: unknown[];
 };
 
-/** A finished ৳5000 cash job with a technician, and one claim in `claim`'s state. */
+/** A finished ৳5000 cash job with a specialist, and one claim in `claim`'s state. */
 function build(
   claim: Partial<Claim> = {},
   orderOverrides: Record<string, unknown> = {},
@@ -29,9 +29,9 @@ function build(
     adminCommission: 500,
     commissionRate: 10,
     completedAt: new Date('2026-11-21T10:00:00Z'),
-    providerId: 'pp1',
-    provider: { userId: PROVIDER.id },
-    technician: { userId: TECHNICIAN.id },
+    partnerId: 'pp1',
+    partner: { userId: PARTNER.id },
+    specialist: { userId: SPECIALIST.id },
     paymentAndTip: { paymentMode: 'CASH' },
     revisions: [],
     ...orderOverrides,
@@ -39,8 +39,8 @@ function build(
   const stored: Claim = {
     id: 'c1',
     orderId: 'o1',
-    status: 'PROVIDER_REVIEW',
-    isFromTechnician: true,
+    status: 'PARTNER_REVIEW',
+    isFromSpecialist: true,
     history: [],
     items: [{ label: 'Capacitor', amount: 1200 }],
     ...claim,
@@ -89,85 +89,85 @@ const items = [{ label: 'Capacitor', amount: 1500 }];
 
 describe('who a new claim goes to', () => {
   // Claims are made from the Work Complete / Revision Done / Cancel form now (addAtClose); the old endpoint refuses
-  // the provider and the technician.
-  it("sends the technician's costs to the provider first", async () => {
+  // the partner and the specialist.
+  it("sends the specialist's costs to the partner first", async () => {
     const { service } = build();
     await expect(
-      service.addAtClose('o1', items, TECHNICIAN),
+      service.addAtClose('o1', items, SPECIALIST),
     ).resolves.toMatchObject({
-      status: 'PROVIDER_REVIEW',
-      isFromTechnician: true,
+      status: 'PARTNER_REVIEW',
+      isFromSpecialist: true,
     });
   });
 
-  it("sends the provider's own costs straight to the admin", async () => {
+  it("sends the partner's own costs straight to the admin", async () => {
     const { service } = build();
     await expect(
-      service.addAtClose('o1', items, PROVIDER),
-    ).resolves.toMatchObject({ status: 'PENDING', isFromTechnician: false });
+      service.addAtClose('o1', items, PARTNER),
+    ).resolves.toMatchObject({ status: 'PENDING', isFromSpecialist: false });
   });
 
-  it('refuses costs sent later by the provider or the technician', async () => {
+  it('refuses costs sent later by the partner or the specialist', async () => {
     const { service } = build();
     await expect(
-      service.submit('o1', { items }, TECHNICIAN),
+      service.submit('o1', { items }, SPECIALIST),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 
-describe('the provider reviewing', () => {
+describe('the partner reviewing', () => {
   it('changes the amounts, accepts and passes them to the admin, keeping the step in the history', async () => {
     const { service, moved } = build();
-    await service.providerAccept(
+    await service.partnerAccept(
       'c1',
       { items, note: 'Market price' },
-      PROVIDER,
+      PARTNER,
     );
-    expect(moved().where.status).toBe('PROVIDER_REVIEW');
+    expect(moved().where.status).toBe('PARTNER_REVIEW');
     expect(moved().data).toEqual(
       expect.objectContaining({
         status: 'PENDING',
         items,
         claimedTotal: 1500,
-        providerNote: 'Market price',
+        partnerNote: 'Market price',
       }),
     );
     expect(moved().data.history).toEqual([
       expect.objectContaining({
-        action: 'PROVIDER_ACCEPTED',
-        byRole: 'PROVIDER',
+        action: 'PARTNER_ACCEPTED',
+        byRole: 'PARTNER',
         total: 1500,
       }),
     ]);
   });
 
-  it("sends the technician's costs back to them", async () => {
+  it("sends the specialist's costs back to them", async () => {
     const { service, moved } = build();
-    await service.providerReturn('c1', 'Wrong price', PROVIDER);
+    await service.partnerReturn('c1', 'Wrong price', PARTNER);
     expect(moved().data).toEqual(
       expect.objectContaining({
-        status: 'RETURNED_TO_TECHNICIAN',
-        providerNote: 'Wrong price',
+        status: 'RETURNED_TO_SPECIALIST',
+        partnerNote: 'Wrong price',
       }),
     );
   });
 
-  it('cannot send back costs they sent themselves (there is no technician step)', async () => {
-    const { service } = build({ isFromTechnician: false });
+  it('cannot send back costs they sent themselves (there is no specialist step)', async () => {
+    const { service } = build({ isFromSpecialist: false });
     await expect(
-      service.providerReturn('c1', 'x', PROVIDER),
+      service.partnerReturn('c1', 'x', PARTNER),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('is only for the provider of the order, and only while it waits for them', async () => {
+  it('is only for the partner of the order, and only while it waits for them', async () => {
     await expect(
-      build().service.providerAccept('c1', { items }, TECHNICIAN),
+      build().service.partnerAccept('c1', { items }, SPECIALIST),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
-      build({ status: 'PENDING' }).service.providerAccept(
+      build({ status: 'PENDING' }).service.partnerAccept(
         'c1',
         { items },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
@@ -175,48 +175,48 @@ describe('the provider reviewing', () => {
   it('cannot go above the bill', async () => {
     const { service } = build();
     await expect(
-      service.providerAccept(
+      service.partnerAccept(
         'c1',
         { items: [{ label: 'Parts', amount: 6000 }] },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toThrow('more than the order total');
   });
 });
 
-describe('the technician sending again', () => {
-  it('changes the amounts and sends them to the provider again', async () => {
-    const { service, moved } = build({ status: 'RETURNED_TO_TECHNICIAN' });
-    await service.resubmit('c1', { items }, TECHNICIAN);
+describe('the specialist sending again', () => {
+  it('changes the amounts and sends them to the partner again', async () => {
+    const { service, moved } = build({ status: 'RETURNED_TO_SPECIALIST' });
+    await service.resubmit('c1', { items }, SPECIALIST);
     expect(moved().data).toEqual(
       expect.objectContaining({
-        status: 'PROVIDER_REVIEW',
+        status: 'PARTNER_REVIEW',
         items,
         claimedTotal: 1500,
       }),
     );
   });
 
-  it('only for the technician of the order, and only once it was sent back', async () => {
+  it('only for the specialist of the order, and only once it was sent back', async () => {
     await expect(
-      build({ status: 'RETURNED_TO_TECHNICIAN' }).service.resubmit(
+      build({ status: 'RETURNED_TO_SPECIALIST' }).service.resubmit(
         'c1',
         { items },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
-      build({ status: 'PROVIDER_REVIEW' }).service.resubmit(
+      build({ status: 'PARTNER_REVIEW' }).service.resubmit(
         'c1',
         { items },
-        TECHNICIAN,
+        SPECIALIST,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });
 
 describe('the admin sending it back', () => {
-  it('returns it to the provider with the amounts the admin thinks are right', async () => {
+  it('returns it to the partner with the amounts the admin thinks are right', async () => {
     const { service, moved } = build({ status: 'PENDING' });
     await service.reject(
       'c1',
@@ -226,7 +226,7 @@ describe('the admin sending it back', () => {
     expect(moved().where.status).toBe('PENDING');
     expect(moved().data).toEqual(
       expect.objectContaining({
-        status: 'PROVIDER_REVIEW',
+        status: 'PARTNER_REVIEW',
         claimedTotal: 900,
         reviewNote: 'Too high',
         reviewedById: ADMIN.id,
@@ -245,12 +245,12 @@ describe('the admin sending it back', () => {
     const { service, moved } = build({ status: 'PENDING' });
     await service.reject('c1', { note: 'Send a receipt' }, ADMIN);
     expect(moved().data.items).toBeUndefined();
-    expect(moved().data.status).toBe('PROVIDER_REVIEW');
+    expect(moved().data.status).toBe('PARTNER_REVIEW');
   });
 
   it('cannot send back a claim that is not waiting for the admin', async () => {
     await expect(
-      build({ status: 'PROVIDER_REVIEW' }).service.reject('c1', {}, ADMIN),
+      build({ status: 'PARTNER_REVIEW' }).service.reject('c1', {}, ADMIN),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });
@@ -262,41 +262,41 @@ describe('notifications along the chain', () => {
       ([, notice]: [string, { to: string[]; text: string; body?: string | null }]) => notice,
     );
 
-  it("tells the provider when the technician's costs arrive", async () => {
+  it("tells the partner when the specialist's costs arrive", async () => {
     const { service, notifier } = build();
-    await service.addAtClose('o1', items, TECHNICIAN);
-    expect(noticeOf(notifier)[0]).toMatchObject({ to: ['PROVIDER'] });
+    await service.addAtClose('o1', items, SPECIALIST);
+    expect(noticeOf(notifier)[0]).toMatchObject({ to: ['PARTNER'] });
     expect(noticeOf(notifier)[0].text).toContain('খরচের হিসাব পাঠানো হয়েছে');
   });
 
-  it('tells the technician when the provider accepts and sends them on', async () => {
+  it('tells the specialist when the partner accepts and sends them on', async () => {
     const { service, notifier } = build();
-    await service.providerAccept('c1', { items }, PROVIDER);
-    expect(noticeOf(notifier)[0].to).toEqual(['TECHNICIAN', 'COUNSELOR']);
+    await service.partnerAccept('c1', { items }, PARTNER);
+    expect(noticeOf(notifier)[0].to).toEqual(['SPECIALIST', 'COUNSELOR']);
   });
 
-  it('tells the technician when the provider sends the costs back', async () => {
+  it('tells the specialist when the partner sends the costs back', async () => {
     const { service, notifier } = build();
-    await service.providerReturn('c1', 'দাম বেশি লেখা হয়েছে', PROVIDER);
+    await service.partnerReturn('c1', 'দাম বেশি লেখা হয়েছে', PARTNER);
     expect(noticeOf(notifier)[0]).toMatchObject({
-      to: ['TECHNICIAN'],
+      to: ['SPECIALIST'],
       text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
     });
     expect(noticeOf(notifier)[0].body).toContain('দাম বেশি লেখা হয়েছে');
   });
 
-  it('tells the provider when the technician sends them again', async () => {
-    const { service, notifier } = build({ status: 'RETURNED_TO_TECHNICIAN' });
-    await service.resubmit('c1', { items }, TECHNICIAN);
-    expect(noticeOf(notifier)[0].to).toEqual(['PROVIDER']);
+  it('tells the partner when the specialist sends them again', async () => {
+    const { service, notifier } = build({ status: 'RETURNED_TO_SPECIALIST' });
+    await service.resubmit('c1', { items }, SPECIALIST);
+    expect(noticeOf(notifier)[0].to).toEqual(['PARTNER']);
   });
 
-  it('tells the provider and the technician when the admin answers', async () => {
+  it('tells the partner and the specialist when the admin answers', async () => {
     const { service, notifier } = build({ status: 'PENDING' });
     await service.reject('c1', { note: 'খরচ কমান' }, ADMIN);
     expect(noticeOf(notifier)[0].to).toEqual([
-      'PROVIDER',
-      'TECHNICIAN',
+      'PARTNER',
+      'SPECIALIST',
       'COUNSELOR',
     ]);
   });

@@ -5,7 +5,7 @@ import { DAY_MS } from '../../common/time';
 export const REVISION_WINDOW_DAYS = 7;
 
 
-/** A revision the provider still has to finish. */
+/** A revision the partner still has to finish. */
 export const OPEN_REVISION_STATUSES: readonly RevisionStatus[] = [
   RevisionStatus.REQUESTED,
   RevisionStatus.ACCEPTED,

@@ -30,7 +30,7 @@ import {
   SwitchProfileDto,
 } from './dto/complete-profile.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
-import { TechnicianLoginDto } from './dto/technician-login.dto';
+import { SpecialistLoginDto } from './dto/specialist-login.dto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Auth } from './decorators/auth.decorator';
 import { RateLimited, RateLimitGuard } from '../../common/rate-limit.guard';
@@ -83,15 +83,15 @@ export class AuthController {
     return { user };
   }
 
-  @ApiOperation({ summary: 'Technician direct password login' })
+  @ApiOperation({ summary: 'Specialist direct password login' })
   // Password login had no limit at all: 30 attempts per 5 minutes from one caller.
   @RateLimited(30, 300)
-  @Post('technician-login')
-  technicianLogin(
-    @Body() data: TechnicianLoginDto,
+  @Post('specialist-login')
+  specialistLogin(
+    @Body() data: SpecialistLoginDto,
     @Req() req: express.Request,
   ) {
-    return this.authService.technicianLogin(data, {
+    return this.authService.specialistLogin(data, {
       userAgent: req.headers['user-agent'],
       ipAddress: req.ip,
     });
@@ -175,7 +175,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Complete profile and create role profile',
     description:
-      'Send email, fullName, and role. A new sign-up may pick CUSTOMER or PROVIDER; staff roles (counselor included) are given by an admin.',
+      'Send email, fullName, and role. A new sign-up may pick CLIENT or PARTNER; staff roles (counselor included) are given by an admin.',
   })
   @Auth()
   @Patch('complete-profile')
@@ -200,13 +200,13 @@ export class AuthController {
     return this.authService.switchProfile(req.user.id, data.role);
   }
 
-  @ApiOperation({ summary: 'Recharge provider wallet balance' })
+  @ApiOperation({ summary: 'Recharge partner wallet balance' })
   @Auth()
-  @Post('provider/recharge-wallet')
-  rechargeProviderWallet(
+  @Post('partner/recharge-wallet')
+  rechargePartnerWallet(
     @Req() req: { user: { id: string } },
     @Body('amount') amount: number,
   ) {
-    return this.authService.rechargeProviderWallet(req.user.id, Number(amount));
+    return this.authService.rechargePartnerWallet(req.user.id, Number(amount));
   }
 }

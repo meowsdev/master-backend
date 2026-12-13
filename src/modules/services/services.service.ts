@@ -9,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import slugify from 'slugify';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
 import { CreateServiceDto, UpdateServiceDto } from './dto/service.dto';
-import { DiscoverProvidersQueryDto } from './dto/discover-providers.dto';
+import { DiscoverPartnersQueryDto } from './dto/discover-partners.dto';
 
 @Injectable()
 export class ServicesService {
@@ -117,7 +117,7 @@ export class ServicesService {
   async createService(data: CreateServiceDto) {
     // The live database requires a slug, unique inside the main service.
     const slug = slugify(data.name, { lower: true, strict: true });
-    // Every sub-service starts with one priced option, so customers can add it to the cart right away;
+    // Every sub-service starts with one priced option, so clients can add it to the cart right away;
     // admins add more options (sizes, tons) in the catalog editor.
     return this.prisma.service.create({
       data: {
@@ -154,20 +154,20 @@ export class ServicesService {
       },
       include: {
         category: true,
-        // Only providers who can actually take orders for this service today
+        // Only partners who can actually take orders for this service today
         serviceAssignments: {
           where: {
             isActive: true,
             user: {
               status: 'ACTIVE',
-              providerProfile: { is: { isBlockedForNegative: false } },
+              partnerProfile: { is: { isBlockedForNegative: false } },
             },
           },
           select: {
             user: {
               select: {
                 name: true,
-                providerProfile: { select: { rating: true } },
+                partnerProfile: { select: { rating: true } },
               },
             },
           },
@@ -181,47 +181,47 @@ export class ServicesService {
     });
 
     return services.map(({ serviceAssignments, ...service }) =>
-      this.attachProviderSummary(service, serviceAssignments),
+      this.attachPartnerSummary(service, serviceAssignments),
     );
   }
 
   /**
-   * Builds the lightweight provider preview shown in the customer chat list:
-   * best-rated provider names first, plus the average of rated providers.
-   * Unrated providers are left out of the average so a new service reads "New".
+   * Builds the lightweight partner preview shown in the client chat list:
+   * best-rated partner names first, plus the average of rated partners.
+   * Unrated partners are left out of the average so a new service reads "New".
    */
-  private attachProviderSummary<T extends object>(
+  private attachPartnerSummary<T extends object>(
     service: T,
     assignments: Array<{
       user: {
         name: string | null;
-        providerProfile: { rating: unknown } | null;
+        partnerProfile: { rating: unknown } | null;
       };
     }>,
   ) {
-    const providers = assignments
+    const partners = assignments
       .map(({ user }) => ({
         name: user.name?.trim() || null,
-        rating: Number(user.providerProfile?.rating ?? 0),
+        rating: Number(user.partnerProfile?.rating ?? 0),
       }))
       .sort((a, b) => b.rating - a.rating);
 
-    const ratedProviders = providers.filter((provider) => provider.rating > 0);
-    const averageRating = ratedProviders.length
+    const ratedPartners = partners.filter((partner) => partner.rating > 0);
+    const averageRating = ratedPartners.length
       ? Number(
           (
-            ratedProviders.reduce((sum, provider) => sum + provider.rating, 0) /
-            ratedProviders.length
+            ratedPartners.reduce((sum, partner) => sum + partner.rating, 0) /
+            ratedPartners.length
           ).toFixed(1),
         )
       : null;
 
     return {
       ...service,
-      providerSummary: {
-        providerCount: providers.length,
-        providerNames: providers
-          .map((provider) => provider.name)
+      partnerSummary: {
+        partnerCount: partners.length,
+        partnerNames: partners
+          .map((partner) => partner.name)
           .filter((name): name is string => Boolean(name))
           .slice(0, 3),
         averageRating,
@@ -266,7 +266,7 @@ export class ServicesService {
     });
   }
 
-  async discoverProviders(query: DiscoverProvidersQueryDto) {
+  async discoverPartners(query: DiscoverPartnersQueryDto) {
     const {
       serviceId,
       categoryId,
@@ -275,8 +275,8 @@ export class ServicesService {
       radiusKm = 25,
       search,
     } = query;
-    // ১. প্রোভাইডারদের ডাটাবেজ থেকে নিয়ে আসা
-    const providers = await this.prisma.providerProfile.findMany({
+    // ১. পার্টনারদের ডাটাবেজ থেকে নিয়ে আসা
+    const partners = await this.prisma.partnerProfile.findMany({
       where: {
         isBlockedForNegative: false,
         user: {
@@ -306,28 +306,28 @@ export class ServicesService {
       },
     });
     // ২. যদি GPS লোকেশন দেওয়া থাকে, Haversine দিয়ে দূরত্ব হিসাব ও ফিল্টার করা
-    let results = providers.map((provider) => {
+    let results = partners.map((partner) => {
       let distanceKm: number | null = null;
       if (latitude !== undefined && longitude !== undefined) {
-        // প্রোভাইডারের ডিফল্ট বা প্রথম এড্রেসের কো-অর্ডিনেট নেওয়া
-        const providerAddress =
-          provider.user.addresses.find((a) => a.isDefault) ||
-          provider.user.addresses[0];
-        if (providerAddress?.latitude && providerAddress?.longitude) {
+        // পার্টনারের ডিফল্ট বা প্রথম এড্রেসের কো-অর্ডিনেট নেওয়া
+        const partnerAddress =
+          partner.user.addresses.find((a) => a.isDefault) ||
+          partner.user.addresses[0];
+        if (partnerAddress?.latitude && partnerAddress?.longitude) {
           distanceKm = this.calculateHaversineDistance(
             latitude,
             longitude,
-            Number(providerAddress.latitude),
-            Number(providerAddress.longitude),
+            Number(partnerAddress.latitude),
+            Number(partnerAddress.longitude),
           );
         }
       }
       return {
-        ...provider,
+        ...partner,
         distanceKm: distanceKm !== null ? Number(distanceKm.toFixed(1)) : null,
       };
     });
-    // ৩. রেডিয়াস ফিল্টারিং (যদি কাস্টমার লোকেশন দিয়ে থাকে এবং দূরত্ব রেডিয়াসের বাইরে হয়)
+    // ৩. রেডিয়াস ফিল্টারিং (যদি ক্লায়েন্ট লোকেশন দিয়ে থাকে এবং দূরত্ব রেডিয়াসের বাইরে হয়)
     if (latitude !== undefined && longitude !== undefined && radiusKm) {
       results = results.filter(
         (p) => p.distanceKm === null || p.distanceKm <= radiusKm,

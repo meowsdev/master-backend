@@ -32,7 +32,7 @@ export interface PriceQuote {
 }
 
 /**
- * Single source of truth for what an order costs. The customer app only shows
+ * Single source of truth for what an order costs. The client app only shows
  * the result; it never sends a price.
  *
  * - A countable problem is charged per unit (2 ACs = 2 x unit price).

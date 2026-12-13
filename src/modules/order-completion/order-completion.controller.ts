@@ -28,7 +28,7 @@ export class OrderCompletionController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Provider finishes the work: cash completes at once, online waits for the customer to pay',
+      'Partner finishes the work: cash completes at once, online waits for the client to pay',
   })
   complete(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -42,7 +42,7 @@ export class OrderCompletionController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Provider marks the revision (re-work) as done with the reason it came back. Extra charges approved during the revision are settled (cash now, or online by the customer).',
+      'Partner marks the revision (re-work) as done with the reason it came back. Extra charges approved during the revision are settled (cash now, or online by the client).',
   })
   finishRevision(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -56,7 +56,7 @@ export class OrderCompletionController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Customer accepts and pays online (optional tip); the order completes on success',
+      'Client accepts and pays online (optional tip); the order completes on success',
   })
   payOnline(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

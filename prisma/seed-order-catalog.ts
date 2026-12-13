@@ -2,7 +2,7 @@
  * Starter data for the Place Order panel. Real prices, quantities and questions are
  * set by admins; these defaults only make the form usable.
  *
- * - Marks a few sub-services as PER_UNIT so the customer can pick a quantity.
+ * - Marks a few sub-services as PER_UNIT so the client can pick a quantity.
  * - Adds the "hanging outdoor unit" follow-up question to the AC main service.
  * Safe to repeat.
  *

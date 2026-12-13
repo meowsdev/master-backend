@@ -20,7 +20,7 @@ import { Auth } from '../auth/decorators/auth.decorator';
 
 type AuthenticatedRequest = Request & { user: { id: string } };
 
-/** Staff: orders no provider could take (area not covered), to follow up with the customer. */
+/** Staff: orders no partner could take (area not covered), to follow up with the client. */
 @ApiTags('Unserved order requests')
 @Auth([...ORDER_STAFF_ROLES])
 @Controller('admin/unserved-order-requests')
@@ -30,7 +30,7 @@ export class UnservedOrderRequestsController {
   @Get()
   @ApiOperation({
     summary:
-      'Staff: orders no provider covered (newest first), optionally by status',
+      'Staff: orders no partner covered (newest first), optionally by status',
   })
   list(@Query() query: UnservedOrderRequestListQueryDto) {
     return this.requests.list(query.status);

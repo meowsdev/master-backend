@@ -34,7 +34,7 @@ import { isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
 import { loadOrderOrThrow } from '../../common/load-order';
 
 
-/** How many quotes a provider may send for one custom order (each new one replaces the unanswered one). */
+/** How many quotes a partner may send for one custom order (each new one replaces the unanswered one). */
 export const maxQuotesPerOrder = () =>
   Number(process.env.ORDER_QUOTE_MAX_PER_ORDER) || 3;
 
@@ -42,20 +42,20 @@ export const maxQuotesPerOrder = () =>
 export const maxQuotationPrices = () =>
   Number(process.env.ORDER_QUOTATION_MAX_PRICES) || 10;
 
-/** A quotation order not accepted this long after its latest price (or after a provider took it) goes on hold. */
+/** A quotation order not accepted this long after its latest price (or after a partner took it) goes on hold. */
 export const QUOTATION_ACCEPT_HOURS = 72;
 
-/** The hold reason the 72-hour rule writes; a new price or the customer's acceptance lifts only this hold. */
+/** The hold reason the 72-hour rule writes; a new price or the client's acceptance lifts only this hold. */
 export const QUOTATION_AUTO_HOLD_REASON =
   'Quotation not accepted within 72 hours';
 
 /**
- * A customer who has not verified their number (OTP) cannot answer a price in the app, so a price sent to them is
- * accepted by itself this long after it was sent (owner, 2026-12-07). A verified customer answers it as before.
+ * A client who has not verified their number (OTP) cannot answer a price in the app, so a price sent to them is
+ * accepted by itself this long after it was sent (owner, 2026-12-07). A verified client answers it as before.
  */
 export const UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES = 15;
 
-/** The provider can price the job once they have taken it: after the visit, before or during the work. */
+/** The partner can price the job once they have taken it: after the visit, before or during the work. */
 const QUOTABLE_STATUSES: OrderStatus[] = [
   OrderStatus.ACCEPTED,
   OrderStatus.IN_PROGRESS,
@@ -95,11 +95,11 @@ export interface QuoteItem {
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * A quotation order: made by a provider or an admin from the + button's Quotation (not a customer's own custom
+ * A quotation order: made by a partner or an admin from the + button's Quotation (not a client's own custom
  * order). It is priced like any custom order, and also takes an admin's prices and the 72-hour hold.
  */
 export const isQuotationOrder = (order: { createdByRole: OrderCreator }) =>
-  order.createdByRole !== OrderCreator.CUSTOMER;
+  order.createdByRole !== OrderCreator.CLIENT;
 
 /**
  * Pure: the frozen lines and the total of a price. A line with a quantity and a unit price gets its amount from
@@ -137,7 +137,7 @@ export function buildQuoteItems(dtoItems: OrderQuoteItemDto[]) {
 }
 
 /**
- * A timed order with a readable visit time that the provider has not arrived at yet. (An order arrival cannot be
+ * A timed order with a readable visit time that the partner has not arrived at yet. (An order arrival cannot be
  * marked on — old, or without a visit time — never waits for it.)
  */
 export const mustArriveBeforePricing = (order: {
@@ -153,7 +153,7 @@ export const mustArriveBeforePricing = (order: {
     order.bookingDetail.timeSlot,
   ) !== null;
 
-/** The customer reads and downloads these, so they cannot carry a phone number. */
+/** The client reads and downloads these, so they cannot carry a phone number. */
 export function assertQuoteHasNoPhoneNumber(dto: CreateOrderQuoteDto) {
   dto.items.forEach((item) => {
     assertNoPhoneNumber(item.label);
@@ -162,7 +162,7 @@ export function assertQuoteHasNoPhoneNumber(dto: CreateOrderQuoteDto) {
   assertNoPhoneNumber(dto.note);
 }
 
-/** Lifts the 72-hour hold (and only that hold) once there is a new price or the customer has accepted. */
+/** Lifts the 72-hour hold (and only that hold) once there is a new price or the client has accepted. */
 const liftAutoHold = (
   order: {
     isOnHold: boolean;
@@ -170,7 +170,7 @@ const liftAutoHold = (
   } & Parameters<typeof shiftOnResume>[0],
 ): Prisma.OrderUpdateInput | null =>
   order.isOnHold && order.holdReason === QUOTATION_AUTO_HOLD_REASON
-    ? // The time on hold moves the arrival / work deadline, so the hold never makes the provider late.
+    ? // The time on hold moves the arrival / work deadline, so the hold never makes the partner late.
       {
         isOnHold: false,
         holdReason: null,
@@ -180,9 +180,9 @@ const liftAutoHold = (
     : null;
 
 /**
- * A custom order has no price until the customer accepts a quote. A customer's own custom order: the provider
- * visits and sends a quote. A quotation order (the + button's Quotation, by a provider or an admin): it is made
- * with its first price. Once a provider has taken it, the order chat opens: the customer asks, the provider or an
+ * A custom order has no price until the client accepts a quote. A client's own custom order: the partner
+ * visits and sends a quote. A quotation order (the + button's Quotation, by a partner or an admin): it is made
+ * with its first price. Once a partner has taken it, the order chat opens: the client asks, the partner or an
  * admin answers and can edit the price (raise or lower). Accepting makes the quote the order's price; rejecting cancels the order. A quotation order
  * not accepted within 72 hours of its latest price goes on hold.
  */
@@ -225,21 +225,21 @@ export class OrderQuoteService {
     if (!isWorkingOnOrder && !isAdminOnQuotation)
       throw new ForbiddenException(
         isQuotation
-          ? 'Only the provider handling this order or an admin can change its price'
-          : 'Only the provider handling this order can send a price',
+          ? 'Only the partner handling this order or an admin can change its price'
+          : 'Only the partner handling this order can send a price',
       );
     if (!order.isPricePending)
       throw new BadRequestException('This order already has a price');
-    // A price is changed only once a provider has taken the order: the order chat is open then, so the customer
-    // and the provider (or an admin) talk it over first. A pending order's provider is only a stand-in.
+    // A price is changed only once a partner has taken the order: the order chat is open then, so the client
+    // and the partner (or an admin) talk it over first. A pending order's partner is only a stand-in.
     const canPriceNow = QUOTABLE_STATUSES.includes(order.orderStatus);
     if (!canPriceNow)
       throw new BadRequestException('Accept the order before sending a price');
-    // The provider / technician prices the job after seeing it: on a timed order with a visit time, they press
-    // "পৌঁছেছি, কাজ শুরু" at the customer's place first. Admins (on a quotation) and untimed orders are not held.
+    // The partner / specialist prices the job after seeing it: on a timed order with a visit time, they press
+    // "পৌঁছেছি, কাজ শুরু" at the client's place first. Admins (on a quotation) and untimed orders are not held.
     if (isWorkingOnOrder && mustArriveBeforePricing(order))
       throw new BadRequestException(
-        'আগে কাস্টমারের বাসায় পৌঁছে "পৌঁছেছি, কাজ শুরু" চাপুন, তারপর দাম পাঠান',
+        'আগে ক্লায়েন্টের বাসায় পৌঁছে "পৌঁছেছি, কাজ শুরু" চাপুন, তারপর দাম পাঠান',
       );
 
     const limit = isQuotation ? maxQuotationPrices() : maxQuotesPerOrder();
@@ -255,7 +255,7 @@ export class OrderQuoteService {
     const resume = liftAutoHold(order);
 
     const created = await this.prisma.$transaction(async (tx) => {
-      // A newer price replaces one the customer has not answered yet.
+      // A newer price replaces one the client has not answered yet.
       await tx.orderQuote.updateMany({
         where: { orderId, status: QuoteStatus.PENDING },
         data: { status: QuoteStatus.REPLACED, respondedAt: new Date() },
@@ -263,7 +263,7 @@ export class OrderQuoteService {
       // A new price restarts the 72 hours, so the hold they ran out into is lifted.
       if (resume)
         await tx.order.update({ where: { id: orderId }, data: resume });
-      // A digital order's new delivery deadline goes with the price the customer is accepting.
+      // A digital order's new delivery deadline goes with the price the client is accepting.
       if (deadline)
         await tx.orderBookingDetail.update({
           where: { orderId },
@@ -279,9 +279,9 @@ export class OrderQuoteService {
         },
       });
     });
-    // The customer has to Accept it before the work starts.
+    // The client has to Accept it before the work starts.
     await this.notifier.notifyOrder(orderId, {
-      to: ['CUSTOMER', 'COUNSELOR'],
+      to: ['CLIENT', 'COUNSELOR'],
       text: `দাম পাঠানো হয়েছে ৳${totalAmount}`,
       body: 'Accept করলে কাজ শুরু হবে।',
       exceptUserId: actor.id,
@@ -292,9 +292,9 @@ export class OrderQuoteService {
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     const isParty = [
-      order.customer.userId,
-      order.provider.userId,
-      order.technician?.userId,
+      order.client.userId,
+      order.partner.userId,
+      order.specialist?.userId,
     ].includes(actor.id);
     if (!isParty && !isOrderStaff(actor.role))
       throw new ForbiddenException('You are not part of this order');
@@ -304,7 +304,7 @@ export class OrderQuoteService {
     });
   }
 
-  /** Only the order's customer answers. Accepting prices the order; rejecting cancels it. Both happen in one transaction. */
+  /** Only the order's client answers. Accepting prices the order; rejecting cancels it. Both happen in one transaction. */
   async respond(
     quoteId: string,
     decision: 'ACCEPTED' | 'REJECTED',
@@ -315,9 +315,9 @@ export class OrderQuoteService {
     });
     if (!quote) throw new NotFoundException('Price not found');
     const order = await this.loadOrder(quote.orderId);
-    if (order.customer.userId !== actor.id)
+    if (order.client.userId !== actor.id)
       throw new ForbiddenException(
-        'Only the customer of this order can answer',
+        'Only the client of this order can answer',
       );
     if (!QUOTABLE_STATUSES.includes(order.orderStatus))
       throw new BadRequestException('This order is no longer open');
@@ -355,18 +355,18 @@ export class OrderQuoteService {
       return tx.orderQuote.findUniqueOrThrow({ where: { id: quoteId } });
     });
     await this.notifier.notifyOrder(order.id, {
-      to: ['PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text:
         decision === 'ACCEPTED'
-          ? `কাস্টমার দাম ৳${Number(quote.totalAmount)} Accept করেছেন`
-          : `কাস্টমার দাম ৳${Number(quote.totalAmount)} Reject করেছেন, অর্ডার বাতিল`,
+          ? `ক্লায়েন্ট দাম ৳${Number(quote.totalAmount)} Accept করেছেন`
+          : `ক্লায়েন্ট দাম ৳${Number(quote.totalAmount)} Reject করেছেন, অর্ডার বাতিল`,
     });
     return answered;
   }
 
   /**
-   * Unverified customers: every price still waiting 15 minutes after it was sent is accepted, exactly as if the
-   * customer had pressed Accept (the order gets the price; the 72-hour hold, if any, is lifted). A customer who
+   * Unverified clients: every price still waiting 15 minutes after it was sent is accepted, exactly as if the
+   * client had pressed Accept (the order gets the price; the 72-hour hold, if any, is lifted). A client who
    * verified meanwhile is left to answer. Returns how many prices it accepted.
    */
   async autoAcceptUnverifiedQuotes(now = new Date()): Promise<number> {
@@ -380,7 +380,7 @@ export class OrderQuoteService {
         order: {
           isPricePending: true,
           orderStatus: { in: QUOTABLE_STATUSES },
-          customer: { user: { isVerified: false } },
+          client: { user: { isVerified: false } },
         },
       },
       orderBy: { createdAt: 'asc' },
@@ -391,12 +391,12 @@ export class OrderQuoteService {
     for (const quote of due) {
       const order = await this.loadOrder(quote.orderId);
       const done = await this.prisma.$transaction(async (tx) => {
-        // Only if still unanswered and the customer is still unverified (answered or verified in between: left alone).
+        // Only if still unanswered and the client is still unverified (answered or verified in between: left alone).
         const claimed = await tx.orderQuote.updateMany({
           where: {
             id: quote.id,
             status: QuoteStatus.PENDING,
-            order: { customer: { user: { isVerified: false } } },
+            order: { client: { user: { isVerified: false } } },
           },
           data: { status: QuoteStatus.ACCEPTED, respondedAt: now },
         });
@@ -420,9 +420,9 @@ export class OrderQuoteService {
   }
 
   /**
-   * The 72-hour rule: a running quotation order whose latest price the customer has not accepted within 72 hours
-   * goes on hold. The hours count from that price, or from when a provider took the order if that was later (an
-   * admin's quotation waits for a provider first). Only the hold flag changes; status and money stay as they are.
+   * The 72-hour rule: a running quotation order whose latest price the client has not accepted within 72 hours
+   * goes on hold. The hours count from that price, or from when a partner took the order if that was later (an
+   * admin's quotation waits for a partner first). Only the hold flag changes; status and money stay as they are.
    * Returns how many orders it held.
    */
   async holdExpiredQuotations(now = new Date()): Promise<number> {
@@ -433,7 +433,7 @@ export class OrderQuoteService {
       where: {
         isPricePending: true,
         isOnHold: false,
-        createdByRole: { in: [OrderCreator.PROVIDER, OrderCreator.ADMIN] },
+        createdByRole: { in: [OrderCreator.PARTNER, OrderCreator.ADMIN] },
         orderStatus: { in: QUOTABLE_STATUSES },
         quotes: {
           some: { status: QuoteStatus.PENDING, createdAt: { lte: cutoff } },
@@ -466,7 +466,7 @@ export class OrderQuoteService {
   }
 }
 
-/** The order's price fields once the customer accepts a quote. The platform's share uses the order's commission percent. */
+/** The order's price fields once the client accepts a quote. The platform's share uses the order's commission percent. */
 export function acceptedQuotePrices(
   total: number,
   advancePaid: number,

@@ -48,7 +48,7 @@ export class RespondTimeExtensionDto {
 export class ResolveArrivalDisputeDto {
   @ApiProperty({
     description:
-      'true = the provider really did not come (counts against them); false = they did',
+      'true = the partner really did not come (counts against them); false = they did',
   })
   @IsBoolean()
   confirmed!: boolean;

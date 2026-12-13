@@ -3,7 +3,7 @@ import { PrismaClient, UserRole } from '@prisma/client';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Setting up Demo Counselor and Provider accounts...');
+  console.log('🌱 Setting up Demo Counselor and Partner accounts...');
 
   const counselorPhone = '+8801700000002';
 

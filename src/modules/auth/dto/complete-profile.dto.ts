@@ -65,7 +65,7 @@ export class CompleteProfileDto {
 
   @ApiPropertyOptional({
     enum: UserRole,
-    example: UserRole.CUSTOMER,
+    example: UserRole.CLIENT,
     description: 'User role. A matching profile will be created automatically.',
   })
   @IsOptional()
@@ -75,8 +75,8 @@ export class CompleteProfileDto {
 
 export class SwitchProfileDto {
   @ApiProperty({
-    enum: [UserRole.CUSTOMER, UserRole.PROVIDER, UserRole.TECHNICIAN],
-    example: UserRole.PROVIDER,
+    enum: [UserRole.CLIENT, UserRole.PARTNER, UserRole.SPECIALIST],
+    example: UserRole.PARTNER,
     description: 'Switch current active profile for this user.',
   })
   @IsEnum(UserRole)

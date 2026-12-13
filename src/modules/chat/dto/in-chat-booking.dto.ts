@@ -30,7 +30,7 @@ export class InChatBookingDto {
   })
   @IsOptional()
   @IsUUID()
-  providerId?: string;
+  partnerId?: string;
 
   @ApiPropertyOptional({ example: 1800, minimum: 0 })
   @IsOptional()

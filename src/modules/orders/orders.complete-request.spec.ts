@@ -4,7 +4,7 @@ import { AUTO_APPROVER } from './auto-approver';
 
 /*
  * A cash Work Complete waits for an admin like a hold / cancel: the admin checks the bill, tip and costs with the
- * customer, may correct them, and approving settles the order once (OrderCompletionService). "Wrong info" warns the
+ * client, may correct them, and approving settles the order once (OrderCompletionService). "Wrong info" warns the
  * requester in Support and counts it.
  */
 
@@ -21,13 +21,13 @@ const REQUEST = {
   toStatus: 'COMPLETED',
   onHold: false,
   reason: 'ফ্যান ঠিক করা হয়েছে',
-  customerPaid: true,
-  customerPaidAmount: 3000,
+  clientPaid: true,
+  clientPaidAmount: 3000,
   billAmount: 3000,
   tipAmount: 100,
   expenseItems: [{ label: 'Capacitor', amount: 400 }],
   requestedById: 'tech-1',
-  requestedByRole: 'TECHNICIAN',
+  requestedByRole: 'SPECIALIST',
   requestedByName: 'Rahim',
 };
 
@@ -79,7 +79,7 @@ describe('approving a cash Work Complete', () => {
     expect(completion.settleApprovedCompletion).toHaveBeenCalledWith(
       'o1',
       { bill: 3000, tip: 100, expenses: [{ label: 'Capacitor', amount: 400 }] },
-      { id: 'tech-1', role: 'TECHNICIAN' },
+      { id: 'tech-1', role: 'SPECIALIST' },
       ADMIN,
     );
     expect(arg(prisma.orderStatusLog.create).data).toMatchObject({
@@ -88,7 +88,7 @@ describe('approving a cash Work Complete', () => {
       changedById: 'tech-1',
       approvedByName: 'Karim',
       reason: REQUEST.reason,
-      customerPaidAmount: 2500,
+      clientPaidAmount: 2500,
     });
     expect(tx.user.update).not.toHaveBeenCalled();
   });
@@ -99,7 +99,7 @@ describe('approving a cash Work Complete', () => {
       billAmount: 2800,
       tipAmount: 0,
       expenses: [],
-      note: 'কাস্টমার ফোনে বলেছেন',
+      note: 'ক্লায়েন্ট ফোনে বলেছেন',
     });
     expect(arg(completion.settleApprovedCompletion, 1)).toEqual({
       bill: 2800,
@@ -107,7 +107,7 @@ describe('approving a cash Work Complete', () => {
       expenses: [],
     });
     expect(arg(prisma.orderStatusLog.create).data.reason).toBe(
-      `${REQUEST.reason}\nAdmin: বদলেছেন: বিল ৳3000 → ৳2800, টিপস ৳100 → ৳0, খরচ ৳400 → ৳0 · কাস্টমার ফোনে বলেছেন`,
+      `${REQUEST.reason}\nAdmin: বদলেছেন: বিল ৳3000 → ৳2800, টিপস ৳100 → ৳0, খরচ ৳400 → ৳0 · ক্লায়েন্ট ফোনে বলেছেন`,
     );
   });
 

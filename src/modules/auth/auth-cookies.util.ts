@@ -55,7 +55,7 @@ export function readCookie(
   return typeof value === 'string' && value ? value : undefined;
 }
 
-/** Bearer wins over the cookie so legacy (technician) sessions keep working. */
+/** Bearer wins over the cookie so legacy (specialist) sessions keep working. */
 export function extractAccessToken(req: {
   headers: { authorization?: string };
   cookies?: Record<string, unknown>;

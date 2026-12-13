@@ -12,7 +12,7 @@ export type UnservedRequestStatus = (typeof UNSERVED_REQUEST_STATUSES)[number];
 
 /** What an order that could not be placed asked for. */
 export interface UnservedOrderDraft {
-  customerUserId: string;
+  clientUserId: string;
   createdByRole: string;
   createdById?: string | null;
   categoryId?: string | null;
@@ -29,8 +29,8 @@ export interface UnservedOrderDraft {
 }
 
 /**
- * Orders no provider could take because nobody covers that area for that service yet. They are kept here (never as
- * orders, so dispatch, wallets and order lists are untouched) for staff to see the demand and tell the customer once
+ * Orders no partner could take because nobody covers that area for that service yet. They are kept here (never as
+ * orders, so dispatch, wallets and order lists are untouched) for staff to see the demand and tell the client once
  * the area is covered.
  */
 @Injectable()
@@ -43,20 +43,20 @@ export class UnservedOrderRequestsService {
   ) {}
 
   /**
-   * Saves the request. Never throws: the customer is told "not covered" either way. Returns its id, or null.
-   * The same customer asking again for the same service in the same area (pressing the button again) while their
+   * Saves the request. Never throws: the client is told "not covered" either way. Returns its id, or null.
+   * The same client asking again for the same service in the same area (pressing the button again) while their
    * request is still OPEN gets that request back, brought up to date, never a second copy (owner, 2026-12-07). A
    * different service or area is a new request.
    */
   async record(draft: UnservedOrderDraft): Promise<string | null> {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        // One at a time per customer, so a fast double press cannot slip two copies in.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`unserved:${draft.customerUserId}`}))`;
+        // One at a time per client, so a fast double press cannot slip two copies in.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`unserved:${draft.clientUserId}`}))`;
         const details = this.detailsOf(draft);
         const same = await tx.unservedOrderRequest.findFirst({
           where: {
-            customerUserId: draft.customerUserId,
+            clientUserId: draft.clientUserId,
             status: 'OPEN',
             districtId: draft.districtId,
             upazilaId: draft.upazilaId,
@@ -76,7 +76,7 @@ export class UnservedOrderRequestsService {
         }
         const row = await tx.unservedOrderRequest.create({
           data: {
-            customerUserId: draft.customerUserId,
+            clientUserId: draft.clientUserId,
             districtId: draft.districtId,
             upazilaId: draft.upazilaId,
             serviceId: draft.serviceId ?? null,
@@ -112,7 +112,7 @@ export class UnservedOrderRequestsService {
     };
   }
 
-  /** Staff list, newest first, with the customer's name and number (admins only see the number) and the place's names. */
+  /** Staff list, newest first, with the client's name and number (admins only see the number) and the place's names. */
   async list(status?: UnservedRequestStatus) {
     const rows = await this.prisma.unservedOrderRequest.findMany({
       where: status ? { status } : {},
@@ -121,7 +121,7 @@ export class UnservedOrderRequestsService {
     });
     const users = await this.prisma.user.findMany({
       where: {
-        id: { in: [...new Set(rows.map((row) => row.customerUserId))] },
+        id: { in: [...new Set(rows.map((row) => row.clientUserId))] },
       },
       select: { id: true, name: true, mobileNumber: true },
     });
@@ -181,7 +181,7 @@ export class UnservedOrderRequestsService {
       const upazila = this.locations
         .getUpazilas(row.districtId)
         .find((item) => item.id === row.upazilaId);
-      const customer = userById.get(row.customerUserId);
+      const client = userById.get(row.clientUserId);
       return {
         ...row,
         totalAmount: row.totalAmount === null ? null : Number(row.totalAmount),
@@ -190,15 +190,15 @@ export class UnservedOrderRequestsService {
         districtName: district?.name ?? null,
         upazilaName: upazila?.name ?? null,
         // Under `mobileNumber`, so ContactPrivacyInterceptor hides the number from staff who are not admins.
-        customer: {
-          name: customer?.name ?? null,
-          mobileNumber: customer?.mobileNumber ?? null,
+        client: {
+          name: client?.name ?? null,
+          mobileNumber: client?.mobileNumber ?? null,
         },
       };
     });
   }
 
-  /** Staff mark a request: the customer was told the area is covered (NOTIFIED), or it is done with (CLOSED). */
+  /** Staff mark a request: the client was told the area is covered (NOTIFIED), or it is done with (CLOSED). */
   async update(
     id: string,
     staffId: string,

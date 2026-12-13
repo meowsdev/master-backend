@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { OrderStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { approvedCostsByOrder } from '../provider-wallet/provider-income';
+import { approvedCostsByOrder } from '../partner-wallet/partner-income';
 import { DHAKA_OFFSET_MS, dhakaMonth, dhakaMonthRange } from '../../common/time';
 
 /** A published review of this many stars or more is positive; this many or fewer is negative; between is neutral. */
@@ -32,10 +32,10 @@ const ORDER_SELECT = {
   createdAt: true,
   service: { select: { name: true, category: { select: { name: true } } } },
   bookingDetail: { select: { customServiceName: true } },
-  customer: {
+  client: {
     select: { user: { select: { name: true, mobileNumber: true } } },
   },
-  providerReview: { select: { customerRating: true, publishedAt: true } },
+  partnerReview: { select: { clientRating: true, publishedAt: true } },
 } satisfies Prisma.OrderSelect;
 type ReportOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
@@ -75,10 +75,10 @@ const stateOf = (order: ReportOrder): CounselorOrderState => {
 
 /*
  * A counselor's "আয়-ব্যয়ের হিসাব" (owner, 2026-12-08). A counselor has no wallet and withdraws nothing: their "income"
- * is the platform's commission their orders brought (the order's adminCommission, already after the provider's
- * approved parts / costs). Only money that came in counts: completed orders and cancelled ones the customer paid for;
+ * is the platform's commission their orders brought (the order's adminCommission, already after the partner's
+ * approved parts / costs). Only money that came in counts: completed orders and cancelled ones the client paid for;
  * running priced orders show what they should bring. Also their orders by state, what they themselves held, cancelled
- * and completed, and the customers' published reviews on their orders (the provider's / service's, shown for the
+ * and completed, and the clients' published reviews on their orders (the partner's / service's, shown for the
  * record). An order counts for the counselor it is with now, in the month it was made (Dhaka).
  */
 @Injectable()
@@ -152,13 +152,13 @@ export class CounselorReportService {
         : Number(order.totalPrice);
       const costs = costsOf.get(order.id) ?? 0;
       const commission = Number(order.adminCommission);
-      // Money in: a completed order, or a cancelled one the customer paid for (settled).
+      // Money in: a completed order, or a cancelled one the client paid for (settled).
       const isEarned =
         state === 'COMPLETED' ||
         (isCancelled && order.cancelSettledAt !== null);
       const isExpected = state === 'RUNNING' && !order.isPricePending;
-      const review = order.providerReview?.publishedAt
-        ? order.providerReview.customerRating
+      const review = order.partnerReview?.publishedAt
+        ? order.partnerReview.clientRating
         : null;
       return {
         orderId: order.id,
@@ -167,8 +167,8 @@ export class CounselorReportService {
           order.bookingDetail?.customServiceName ??
           order.service.category?.name ??
           order.service.name,
-        customerName:
-          order.customer.user.name ?? order.customer.user.mobileNumber,
+        clientName:
+          order.client.user.name ?? order.client.user.mobileNumber,
         state,
         createdAt: order.createdAt,
         doneAt: isCancelled ? order.cancelSettledAt : order.completedAt,

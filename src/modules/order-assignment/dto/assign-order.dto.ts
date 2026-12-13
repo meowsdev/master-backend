@@ -7,28 +7,28 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-/** OFFER: the provider may accept or decline. ASSIGN: the order is theirs at once. */
+/** OFFER: the partner may accept or decline. ASSIGN: the order is theirs at once. */
 export const ASSIGNMENT_MODES = ['OFFER', 'ASSIGN'] as const;
 export type AssignmentMode = (typeof ASSIGNMENT_MODES)[number];
 
 export class AssignOrderDto {
   /**
-   * A provider profile id (not a user id), as in the assignable-providers list. Needed for ASSIGN only: an OFFER goes
-   * out the system's way (the next group of providers at a time), so a provider sent with it is ignored.
+   * A partner profile id (not a user id), as in the assignable-partners list. Needed for ASSIGN only: an OFFER goes
+   * out the system's way (the next group of partners at a time), so a partner sent with it is ignored.
    */
   @ValidateIf(
     (dto: AssignOrderDto) =>
-      dto.mode === 'ASSIGN' || dto.providerId !== undefined,
+      dto.mode === 'ASSIGN' || dto.partnerId !== undefined,
   )
   @IsUUID()
-  providerId?: string;
+  partnerId?: string;
 
   @IsIn(ASSIGNMENT_MODES)
   mode!: AssignmentMode;
 
   /**
    * The visit's day and time slot. Required for an Unassigned (held) order, which has no visit yet: staff choose it
-   * with the customer when sending it on. Optional otherwise (the order keeps the customer's choice).
+   * with the client when sending it on. Optional otherwise (the order keeps the client's choice).
    */
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
@@ -41,7 +41,7 @@ export class AssignOrderDto {
   timeSlot?: string;
 }
 
-/** A new follow-up time for an Unassigned (held) order: when staff will talk to the customer next. */
+/** A new follow-up time for an Unassigned (held) order: when staff will talk to the client next. */
 export class OrderFollowUpDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be YYYY-MM-DD' })
   date!: string;

@@ -3,7 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { createSweep } from '../../common/sweep';
 import { OrderTimingService } from './order-timing.service';
 
-/** The clock behind "a request for more time the customer did not answer is accepted on its own". */
+/** The clock behind "a request for more time the client did not answer is accepted on its own". */
 @Injectable()
 export class OrderTimingScheduler {
   private readonly logger = new Logger(OrderTimingScheduler.name);

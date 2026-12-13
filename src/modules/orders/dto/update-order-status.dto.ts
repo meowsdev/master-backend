@@ -22,7 +22,7 @@ export class UpdateOrderDto extends UpdateOrderStatusDto {
   })
   @IsOptional()
   @IsUUID()
-  technicianId?: string;
+  specialistId?: string;
 
   @ApiPropertyOptional({ example: 1200, minimum: 0 })
   @IsOptional()

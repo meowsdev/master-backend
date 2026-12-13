@@ -57,7 +57,7 @@ describe('catalog view helpers', () => {
 
   it('shows reviewers by first name only', () => {
     expect(reviewerName('Asaduzzaman Khan')).toBe('Asaduzzaman');
-    expect(reviewerName('  ')).toBe('Customer');
-    expect(reviewerName(null)).toBe('Customer');
+    expect(reviewerName('  ')).toBe('Client');
+    expect(reviewerName(null)).toBe('Client');
   });
 });

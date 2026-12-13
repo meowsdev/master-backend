@@ -39,7 +39,7 @@ describe('adding staff', () => {
   });
 
   it('refuses a number that already belongs to anyone (one number, one role), however it is written', async () => {
-    const { service, prisma } = build({ existing: { role: 'CUSTOMER' } });
+    const { service, prisma } = build({ existing: { role: 'CLIENT' } });
     await expect(service.create({ mobileNumber: '+8801712345678', name: 'X', role: 'HR' })).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { mobileNumber: { in: ['+8801712345678', '8801712345678', '01712345678'] } } }));
   });
@@ -65,7 +65,7 @@ describe('changing staff', () => {
   it('never touches the admin themselves or a non-staff account', async () => {
     await expect(build({ target: { id: 'admin', role: 'ADMIN', status: 'ACTIVE' } }).service.update('admin', { role: 'HR' }, ADMIN)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(build({ target: { id: 'admin', role: 'ADMIN', status: 'ACTIVE' } }).service.update('admin', { status: 'SUSPENDED' }, ADMIN)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(build({ target: { id: 'c', role: 'CUSTOMER', status: 'ACTIVE' } }).service.update('c', { role: 'MANAGER' }, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(build({ target: { id: 'c', role: 'CLIENT', status: 'ACTIVE' } }).service.update('c', { role: 'MANAGER' }, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("changes another admin's position and signs them out", async () => {

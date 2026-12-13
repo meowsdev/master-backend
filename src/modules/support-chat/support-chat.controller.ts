@@ -6,7 +6,7 @@ import type { AuthenticatedRequest } from '../../common/actor';
 import { Auth } from '../auth/decorators/auth.decorator';
 
 /*
- * Direct chat between platform staff and a provider or customer. Who may do what is decided in the
+ * Direct chat between platform staff and a partner or client. Who may do what is decided in the
  * service (staff see every thread, a member only their own), never by the client.
  */
 @ApiTags('Support chat')
@@ -16,33 +16,33 @@ export class SupportChatController {
   constructor(private readonly support: SupportChatService) {}
 
   @Get('directory')
-  @ApiOperation({ summary: 'Staff: providers or customers with their latest support message' })
+  @ApiOperation({ summary: 'Staff: partners or clients with their latest support message' })
   directory(@Req() req: AuthenticatedRequest, @Query() query: SupportDirectoryQueryDto) {
     return this.support.listDirectory(req.user, query.role, query.search);
   }
 
   @Post('threads')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Staff: open or start the thread with one provider or customer' })
+  @ApiOperation({ summary: 'Staff: open or start the thread with one partner or client' })
   openForStaff(@Req() req: AuthenticatedRequest, @Body() dto: OpenSupportThreadDto) {
     return this.support.openThreadForStaff(req.user, dto.memberId);
   }
 
   @Get('unread')
-  @ApiOperation({ summary: 'Staff: unread member messages per list (providers, technicians, customers)' })
+  @ApiOperation({ summary: 'Staff: unread member messages per list (partners, specialists, clients)' })
   unread(@Req() req: AuthenticatedRequest) {
     return this.support.unreadForStaff(req.user);
   }
 
   @Get('me')
-  @ApiOperation({ summary: 'Provider/customer: own support thread id and unread count' })
+  @ApiOperation({ summary: 'Partner/client: own support thread id and unread count' })
   mine(@Req() req: AuthenticatedRequest) {
     return this.support.getMine(req.user);
   }
 
   @Post('me')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Provider/customer: open own support thread' })
+  @ApiOperation({ summary: 'Partner/client: open own support thread' })
   openOwn(@Req() req: AuthenticatedRequest) {
     return this.support.openOwnThread(req.user);
   }

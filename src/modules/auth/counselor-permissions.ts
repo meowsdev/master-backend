@@ -15,7 +15,7 @@ export const COUNSELOR_PERMISSION_KEYS = [
   'canViewMemberDetails',
   'canAddMembers',
   'canBanMembers',
-  'canManageTechnicians',
+  'canManageSpecialists',
   'canCreateOrders',
   'canAssignOrders',
   'canSendToRevision',
@@ -56,8 +56,8 @@ export function toCounselorPermissions(value: unknown): CounselorPermissions {
 /*
  * What every counselor may do, fixed (owner, 2026-12-07: the admin's switch panel was closed). Counselors work the
  * orders and support exactly as an admin does, on the same screens:
- * - orders: create, send to a provider, status, hold, quotation, cost review, revision, request approvals, handover;
- * - support: chat, member details, add members and technicians, verification papers and approving providers, ban,
+ * - orders: create, send to a partner, status, hold, quotation, cost review, revision, request approvals, handover;
+ * - support: chat, member details, add members and specialists, verification papers and approving partners, ban,
  *   full phone numbers, the Due and level chips.
  * Never: services, commission, payouts, earnings, level settings, review moderation, broadcasts, the welcome banner,
  * the company profile, staff.
@@ -67,7 +67,7 @@ export const COUNSELOR_FIXED_PERMISSIONS: CounselorPermissions = toCounselorPerm
   canViewMemberDetails: true,
   canAddMembers: true,
   canBanMembers: true,
-  canManageTechnicians: true,
+  canManageSpecialists: true,
   canCreateOrders: true,
   canAssignOrders: true,
   canSendToRevision: true,

@@ -25,7 +25,7 @@ export class CounselorPermissionsDto implements Partial<CounselorPermissions> {
 
   @IsOptional()
   @IsBoolean()
-  canManageTechnicians?: boolean;
+  canManageSpecialists?: boolean;
 
   @IsOptional()
   @IsBoolean()

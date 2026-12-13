@@ -6,11 +6,11 @@ import {
 import { OrderCompletionService } from './order-completion.service';
 import { PaymentGateway } from './payment-gateway';
 
-const PROVIDER = { id: 'provider-user', role: 'PROVIDER' as const };
-const CUSTOMER = { id: 'customer-user', role: 'CUSTOMER' as const };
+const PARTNER = { id: 'partner-user', role: 'PARTNER' as const };
+const CLIENT = { id: 'client-user', role: 'CLIENT' as const };
 const ADMIN = { id: 'admin-user', role: 'ADMIN' as const };
 
-/** A provider wallet that remembers its balance, so a test can check where the money ended up. */
+/** A partner wallet that remembers its balance, so a test can check where the money ended up. */
 function walletMock(start: number) {
   const wallet = { balance: start };
   const update = jest.fn(
@@ -27,16 +27,16 @@ function walletMock(start: number) {
     },
   );
   const findUnique = jest.fn(() =>
-    Promise.resolve({ id: 'provider-profile', walletBalance: wallet.balance }),
+    Promise.resolve({ id: 'partner-profile', walletBalance: wallet.balance }),
   );
-  return { wallet, providerProfile: { findUnique, update } };
+  return { wallet, partnerProfile: { findUnique, update } };
 }
 
 function build(
   orderOverrides: Record<string, unknown> = {},
   { advance = 0 } = {},
 ) {
-  const { wallet, providerProfile } = walletMock(1000);
+  const { wallet, partnerProfile } = walletMock(1000);
   const order = {
     id: 'order-1',
     orderStatus: 'IN_PROGRESS',
@@ -46,10 +46,10 @@ function build(
     dueAmount: 2900,
     adminCommission: 290,
     commissionRate: 10,
-    providerId: 'provider-profile',
-    customer: { userId: CUSTOMER.id, user: { isVerified: true } },
-    provider: { userId: PROVIDER.id },
-    technician: null,
+    partnerId: 'partner-profile',
+    client: { userId: CLIENT.id, user: { isVerified: true } },
+    partner: { userId: PARTNER.id },
+    specialist: null,
     paymentAndTip: null,
     ...orderOverrides,
   };
@@ -75,7 +75,7 @@ function build(
     },
     orderExpenseClaim: { create: jest.fn() },
     extraChargeRequest: { findMany: jest.fn().mockResolvedValue([]) },
-    providerProfile,
+    partnerProfile,
     // Advance payments are online: the platform holds them until the order is settled.
     orderAdvancePayment: {
       aggregate: jest.fn().mockResolvedValue({ _sum: { amount: advance } }),
@@ -121,17 +121,17 @@ function build(
 }
 
 describe('OrderCompletionService', () => {
-  it('lets only the provider handling the order complete it', async () => {
+  it('lets only the partner handling the order complete it', async () => {
     const { service } = build();
     await expect(
-      service.complete('order-1', { paymentMode: 'CASH' }, CUSTOMER),
+      service.complete('order-1', { paymentMode: 'CASH' }, CLIENT),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('waits for a held order to be resumed before Work Complete or Revision Done', async () => {
     const held = build({ isOnHold: true });
     await expect(
-      held.service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER),
+      held.service.complete('order-1', { paymentMode: 'CASH' }, PARTNER),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(held.tx.order.update).not.toHaveBeenCalled();
 
@@ -143,7 +143,7 @@ describe('OrderCompletionService', () => {
       heldRevision.service.finishRevision(
         'order-1',
         { reason: 'fixed the leak', wasQualityIssue: false },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(heldRevision.tx.order.update).not.toHaveBeenCalled();
@@ -159,7 +159,7 @@ describe('OrderCompletionService', () => {
         billAmount: 2700,
         note: 'ফ্যান ঠিক করা হয়েছে',
       },
-      PROVIDER,
+      PARTNER,
     );
     expect(result).toEqual(
       expect.objectContaining({
@@ -172,7 +172,7 @@ describe('OrderCompletionService', () => {
         toStatus: 'COMPLETED',
         billAmount: 2700,
         tipAmount: 80,
-        customerPaidAmount: 2700,
+        clientPaidAmount: 2700,
         reason: 'ফ্যান ঠিক করা হয়েছে',
       }),
     });
@@ -183,7 +183,7 @@ describe('OrderCompletionService', () => {
 
   it("uses the order's bill when an older app sends no bill", async () => {
     const { service, prisma } = build();
-    await service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER);
+    await service.complete('order-1', { paymentMode: 'CASH' }, PARTNER);
     expect(prisma.orderStatusRequest.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ billAmount: 2900, tipAmount: 0 }),
     });
@@ -195,21 +195,21 @@ describe('OrderCompletionService', () => {
       toStatus: 'COMPLETED',
     });
     await expect(
-      service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER),
+      service.complete('order-1', { paymentMode: 'CASH' }, PARTNER),
     ).rejects.toThrow('waiting for an admin');
     await expect(
-      service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER),
+      service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.orderStatusRequest.create).not.toHaveBeenCalled();
   });
 
-  it('refuses a bill below what the customer already paid in the app', async () => {
+  it('refuses a bill below what the client already paid in the app', async () => {
     const { service } = build({ advancePaid: 500, dueAmount: 2400 });
     await expect(
       service.complete(
         'order-1',
         { paymentMode: 'CASH', billAmount: 400 },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -219,7 +219,7 @@ describe('OrderCompletionService', () => {
     await service.settleApprovedCompletion(
       'order-1',
       { bill: 2900, tip: 0, expenses: [] },
-      PROVIDER,
+      PARTNER,
       ADMIN,
     );
     expect(tx.order.update).toHaveBeenCalledWith(
@@ -231,13 +231,13 @@ describe('OrderCompletionService', () => {
         }),
       }),
     );
-    // COD: the platform commission leaves the provider's wallet; nothing online comes in.
+    // COD: the platform commission leaves the partner's wallet; nothing online comes in.
     expect(wallet.balance).toBe(710);
     expect(tx.walletCredit.create).not.toHaveBeenCalled();
     expect(tx.orderExpenseClaim.create).not.toHaveBeenCalled();
   });
 
-  it("gives a cash job's online advance to the provider, less the commission", async () => {
+  it("gives a cash job's online advance to the partner, less the commission", async () => {
     const { service, tx, wallet } = build(
       { advancePaid: 500, dueAmount: 2400 },
       { advance: 500 },
@@ -245,7 +245,7 @@ describe('OrderCompletionService', () => {
     await service.settleApprovedCompletion(
       'order-1',
       { bill: 2900, tip: 0, expenses: [] },
-      PROVIDER,
+      PARTNER,
       ADMIN,
     );
     // +500 advance the platform holds, −290 commission.
@@ -260,7 +260,7 @@ describe('OrderCompletionService', () => {
     await service.settleApprovedCompletion(
       'order-1',
       { bill: 2500, tip: 50, expenses: [{ label: 'Capacitor', amount: 500 }] },
-      PROVIDER,
+      PARTNER,
       ADMIN,
     );
     expect(tx.order.update).toHaveBeenCalledWith({
@@ -295,7 +295,7 @@ describe('OrderCompletionService', () => {
       service.settleApprovedCompletion(
         'order-1',
         { bill: 2900, tip: 0, expenses: [] },
-        PROVIDER,
+        PARTNER,
         ADMIN,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -304,26 +304,26 @@ describe('OrderCompletionService', () => {
 
   it('only records an online request and leaves the order running', async () => {
     const { service, prisma, tx } = build();
-    await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+    await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
     expect(prisma.orderPaymentAndTip.upsert).toHaveBeenCalled();
     expect(tx.order.update).not.toHaveBeenCalled();
   });
 
-  it('refuses online payment for a customer who never verified their number by OTP', async () => {
+  it('refuses online payment for a client who never verified their number by OTP', async () => {
     const { service, prisma } = build({
-      customer: { userId: CUSTOMER.id, user: { isVerified: false } },
+      client: { userId: CLIENT.id, user: { isVerified: false } },
     });
     await expect(
-      service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER),
+      service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
     ).rejects.toThrow('cannot pay online');
     expect(prisma.orderPaymentAndTip.upsert).not.toHaveBeenCalled();
   });
 
-  it('still takes cash from a customer who never verified (sent to an admin)', async () => {
+  it('still takes cash from a client who never verified (sent to an admin)', async () => {
     const { service, prisma } = build({
-      customer: { userId: CUSTOMER.id, user: { isVerified: false } },
+      client: { userId: CLIENT.id, user: { isVerified: false } },
     });
-    await service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER);
+    await service.complete('order-1', { paymentMode: 'CASH' }, PARTNER);
     expect(prisma.orderStatusRequest.create).toHaveBeenCalled();
   });
 
@@ -333,37 +333,37 @@ describe('OrderCompletionService', () => {
       service.complete(
         'order-1',
         { paymentMode: 'ONLINE', tipAmount: 80 },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('refuses a second completion while the customer has not paid', async () => {
+  it('refuses a second completion while the client has not paid', async () => {
     const { service } = build({
       paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
     });
     await expect(
-      service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER),
+      service.complete('order-1', { paymentMode: 'CASH' }, PARTNER),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('refuses payment from anyone but the customer', async () => {
+  it('refuses payment from anyone but the client', async () => {
     const { service } = build({
       paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
     });
     await expect(
-      service.payOnline('order-1', { method: 'BKASH' }, PROVIDER),
+      service.payOnline('order-1', { method: 'BKASH' }, PARTNER),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('refuses payment when no online payment was requested', async () => {
     const { service } = build();
     await expect(
-      service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER),
+      service.payOnline('order-1', { method: 'BKASH' }, CLIENT),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it("charges due + tip, completes the order and puts the provider's share in the wallet", async () => {
+  it("charges due + tip, completes the order and puts the partner's share in the wallet", async () => {
     const { service, gateway, tx, wallet } = build({
       paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
     });
@@ -371,7 +371,7 @@ describe('OrderCompletionService', () => {
     await service.payOnline(
       'order-1',
       { method: 'NAGAD', tipAmount: 100 },
-      CUSTOMER,
+      CLIENT,
     );
     expect(gateway.charge).toHaveBeenCalledWith({
       method: 'NAGAD',
@@ -388,7 +388,7 @@ describe('OrderCompletionService', () => {
     const credit = tx.walletCredit.create.mock.calls[0][0].data;
     expect(credit).toEqual(
       expect.objectContaining({
-        providerId: 'provider-profile',
+        partnerId: 'partner-profile',
         orderId: 'order-1',
         amount: 2710,
       }),
@@ -397,7 +397,7 @@ describe('OrderCompletionService', () => {
     expect(credit.availableAt.getTime()).toBeGreaterThanOrEqual(
       before + 7 * 24 * 60 * 60 * 1000,
     );
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           totalCompletedOrders: { increment: 1 },
@@ -412,7 +412,7 @@ describe('OrderCompletionService', () => {
     });
     tx.orderPaymentAndTip.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER),
+      service.payOnline('order-1', { method: 'BKASH' }, CLIENT),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.order.update).not.toHaveBeenCalled();
   });
@@ -434,7 +434,7 @@ describe('OrderCompletionService', () => {
 
     it('closes the revision and the order again without a new payment or commission, keeping the reason', async () => {
       const { service, tx } = build(inRevision);
-      await service.finishRevision('order-1', finishDto, PROVIDER);
+      await service.finishRevision('order-1', finishDto, PARTNER);
       expect(tx.serviceRevision.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { completionReason: finishDto.reason, wasQualityIssue: true },
@@ -449,17 +449,17 @@ describe('OrderCompletionService', () => {
         expect.objectContaining({ data: { orderStatus: 'COMPLETED' } }),
       );
       expect(tx.orderPaymentAndTip.upsert).not.toHaveBeenCalled();
-      expect(tx.providerProfile.update).not.toHaveBeenCalled();
+      expect(tx.partnerProfile.update).not.toHaveBeenCalled();
     });
 
-    it('asks how the customer pays when extra charges were added during the revision', async () => {
+    it('asks how the client pays when extra charges were added during the revision', async () => {
       const { service } = build({
         ...inRevision,
         dueAmount: 1500,
         totalPrice: 4400,
       });
       await expect(
-        service.finishRevision('order-1', finishDto, PROVIDER),
+        service.finishRevision('order-1', finishDto, PARTNER),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -474,7 +474,7 @@ describe('OrderCompletionService', () => {
       await service.finishRevision(
         'order-1',
         { ...finishDto, paymentMode: 'CASH' },
-        PROVIDER,
+        PARTNER,
       );
 
       expect(tx.extraChargeRequest.findMany).toHaveBeenCalledWith(
@@ -502,7 +502,7 @@ describe('OrderCompletionService', () => {
       );
     });
 
-    it('sends revision extras to the customer to pay online and keeps the order running', async () => {
+    it('sends revision extras to the client to pay online and keeps the order running', async () => {
       const { service, tx } = build({
         ...inRevision,
         dueAmount: 1500,
@@ -511,7 +511,7 @@ describe('OrderCompletionService', () => {
       await service.finishRevision(
         'order-1',
         { ...finishDto, paymentMode: 'ONLINE' },
-        PROVIDER,
+        PARTNER,
       );
       expect(tx.orderPaymentAndTip.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -533,7 +533,7 @@ describe('OrderCompletionService', () => {
         },
       });
       tx.extraChargeRequest.findMany.mockResolvedValue([{ totalAmount: 1500 }]);
-      await service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER);
+      await service.payOnline('order-1', { method: 'BKASH' }, CLIENT);
       // +1500 online, −150 commission on the extras; the first job is not counted again.
       expect(wallet.balance).toBe(2350);
       expect(tx.walletCredit.create).toHaveBeenCalledWith({
@@ -545,28 +545,28 @@ describe('OrderCompletionService', () => {
       const { service, prisma } = build(inRevision);
       prisma.extraChargeRequest.count.mockResolvedValue(1);
       await expect(
-        service.finishRevision('order-1', finishDto, PROVIDER),
+        service.finishRevision('order-1', finishDto, PARTNER),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('lets only the provider handling the order finish it', async () => {
+    it('lets only the partner handling the order finish it', async () => {
       const { service } = build(inRevision);
       await expect(
-        service.finishRevision('order-1', finishDto, CUSTOMER),
+        service.finishRevision('order-1', finishDto, CLIENT),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('refuses when there is no revision in progress', async () => {
       const { service } = build({ revisions: [] });
       await expect(
-        service.finishRevision('order-1', finishDto, PROVIDER),
+        service.finishRevision('order-1', finishDto, PARTNER),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('will not bill an order in revision a second time through Work Complete', async () => {
       const { service } = build(inRevision);
       await expect(
-        service.complete('order-1', { paymentMode: 'CASH' }, PROVIDER),
+        service.complete('order-1', { paymentMode: 'CASH' }, PARTNER),
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -584,16 +584,16 @@ describe('completion notifications', () => {
     await service.complete(
       'order-1',
       { paymentMode: 'CASH', billAmount: 2700 },
-      PROVIDER,
+      PARTNER,
     );
     expect(noticeOf(notifier)[0].text).toContain('কাজ শেষের অনুরোধ');
   });
 
-  it('tells the customer what is left to pay online', async () => {
+  it('tells the client what is left to pay online', async () => {
     const { service, notifier } = build();
-    await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+    await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
     expect(noticeOf(notifier)[0]).toMatchObject({
-      to: ['CUSTOMER', 'COUNSELOR'],
+      to: ['CLIENT', 'COUNSELOR'],
     });
     expect(noticeOf(notifier)[0].text).toContain('পেমেন্ট বাকি');
   });
@@ -603,26 +603,26 @@ describe('completion notifications', () => {
     await service.settleApprovedCompletion(
       'order-1',
       { bill: 2700, tip: 100, expenses: [] },
-      PROVIDER,
+      PARTNER,
       ADMIN,
     );
     expect(noticeOf(notifier)[0].to).toEqual([
-      'CUSTOMER',
-      'PROVIDER',
-      'TECHNICIAN',
+      'CLIENT',
+      'PARTNER',
+      'SPECIALIST',
       'COUNSELOR',
     ]);
     expect(noticeOf(notifier)[0].text).toContain('অর্ডার সম্পন্ন হয়েছে');
   });
 
-  it('tells everyone when the customer pays online', async () => {
+  it('tells everyone when the client pays online', async () => {
     const { service, notifier } = build({
       paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
     });
     await service.payOnline(
       'order-1',
       { method: 'BKASH', tipAmount: 50 } as never,
-      CUSTOMER,
+      CLIENT,
     );
     expect(noticeOf(notifier)[0].text).toContain('পেমেন্ট সম্পন্ন');
   });
@@ -637,23 +637,23 @@ describe('completion notifications', () => {
     await service.finishRevision(
       'order-1',
       { reason: 'আবার ঠিক করা হয়েছে', wasQualityIssue: false },
-      PROVIDER,
+      PARTNER,
     );
     expect(noticeOf(notifier)[0].text).toBe('রিভিশনের কাজ শেষ হয়েছে');
   });
 
 
   /*
-   * A customer who paid the whole bill in advance leaves ৳0 due. Before this, Work Complete still parked the
-   * order in "waiting for the customer to pay online": a ৳0 payment card nobody could send, so the order
+   * A client who paid the whole bill in advance leaves ৳0 due. Before this, Work Complete still parked the
+   * order in "waiting for the client to pay online": a ৳0 payment card nobody could send, so the order
    * stayed Active for ever.
    */
-  describe('an order the customer already paid for in full', () => {
+  describe('an order the client already paid for in full', () => {
     const prepaid = { dueAmount: 0, advancePaid: 2900 };
 
-    it('completes as soon as the provider finishes the work', async () => {
+    it('completes as soon as the partner finishes the work', async () => {
       const { service, tx } = build(prepaid);
-      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -665,9 +665,9 @@ describe('completion notifications', () => {
       );
     });
 
-    it('charges the customer nothing more', async () => {
+    it('charges the client nothing more', async () => {
       const { service, gateway } = build(prepaid);
-      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(gateway.charge).not.toHaveBeenCalled();
     });
 
@@ -676,7 +676,7 @@ describe('completion notifications', () => {
         ...prepaid,
         paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
       });
-      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ orderStatus: 'COMPLETED' }),
@@ -686,10 +686,10 @@ describe('completion notifications', () => {
 
     it('completes only once, however many times it is sent', async () => {
       const { service, tx } = build(prepaid);
-      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       tx.orderPaymentAndTip.updateMany.mockResolvedValueOnce({ count: 0 });
       await expect(
-        service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER),
+        service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -698,7 +698,7 @@ describe('completion notifications', () => {
       await service.complete(
         'order-1',
         { paymentMode: 'ONLINE', note: 'ফ্যান ঠিক করা হয়েছে' },
-        PROVIDER,
+        PARTNER,
       );
       const log = prisma.orderStatusLog.create.mock.calls[0]?.[0] as
         | { data: { reason: string } }
@@ -707,11 +707,11 @@ describe('completion notifications', () => {
     });
   });
 
-  /* The money still due must keep the old behaviour exactly: the order waits for the customer. */
+  /* The money still due must keep the old behaviour exactly: the order waits for the client. */
   describe('an order with money still due', () => {
-    it('still waits for the customer to pay online', async () => {
+    it('still waits for the client to pay online', async () => {
       const { service, tx, prisma } = build({ dueAmount: 1, advancePaid: 2899 });
-      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).not.toHaveBeenCalled();
       expect(prisma.orderPaymentAndTip.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -726,7 +726,7 @@ describe('completion notifications', () => {
         paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
       });
       await expect(
-        service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER),
+        service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -734,7 +734,7 @@ describe('completion notifications', () => {
 
 /*
  * An order completed from the admin's status box keeps its bill: COMPLETED, money still due, the online
- * payment row still PENDING. Before the fix the customer's "Accept & Pay" and the office's approval of their
+ * payment row still PENDING. Before the fix the client's "Accept & Pay" and the office's approval of their
  * bKash send money were both refused with "This order is not waiting for an online payment", so that bill
  * could never be paid. ("complete means paid", owner 2026-12-13.)
  */
@@ -754,9 +754,9 @@ describe('an order completed while money was still due', () => {
     },
   };
 
-  it('lets the customer pay it off', async () => {
+  it('lets the client pay it off', async () => {
     const { service, tx } = build(stuck);
-    await service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER);
+    await service.payOnline('order-1', { method: 'BKASH' }, CLIENT);
     expect(tx.order.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ dueAmount: 0, paymentStatus: 'PAID' }),
@@ -774,17 +774,17 @@ describe('an order completed while money was still due', () => {
     );
   });
 
-  it('pays the provider without taking the commission a second time', async () => {
+  it('pays the partner without taking the commission a second time', async () => {
     const { service, tx, wallet } = build(stuck);
-    await service.payOnline('order-1', { method: 'BKASH', tipAmount: 101 }, CUSTOMER);
-    // Bill 2500 + tip 101 reaches the provider, clearing like any other online credit.
+    await service.payOnline('order-1', { method: 'BKASH', tipAmount: 101 }, CLIENT);
+    // Bill 2500 + tip 101 reaches the partner, clearing like any other online credit.
     expect(tx.walletCredit.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ amount: 2601 }) }),
     );
     // The whole 2601 lands and nothing leaves: the ৳2,000 commission and the completed count were both
     // taken when the status box completed the order. A second commission would make this 1601.
     expect(wallet.balance).toBe(1000 + 2601);
-    expect(tx.providerProfile.update).not.toHaveBeenCalledWith(
+    expect(tx.partnerProfile.update).not.toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ totalCompletedOrders: { increment: 1 } }),
       }),
@@ -795,14 +795,14 @@ describe('an order completed while money was still due', () => {
     const { service, tx } = build(stuck);
     tx.orderPaymentAndTip.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER),
+      service.payOnline('order-1', { method: 'BKASH' }, CLIENT),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('still refuses an order nobody has started', async () => {
     const { service } = build({ ...stuck, orderStatus: 'PENDING' });
     await expect(
-      service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER),
+      service.payOnline('order-1', { method: 'BKASH' }, CLIENT),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

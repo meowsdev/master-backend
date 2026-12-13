@@ -31,7 +31,7 @@ import {
 import {
   changeWalletBalance,
   creditOnlineMoney,
-} from '../provider-wallet/wallet-ledger';
+} from '../partner-wallet/wallet-ledger';
 import { completionStamp } from '../orders/order-view';
 import {
   CompleteOrderDto,
@@ -76,15 +76,15 @@ const ORDER_SELECT = {
   dueAmount: true,
   adminCommission: true,
   commissionRate: true,
-  providerId: true,
+  partnerId: true,
   // Set once the order was first settled; a later settlement only pays for revision extras.
   completedAt: true,
-  // isVerified: false until the customer verifies their number by OTP; they cannot pay online until then.
-  customer: {
+  // isVerified: false until the client verifies their number by OTP; they cannot pay online until then.
+  client: {
     select: { userId: true, user: { select: { isVerified: true } } },
   },
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
+  partner: { select: { userId: true } },
+  specialist: { select: { userId: true } },
   paymentAndTip: true,
   revisions: { select: { revisionStatus: true, createdAt: true } },
 } satisfies Prisma.OrderSelect;
@@ -135,11 +135,11 @@ export class OrderCompletionService {
   }
 
   /**
-   * Provider (or the assigned technician) says the work is done and how the customer will pay.
+   * Partner (or the assigned specialist) says the work is done and how the client will pay.
    * - Cash: nothing closes yet. The bill, the tip and the costs go to an admin as one Work Complete request (like a
-   *   hold / cancel); the admin checks them with the customer, may correct them, and approving settles the order
-   *   (settleApprovedCompletion). A provider with auto-approval on is approved after an hour.
-   * - Online: as before, the customer's Accept & Pay completes the order.
+   *   hold / cancel); the admin checks them with the client, may correct them, and approving settles the order
+   *   (settleApprovedCompletion). A partner with auto-approval on is approved after an hour.
+   * - Online: as before, the client's Accept & Pay completes the order.
    */
   async complete(orderId: string, dto: CompleteOrderDto, actor: Actor) {
     const isDigital = await this.isDigitalOrder(orderId);
@@ -149,7 +149,7 @@ export class OrderCompletionService {
     const result = await this.withCosts(orderId, dto.expenses, actor, () =>
       this.completeWork(orderId, dto, actor),
     );
-    // The finished work's link, saved only once the completion itself went through. The customer sees that it
+    // The finished work's link, saved only once the completion itself went through. The client sees that it
     // arrived but can open it only after paying (order-delivery).
     if (isDigital && dto.deliveryLink) {
       await this.delivery?.recordFromCompletion(
@@ -177,7 +177,7 @@ export class OrderCompletionService {
           fromStatus: OrderStatus.IN_PROGRESS,
           toStatus: OrderStatus.COMPLETED,
           reason: (stillWaitingForPayment
-            ? `${note} (কাস্টমারের অনলাইন পেমেন্টের অপেক্ষায়)`
+            ? `${note} (ক্লায়েন্টের অনলাইন পেমেন্টের অপেক্ষায়)`
             : note
           ).slice(0, 500),
         },
@@ -188,7 +188,7 @@ export class OrderCompletionService {
 
   /**
    * Digital work (owner, 2026-12-12): handing the link over is the completion request. The link is already saved
-   * and nothing else is asked, so the order simply starts waiting for the customer's online payment — and that
+   * and nothing else is asked, so the order simply starts waiting for the client's online payment — and that
    * payment finishes it through the very path a Work Complete uses.
    */
   async requestOnlinePaymentForDelivery(orderId: string, actor: Actor) {
@@ -204,7 +204,7 @@ export class OrderCompletionService {
           actor,
         );
     /*
-     * Nothing is left to pay (the customer paid the bill in advance): there is no payment to wait for, so handing
+     * Nothing is left to pay (the client paid the bill in advance): there is no payment to wait for, so handing
      * the work over finishes the order there and then. Without this the order stayed Active for ever, with a
      * ৳0 payment card nobody could send (owner, 2026-12-12).
      */
@@ -221,13 +221,13 @@ export class OrderCompletionService {
   /**
    * "The bill is already settled, so there is nothing to wait for."
    *
-   * A customer may pay the whole bill in advance (order-advance-payment), which leaves the order with ৳0 due.
-   * Work Complete then used to put it in "waiting for the customer to pay online" anyway: a ৳0 payment card
+   * A client may pay the whole bill in advance (order-advance-payment), which leaves the order with ৳0 due.
+   * Work Complete then used to put it in "waiting for the client to pay online" anyway: a ৳0 payment card
    * nobody can send, because a manual bKash payment is at least ৳1 (manual-payment.dto). No office person could
    * ever approve it, so the order stayed Active for ever. Digital orders already close themselves in this case
    * (owner, 2026-12-12); this is the same rule for Home & Field work.
    *
-   * One taka still due and none of this applies: the order waits for the customer exactly as before.
+   * One taka still due and none of this applies: the order waits for the client exactly as before.
    */
   private nothingLeftToPay(order: {
     orderStatus: OrderStatus;
@@ -252,10 +252,10 @@ export class OrderCompletionService {
       throw new ConflictException(
         'The order is on hold: resume it before completing it',
       );
-    // A custom order is finished only once the customer has accepted its price.
+    // A custom order is finished only once the client has accepted its price.
     if (order.isPricePending)
       throw new BadRequestException(
-        'The customer has not accepted a price for this custom order yet',
+        'The client has not accepted a price for this custom order yet',
       );
     // A revision was already paid for: it is finished with finishRevision, never billed again.
     if (hasOpenRevision(order.revisions)) {
@@ -273,7 +273,7 @@ export class OrderCompletionService {
       !this.nothingLeftToPay(order)
     ) {
       throw new ConflictException(
-        'Already waiting for the customer to pay online',
+        'Already waiting for the client to pay online',
       );
     }
   }
@@ -285,7 +285,7 @@ export class OrderCompletionService {
     const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
-        'Only the provider handling this order can complete it',
+        'Only the partner handling this order can complete it',
       );
   }
 
@@ -303,7 +303,7 @@ export class OrderCompletionService {
     );
   }
 
-  /** The bill cannot be less than what the customer already paid in the app (that money is not given back here). */
+  /** The bill cannot be less than what the client already paid in the app (that money is not given back here). */
   private assertBill(
     order: { advancePaid: Prisma.Decimal | number },
     bill: number,
@@ -312,7 +312,7 @@ export class OrderCompletionService {
       throw new BadRequestException('Write the bill the work was finished for');
     if (bill < Number(order.advancePaid))
       throw new BadRequestException(
-        'The bill cannot be less than the advance the customer already paid',
+        'The bill cannot be less than the advance the client already paid',
       );
   }
 
@@ -348,8 +348,8 @@ export class OrderCompletionService {
         onHold: false,
         reason: (dto.note?.trim() || 'কাজ শেষ').slice(0, 500),
         // The cash in hand: the bill less what was paid in the app before.
-        customerPaid: true,
-        customerPaidAmount: Math.max(0, bill - Number(order.advancePaid)),
+        clientPaid: true,
+        clientPaidAmount: Math.max(0, bill - Number(order.advancePaid)),
         billAmount: bill,
         tipAmount: tip,
         expenseItems:
@@ -364,7 +364,7 @@ export class OrderCompletionService {
     // Admins hear of it at once (popup + red count); best effort, never blocks the request.
     if (created?.id) void this.alerts?.statusRequestCreated(created.id);
     void this.notifier?.notifyOrder(orderId, {
-      to: ['COUNSELOR', 'PROVIDER', 'TECHNICIAN'],
+      to: ['COUNSELOR', 'PARTNER', 'SPECIALIST'],
       text: `কাজ শেষের অনুরোধ পাঠানো হয়েছে ৳${bill}`,
       body: 'অ্যাডমিনের অনুমোদনের পর অর্ডারটি সম্পন্ন হবে।',
       exceptUserId: actor.id,
@@ -379,7 +379,7 @@ export class OrderCompletionService {
   /**
    * An admin (or the hour's auto-approval) approved a cash Work Complete, with the figures as approved. In one step:
    * the bill becomes the approved amount, the commission is the order's percent of (bill - costs) (the cancel rule),
-   * it leaves the provider's wallet once (their due), the costs are recorded as an approved claim, the tip is kept,
+   * it leaves the partner's wallet once (their due), the costs are recorded as an approved claim, the tip is kept,
    * and the order completes. Checked first, so a stale request (order no longer running) changes nothing.
    */
   async settleApprovedCompletion(
@@ -426,7 +426,7 @@ export class OrderCompletionService {
             orderId,
             items: costs,
             submittedBy,
-            isFromTechnician: submittedBy.role === UserRole.TECHNICIAN,
+            isFromSpecialist: submittedBy.role === UserRole.SPECIALIST,
             approvedBy,
             commissionBefore,
             commissionAfter: commission,
@@ -461,7 +461,7 @@ export class OrderCompletionService {
       this.assertCanPayOnline(order);
       if (dto.tipAmount)
         throw new BadRequestException(
-          'An online tip is paid by the customer in the app',
+          'An online tip is paid by the client in the app',
         );
       const waiting = await this.prisma.orderPaymentAndTip.upsert({
         where: { orderId },
@@ -478,8 +478,8 @@ export class OrderCompletionService {
       /*
        * Nothing is left to pay, so the order finishes here instead of waiting for a payment that can never
        * come. settleOnline claims the row that was just written and settles the order through the one path
-       * every online payment uses, so the money is handled identically: the advance the customer already paid
-       * is credited to the provider and the platform's commission is taken. Nothing is charged now.
+       * every online payment uses, so the money is handled identically: the advance the client already paid
+       * is credited to the partner and the platform's commission is taken. Nothing is charged now.
        */
       if (this.nothingLeftToPay(order)) {
         const settled = await this.settleOnline(order, PaymentMode.BKASH, 0);
@@ -493,7 +493,7 @@ export class OrderCompletionService {
       }
 
       void this.notifier?.notifyOrder(orderId, {
-        to: ['CUSTOMER', 'COUNSELOR'],
+        to: ['CLIENT', 'COUNSELOR'],
         text: `কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
         body: 'অ্যাপ থেকে পেমেন্ট করলে অর্ডারটি সম্পন্ন হবে।',
         exceptUserId: actor.id,
@@ -502,16 +502,16 @@ export class OrderCompletionService {
     }
 
     // Cash never reaches here: complete() sends it to an admin (requestCashCompletion).
-    throw new BadRequestException('Choose how the customer pays');
+    throw new BadRequestException('Choose how the client pays');
   }
 
   /**
-   * Provider (or the assigned technician) says the revision (re-touch / re-work) is done, and writes why the
+   * Partner (or the assigned specialist) says the revision (re-touch / re-work) is done, and writes why the
    * order came back (and whether the first job's quality caused it). The warranty covers the service only:
    * parts or a bigger problem found during the revision are billed as extra charges. So:
    * - nothing due: the order goes back to COMPLETED as it was, no new payment and no second commission;
    * - extra charges due, cash: collected on site, the order closes now (commission on the extras only);
-   * - extra charges due, online: the customer gets "Accept & Pay"; the order closes when they pay.
+   * - extra charges due, online: the client gets "Accept & Pay"; the order closes when they pay.
    * The warranty still counts from the first completion.
    */
   async finishRevision(orderId: string, dto: FinishRevisionDto, actor: Actor) {
@@ -538,7 +538,7 @@ export class OrderCompletionService {
     const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
-        'Only the provider handling this order can finish its revision',
+        'Only the partner handling this order can finish its revision',
       );
     if (
       order.orderStatus !== OrderStatus.IN_PROGRESS ||
@@ -552,22 +552,22 @@ export class OrderCompletionService {
       );
     if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
       throw new ConflictException(
-        'Already waiting for the customer to pay online',
+        'Already waiting for the client to pay online',
       );
     }
-    // Finishing would leave the customer's answer stuck: the order would no longer be in progress.
+    // Finishing would leave the client's answer stuck: the order would no longer be in progress.
     const pendingCharge = await this.prisma.extraChargeRequest.count({
       where: { orderId, status: ExtraChargeStatus.PENDING },
     });
     if (pendingCharge > 0)
       throw new ConflictException(
-        'The customer has not answered your extra-charge request yet',
+        'The client has not answered your extra-charge request yet',
       );
 
     const isMoneyDue = Number(order.dueAmount) > 0;
     if (isMoneyDue && !dto.paymentMode) {
       throw new BadRequestException(
-        'Extra charges were added during this revision; choose how the customer pays',
+        'Extra charges were added during this revision; choose how the client pays',
       );
     }
     if (isMoneyDue && dto.paymentMode === 'ONLINE')
@@ -583,7 +583,7 @@ export class OrderCompletionService {
     };
 
     if (isMoneyDue && dto.paymentMode === 'ONLINE') {
-      // The reason is kept now; the revision closes when the customer pays (payOnline → finishOrder).
+      // The reason is kept now; the revision closes when the client pays (payOnline → finishOrder).
       await this.prisma.$transaction(async (tx) => {
         await tx.serviceRevision.updateMany({
           where: openRevisions,
@@ -598,7 +598,7 @@ export class OrderCompletionService {
         });
       });
       void this.notifier?.notifyOrder(orderId, {
-        to: ['CUSTOMER', 'COUNSELOR'],
+        to: ['CLIENT', 'COUNSELOR'],
         text: `রিভিশনের কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
         body: 'অতিরিক্ত খরচের বিল অ্যাপ থেকে পেমেন্ট করুন।',
         exceptUserId: actor.id,
@@ -640,31 +640,31 @@ export class OrderCompletionService {
   }
 
   /**
-   * Online payment is the customer's "Accept & Pay" in the app. A customer who never verified their number by
-   * OTP (e.g. an admin placed the order for them by phone) cannot reach it, so the provider takes cash.
+   * Online payment is the client's "Accept & Pay" in the app. A client who never verified their number by
+   * OTP (e.g. an admin placed the order for them by phone) cannot reach it, so the partner takes cash.
    */
   private assertCanPayOnline(order: {
-    customer: { user: { isVerified: boolean } };
+    client: { user: { isVerified: boolean } };
   }) {
-    if (!order.customer.user.isVerified) {
+    if (!order.client.user.isVerified) {
       throw new BadRequestException(
-        'This customer has not verified their number by OTP, so they cannot pay online. Take the payment in cash.',
+        'This client has not verified their number by OTP, so they cannot pay online. Take the payment in cash.',
       );
     }
   }
 
   /**
-   * "Is this order still waiting for the customer's online payment?"
+   * "Is this order still waiting for the client's online payment?"
    *
    * Normally such an order is IN_PROGRESS with a PENDING online payment row. But an order completed from the
    * admin's status box keeps its bill: the status box sets COMPLETED and takes the commission without ever
-   * touching dueAmount, so the bill it leaves behind was unpayable — the customer's "Accept & Pay" was refused
+   * touching dueAmount, so the bill it leaves behind was unpayable — the client's "Accept & Pay" was refused
    * here, and so was the office's approval of their bKash send money. It is refused at the source now
    * ("complete means paid", owner 2026-12-13), but the orders already in that state must still be payable.
    *
    * Settling one of those is safe, and takes no second commission: finishOrder reads order.completedAt (which
    * the status box stamped) as "settled once already", so it skips the order's commission, and
-   * handleCommissionBalance returns at once on the same flag. The money of this payment reaches the provider
+   * handleCommissionBalance returns at once on the same flag. The money of this payment reaches the partner
    * and nothing is charged twice.
    *
    * A properly completed order opens nothing new: its payment row is CONFIRMED, so settleOnline's claim of a
@@ -681,12 +681,12 @@ export class OrderCompletionService {
     );
   }
 
-  /** The customer's "Accept & Pay": charge the due amount plus tip, then complete the order. */
+  /** The client's "Accept & Pay": charge the due amount plus tip, then complete the order. */
   async payOnline(orderId: string, dto: PayOnlineDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
 
-    if (order.customer.userId !== actor.id)
-      throw new ForbiddenException('Only the customer of this order can pay');
+    if (order.client.userId !== actor.id)
+      throw new ForbiddenException('Only the client of this order can pay');
     if (!this.isWaitingForOnlinePayment(order)) {
       throw new BadRequestException(
         'This order is not waiting for an online payment',
@@ -709,7 +709,7 @@ export class OrderCompletionService {
   }
 
   /**
-   * The customer sent the money to the company's bKash by hand and an office person checked it (see the
+   * The client sent the money to the company's bKash by hand and an office person checked it (see the
    * manual-payment module). Everything after the money arrived is exactly what payOnline does; only the gateway
    * charge is replaced by that check, so the order settles and completes the same way.
    */
@@ -767,11 +767,11 @@ export class OrderCompletionService {
   }
 
   /**
-   * Settle the bill in full and close the order. The provider's wallet (see wallet-ledger.ts):
+   * Settle the bill in full and close the order. The partner's wallet (see wallet-ledger.ts):
    * - the online money of this settlement comes in: an online advance (first settlement only), and for an
-   *   online payment the amount paid now plus the tip. Cash and a cash tip stay with the provider;
+   *   online payment the amount paid now plus the tip. Cash and a cash tip stay with the partner;
    * - the platform's commission of this settlement goes out, cash or online.
-   * A cash job therefore leaves a due; an online job leaves the provider's share, withdrawable after clearance.
+   * A cash job therefore leaves a due; an online job leaves the partner's share, withdrawable after clearance.
    */
   private async finishOrder(
     tx: Tx,
@@ -798,14 +798,14 @@ export class OrderCompletionService {
       ? await this.revisionExtrasCommission(tx, order)
       : Number(order.adminCommission);
     await creditOnlineMoney(tx, {
-      providerId: order.providerId,
+      partnerId: order.partnerId,
       orderId: order.id,
       onlineAmount: onlineAdvance + onlineNow,
       commission,
     });
 
     if (isRevisionSettlement && commission > 0)
-      await changeWalletBalance(tx, order.providerId, -commission);
+      await changeWalletBalance(tx, order.partnerId, -commission);
 
     await tx.serviceRevision.updateMany({
       where: {
@@ -823,7 +823,7 @@ export class OrderCompletionService {
         tipAmount: tipTotal,
         hasTip: tipTotal > 0,
         confirmationStatus: ConfirmationStatus.CONFIRMED,
-        customerConfirmedAt: isCash ? null : new Date(),
+        clientConfirmedAt: isCash ? null : new Date(),
       },
       create: {
         orderId: order.id,

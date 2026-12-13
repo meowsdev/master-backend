@@ -88,7 +88,7 @@ export class CreateOrderQuoteDto {
 
   /**
    * Digital orders only (owner, 2026-12-12): a new delivery deadline sent with the price. The order's date moves
-   * to it at once, so the customer sees the deadline they are accepting. Refused on a Home & Field order, whose
+   * to it at once, so the client sees the deadline they are accepting. Refused on a Home & Field order, whose
    * visit day is moved with a schedule change instead.
    */
   @ApiPropertyOptional({ example: '2027-02-10' })

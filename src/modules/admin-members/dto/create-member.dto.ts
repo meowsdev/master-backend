@@ -7,10 +7,10 @@ import {
   MaxLength,
 } from 'class-validator';
 
-/** An admin adds a provider or a customer by phone number. (Technicians have their own endpoint.) */
+/** An admin adds a partner or a client by phone number. (Specialists have their own endpoint.) */
 export class CreateMemberDto {
-  @IsIn(['PROVIDER', 'CUSTOMER'])
-  role!: 'PROVIDER' | 'CUSTOMER';
+  @IsIn(['PARTNER', 'CLIENT'])
+  role!: 'PARTNER' | 'CLIENT';
 
   @IsString()
   @IsPhoneNumber()
@@ -21,13 +21,13 @@ export class CreateMemberDto {
   @MaxLength(100)
   name?: string;
 
-  /** Providers only: the business name customers see. */
+  /** Partners only: the business name clients see. */
   @IsOptional()
   @IsString()
   @MaxLength(120)
   companyName?: string;
 
-  /** Both or none. A provider's district and upazila also become the area they take orders in. */
+  /** Both or none. A partner's district and upazila also become the area they take orders in. */
   @IsOptional()
   @IsInt()
   districtId?: number;
@@ -37,7 +37,7 @@ export class CreateMemberDto {
   upazilaId?: number;
 
   /**
-   * Home address, saved as their default address. The admin's / counselor's Add customer form asks for it (owner,
+   * Home address, saved as their default address. The admin's / counselor's Add client form asks for it (owner,
    * 2026-12-10): without an address no order can be taken. Optional here, so older clients keep working.
    */
   @IsOptional()

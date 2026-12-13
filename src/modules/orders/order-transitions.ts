@@ -13,7 +13,7 @@ import { OrderStatus, ServiceKind } from '@prisma/client';
  * - Cancel and Complete are final. A completed order reopens only as a revision (the 7-day warranty).
  * - A held order is resumed before it is completed; it may be cancelled.
  * - A revision is not cancelled (the work was already paid); it is finished with Revision Done.
- * Who may make a move (customer, provider, technician, admin) is checked by each endpoint; this only checks the move.
+ * Who may make a move (client, partner, specialist, admin) is checked by each endpoint; this only checks the move.
  * Revision and Hold are not statuses: a revision is an open ServiceRevision on an IN_PROGRESS order, a hold the
  * isOnHold flag on a running order.
  */
@@ -25,7 +25,7 @@ export interface OrderMoveContext {
   isInRevision?: boolean;
   /** The move is a revision reopening a completed order (service-revision). */
   isRevisionReopen?: boolean;
-  /** A custom order whose price the customer has not accepted yet: nothing to bill, so it cannot be completed. */
+  /** A custom order whose price the client has not accepted yet: nothing to bill, so it cannot be completed. */
   isPricePending?: boolean;
 }
 
@@ -49,7 +49,7 @@ export function orderMoveProblem(from: OrderStatus, to: OrderStatus, context: Or
   if (current === OrderStatus.PENDING && next === OrderStatus.COMPLETED) return 'A pending order has to be accepted before it is completed';
   if (current === OrderStatus.IN_PROGRESS) {
     if (next === OrderStatus.COMPLETED && context.isOnHold) return 'The order is on hold: resume it before completing it';
-    if (next === OrderStatus.COMPLETED && context.isPricePending) return 'The customer has not accepted a price for this order yet, so it cannot be completed';
+    if (next === OrderStatus.COMPLETED && context.isPricePending) return 'The client has not accepted a price for this order yet, so it cannot be completed';
     if (next === OrderStatus.CANCELLED && context.isInRevision) return 'A revision cannot be cancelled; finish it with Revision Done';
   }
   return null;

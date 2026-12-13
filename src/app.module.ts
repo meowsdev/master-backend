@@ -13,25 +13,25 @@ import { RedisModule } from './redis/redis.module';
 import { ServiceModule } from './modules/services/services.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { SupportChatModule } from './modules/support-chat/support-chat.module';
-import { ProviderServiceAreasModule } from './modules/provider-service-areas/provider-service-areas.module';
+import { PartnerServiceAreasModule } from './modules/partner-service-areas/partner-service-areas.module';
 import { PublicProfileModule } from './modules/public-profile/public-profile.module';
 import { AdminMembersModule } from './modules/admin-members/admin-members.module';
 import { AdminStaffModule } from './modules/admin-staff/admin-staff.module';
 import { OrderAssignmentModule } from './modules/order-assignment/order-assignment.module';
-import { OrderTechnicianModule } from './modules/order-technician/order-technician.module';
+import { OrderSpecialistModule } from './modules/order-specialist/order-specialist.module';
 import { UserAddressModule } from './modules/user-address/user-address.module';
-import { TechnicianProfileModule } from './modules/technician-profile/technician-profile.module';
-import { ProviderKycModule } from './modules/provider-kyc/provider-kyc.module';
+import { SpecialistProfileModule } from './modules/specialist-profile/specialist-profile.module';
+import { PartnerKycModule } from './modules/partner-kyc/partner-kyc.module';
 import { ServiceAssigneeModule } from './modules/service-assignee/service-assignee.module';
 import { ActiveChatSlotModule } from './modules/active-chat-slot/active-chat-slot.module';
-import { CustomerRetentionModule } from './modules/customer-retention/customer-retention.module';
+import { ClientRetentionModule } from './modules/client-retention/client-retention.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { OrderCounselorModule } from './modules/order-counselor/order-counselor.module';
 import { OrderPlacementModule } from './modules/order-placement/order-placement.module';
 import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module';
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
 import { UnservedOrderRequestsModule } from './modules/unserved-order-requests/unserved-order-requests.module';
-import { ProviderTermsModule } from './modules/provider-terms/provider-terms.module';
+import { PartnerTermsModule } from './modules/partner-terms/partner-terms.module';
 import { SitePagesModule } from './modules/site-pages/site-pages.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { OrderPaymentTipModule } from './modules/order-payment-tip/order-payment-tip.module';
@@ -41,13 +41,13 @@ import { OrderCompletionModule } from './modules/order-completion/order-completi
 import { AdminDirectoryModule } from './modules/admin-directory/admin-directory.module';
 import { OrderAdvancePaymentModule } from './modules/order-advance-payment/order-advance-payment.module';
 import { ManualPaymentModule } from './modules/manual-payment/manual-payment.module';
-import { CustomerRatingModule } from './modules/customer-rating/customer-rating.module';
-import { ProviderWalletModule } from './modules/provider-wallet/provider-wallet.module';
+import { ClientRatingModule } from './modules/client-rating/client-rating.module';
+import { PartnerWalletModule } from './modules/partner-wallet/partner-wallet.module';
 import { ServiceRevisionModule } from './modules/service-revision/service-revision.module';
-import { ProviderReviewModule } from './modules/provider-review/provider-review.module';
+import { PartnerReviewModule } from './modules/partner-review/partner-review.module';
 import { ChatAuditLogModule } from './modules/chat-audit-log/chat-audit-log.module';
 import { CounselorAuditLogModule } from './modules/counselor-audit-log/counselor-audit-log.module';
-import { ProviderLevelingModule } from './modules/provider-leveling/provider-leveling.module';
+import { PartnerLevelingModule } from './modules/partner-leveling/partner-leveling.module';
 import { LegalEscalationModule } from './modules/legal-escalation/legal-escalation.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -81,25 +81,25 @@ import { CallsModule } from './modules/calls/calls.module';
     ChatModule,
     SupportChatModule,
     CallsModule,
-    ProviderServiceAreasModule,
+    PartnerServiceAreasModule,
     PublicProfileModule,
     AdminMembersModule,
     AdminStaffModule,
     OrderAssignmentModule,
-    OrderTechnicianModule,
+    OrderSpecialistModule,
     UserAddressModule,
-    TechnicianProfileModule,
-    ProviderKycModule,
+    SpecialistProfileModule,
+    PartnerKycModule,
     ServiceAssigneeModule,
     ActiveChatSlotModule,
-    CustomerRetentionModule,
+    ClientRetentionModule,
     OrdersModule,
     OrderCounselorModule,
     OrderPlacementModule,
     PlatformSettingsModule,
     CompanyProfileModule,
     UnservedOrderRequestsModule,
-    ProviderTermsModule,
+    PartnerTermsModule,
     SitePagesModule,
     UploadsModule,
     OrderPaymentTipModule,
@@ -109,13 +109,13 @@ import { CallsModule } from './modules/calls/calls.module';
     AdminDirectoryModule,
     OrderAdvancePaymentModule,
     ManualPaymentModule,
-    CustomerRatingModule,
-    ProviderWalletModule,
+    ClientRatingModule,
+    PartnerWalletModule,
     ServiceRevisionModule,
-    ProviderReviewModule,
+    PartnerReviewModule,
     ChatAuditLogModule,
     CounselorAuditLogModule,
-    ProviderLevelingModule,
+    PartnerLevelingModule,
     LegalEscalationModule,
     LocationsModule,
   ],

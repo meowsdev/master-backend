@@ -22,7 +22,7 @@ export const SHOWCASE_ICONS = [
 export type ShowcaseIcon = (typeof SHOWCASE_ICONS)[number];
 
 export interface CompanyShowcase {
-  /** Big numbers right under the name, e.g. "১৫,০০০+" "সার্ভিস প্রোভাইডার". Up to 4. */
+  /** Big numbers right under the name, e.g. "১৫,০০০+" "সার্ভিস পার্টনার". Up to 4. */
   stats: { value: string; label: string }[];
   /** Why choose us: a heading, up to 6 points with an icon, and one picture. */
   whyUs: {
@@ -36,7 +36,7 @@ export interface CompanyShowcase {
     steps: { title: string; text: string }[];
     videoUrl: string | null;
   };
-  /** Customer stories: a heading and up to 10 quotes, each with a name, a line about them, a photo and a video. */
+  /** Client stories: a heading and up to 10 quotes, each with a name, a line about them, a photo and a video. */
   stories: {
     title: string;
     items: {
@@ -56,7 +56,7 @@ export interface CompanyShowcase {
   };
   /**
    * The Support chat's own face for a member (owner, 2026-12-12): the picture, the headline and the sub-head a
-   * customer, provider or technician sees on their Support chat. Any of them left empty falls back to the company
+   * client, partner or specialist sees on their Support chat. Any of them left empty falls back to the company
    * profile's logo, name and tagline, which is what the chat showed before.
    */
   support: { name: string; tagline: string; logoUrl: string | null };

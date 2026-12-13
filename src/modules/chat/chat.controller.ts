@@ -126,27 +126,27 @@ export class ChatController {
   @Post('conversations')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Get or create a conversation for your customer profile',
+    summary: 'Get or create a conversation for your client profile',
   })
   async getOrCreateConversation(
     @Req() req: AuthenticatedRequest,
     @Body() dto: CreateChatSessionDto,
   ) {
-    let customerProfile = await this.prisma.customerProfile.findUnique({
+    let clientProfile = await this.prisma.clientProfile.findUnique({
       where: { userId: req.user.id },
       select: { id: true },
     });
-    if (!customerProfile) {
-      customerProfile = await this.prisma.customerProfile.create({
+    if (!clientProfile) {
+      clientProfile = await this.prisma.clientProfile.create({
         data: { userId: req.user.id },
         select: { id: true },
       });
     }
 
     let targetServiceId = dto.serviceId;
-    // An active service, or one this customer has an order on: admin custom and quotation orders hang off a hidden
+    // An active service, or one this client has an order on: admin custom and quotation orders hang off a hidden
     // (inactive) service, and without this their chat fell back to another service's conversation, so the
-    // customer's messages on such an order were refused ("Order not found in this conversation").
+    // client's messages on such an order were refused ("Order not found in this conversation").
     const service = targetServiceId
       ? await this.prisma.service.findFirst({
           where: {
@@ -154,7 +154,7 @@ export class ChatController {
             isDeleted: false,
             OR: [
               { isActive: true },
-              { orders: { some: { customerId: customerProfile.id } } },
+              { orders: { some: { clientId: clientProfile.id } } },
             ],
           },
           select: { id: true },
@@ -176,8 +176,8 @@ export class ChatController {
 
     return this.chatService.getOrCreateConversation({
       serviceId: targetServiceId!,
-      customerProfileId: customerProfile.id,
-      providerId: dto.providerId,
+      clientProfileId: clientProfile.id,
+      partnerId: dto.partnerId,
     });
   }
 
@@ -199,7 +199,7 @@ export class ChatController {
   @Post('conversations/:conversationId/participants')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Conversation participant/counselor adds or reactivates a provider/counselor',
+    summary: 'Conversation participant/counselor adds or reactivates a partner/counselor',
   })
   async addParticipant(
     @Req() req: AuthenticatedRequest,
@@ -210,18 +210,18 @@ export class ChatController {
     return this.chatService.addParticipant(conversationId, dto.userId);
   }
 
-  @Post('conversations/:conversationId/assign-provider')
+  @Post('conversations/:conversationId/assign-partner')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Counselor/Admin/Owner assigns a verified provider to the chat and order',
+    summary: 'Counselor/Admin/Owner assigns a verified partner to the chat and order',
   })
-  async assignProvider(
+  async assignPartner(
     @Req() req: AuthenticatedRequest,
     @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
     @Body() dto: AddChatParticipantDto,
   ) {
     await this.assertAccess(req.user.id, conversationId);
-    const result = await this.chatService.assignProviderToConversation(
+    const result = await this.chatService.assignPartnerToConversation(
       conversationId,
       dto.userId,
       req.user.id,
@@ -255,8 +255,8 @@ export class ChatController {
   }
 
   /**
-   * Retired: this route made an order with a hand-picked provider and never offered it through order
-   * dispatch, so no provider covering the area ever saw it. Orders are placed from the Place Order panel
+   * Retired: this route made an order with a hand-picked partner and never offered it through order
+   * dispatch, so no partner covering the area ever saw it. Orders are placed from the Place Order panel
    * (POST /order-placement), which sets the service location and dispatches by area.
    */
   @Post('orders/in-chat-booking')

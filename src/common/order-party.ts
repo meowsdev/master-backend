@@ -6,8 +6,8 @@ import type { Actor } from './actor';
 /**
  * Who counts as "on" an order, in one place.
  *
- * This was the most-copied decision in the backend: `order.provider?.userId === actor.id ||
- * order.technician?.userId === actor.id` appeared in 25 spots across 9 modules, each with its own
+ * This was the most-copied decision in the backend: `order.partner?.userId === actor.id ||
+ * order.specialist?.userId === actor.id` appeared in 25 spots across 9 modules, each with its own
  * small difference — optional chaining here but not there, staff checked before the parties in one
  * module and after in another, three different wordings of the same refusal. A permission rule spread
  * over 25 copies cannot be changed safely: one missed copy lets the wrong person into an order.
@@ -20,16 +20,16 @@ import type { Actor } from './actor';
  * `{ ...ORDER_PARTY_SELECT, totalPrice: true, ... }`.
  */
 export const ORDER_PARTY_SELECT = {
-  customer: { select: { userId: true } },
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
+  client: { select: { userId: true } },
+  partner: { select: { userId: true } },
+  specialist: { select: { userId: true } },
 } satisfies Prisma.OrderSelect;
 
 /** The least an order must carry for these helpers. Every richer order select satisfies it. */
 export interface OrderParties {
-  customer?: { userId: string } | null;
-  provider?: { userId: string } | null;
-  technician?: { userId: string } | null;
+  client?: { userId: string } | null;
+  partner?: { userId: string } | null;
+  specialist?: { userId: string } | null;
 }
 
 /**
@@ -40,7 +40,7 @@ type HasId = { id: string };
 
 /**
  * Both ids must actually be there. Writing the comparison out as `a === b` (as all 25 copies did) makes
- * an order with no provider yet match an actor with no id, because `undefined === undefined` is true.
+ * an order with no partner yet match an actor with no id, because `undefined === undefined` is true.
  * No caller passes an empty id today, so this closed nothing that was open — but the copies each had to
  * be trusted not to, and now none of them does.
  */
@@ -49,18 +49,18 @@ const samePerson = (
   actorId: string | undefined,
 ) => Boolean(partyUserId) && partyUserId === actorId;
 
-/** The provider who took the order, or their technician on it: the people doing the work. */
+/** The partner who took the order, or their specialist on it: the people doing the work. */
 export const isWorkingPartner = (order: OrderParties, actor: HasId): boolean =>
-  samePerson(order.provider?.userId, actor.id) ||
-  samePerson(order.technician?.userId, actor.id);
+  samePerson(order.partner?.userId, actor.id) ||
+  samePerson(order.specialist?.userId, actor.id);
 
-/** The customer who placed the order. */
-export const isOrderCustomer = (order: OrderParties, actor: HasId): boolean =>
-  samePerson(order.customer?.userId, actor.id);
+/** The client who placed the order. */
+export const isOrderClient = (order: OrderParties, actor: HasId): boolean =>
+  samePerson(order.client?.userId, actor.id);
 
-/** Customer, provider or technician — anyone named on the order itself, staff aside. */
+/** Client, partner or specialist — anyone named on the order itself, staff aside. */
 export const isOrderParty = (order: OrderParties, actor: HasId): boolean =>
-  isOrderCustomer(order, actor) || isWorkingPartner(order, actor);
+  isOrderClient(order, actor) || isWorkingPartner(order, actor);
 
 /** On the order, or office staff who may open any order. */
 export const mayOpenOrder = (order: OrderParties, actor: Actor): boolean =>
@@ -76,11 +76,11 @@ export function assertOnOrder(order: OrderParties, actor: Actor): void {
 }
 
 /** Which side of the order someone is on. Staff first: an admin on their own order acts as staff. */
-export type OrderSide = 'STAFF' | 'CUSTOMER' | 'PROVIDER' | null;
+export type OrderSide = 'STAFF' | 'CLIENT' | 'PARTNER' | null;
 
 export function sideOfOrder(order: OrderParties, actor: Actor): OrderSide {
   if (isOrderStaff(actor.role)) return 'STAFF';
-  if (isOrderCustomer(order, actor)) return 'CUSTOMER';
-  if (isWorkingPartner(order, actor)) return 'PROVIDER';
+  if (isOrderClient(order, actor)) return 'CLIENT';
+  if (isWorkingPartner(order, actor)) return 'PARTNER';
   return null;
 }

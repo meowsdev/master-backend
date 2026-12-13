@@ -5,7 +5,7 @@ import { OrdersService } from './orders.service';
 import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-claim.service';
 
 /**
- * The clock behind a provider's auto-approval (admin's toggle, off by default): every 5 minutes, hold / cancel
+ * The clock behind a partner's auto-approval (admin's toggle, off by default): every 5 minutes, hold / cancel
  * requests and job costs that waited an hour for an admin are approved. Each step claims its item first (PENDING
  * guard), so two servers running this never approve the same thing twice.
  */

@@ -128,7 +128,7 @@ describe('ChatGateway access control', () => {
 
   it('alerts only the members of the chat, never everyone, and not the sender', async () => {
     const reads = {
-      members: jest.fn().mockResolvedValue([userId, 'provider-1', 'admin-1']),
+      members: jest.fn().mockResolvedValue([userId, 'partner-1', 'admin-1']),
       notificationFor: jest.fn().mockResolvedValue({ messageId: 'message-1' }),
       markRead: jest.fn().mockResolvedValue(undefined),
     };
@@ -150,7 +150,7 @@ describe('ChatGateway access control', () => {
 
     expect(everyone).not.toHaveBeenCalled();
     const alerted = to.mock.calls.map((call: unknown[]) => call[0] as string);
-    expect(alerted).toEqual(expect.arrayContaining(['user:provider-1', 'user:admin-1']));
+    expect(alerted).toEqual(expect.arrayContaining(['user:partner-1', 'user:admin-1']));
     const alerts = socketActions.emit.mock.calls.filter((call: unknown[]) => call[0] === 'chatNotification');
     expect(alerts).toHaveLength(2);
     expect(reads.markRead).toHaveBeenCalledWith(userId, conversationId, 'order-1', message.createdAt);

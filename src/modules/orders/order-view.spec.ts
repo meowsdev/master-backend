@@ -3,39 +3,39 @@ import { of } from 'rxjs';
 import { buildAssigneeLabels, buildAssignmentCard, buildOrderPeople, isOrderAccepted, OrderViewInterceptor } from './order-view';
 
 describe('buildAssigneeLabels', () => {
-  const provider = { companyName: 'SmartCool', user: { username: 'khaled15' } };
+  const partner = { companyName: 'SmartCool', user: { username: 'khaled15' } };
 
-  it('shows the technician first and keeps the company beside it', () => {
-    expect(buildAssigneeLabels({ technician: { user: { username: 'hamid115' } }, provider })).toEqual({
-      technician: '@hamid115',
-      provider: 'SmartCool',
+  it('shows the specialist first and keeps the company beside it', () => {
+    expect(buildAssigneeLabels({ specialist: { user: { username: 'hamid115' } }, partner })).toEqual({
+      specialist: '@hamid115',
+      partner: 'SmartCool',
       primary: '@hamid115',
-      providerUsername: '@khaled15',
-      providerName: 'SmartCool',
+      partnerUsername: '@khaled15',
+      partnerName: 'SmartCool',
     });
   });
 
-  it('without a technician the company name leads', () => {
-    expect(buildAssigneeLabels({ technician: null, provider }).primary).toBe('SmartCool');
+  it('without a specialist the company name leads', () => {
+    expect(buildAssigneeLabels({ specialist: null, partner }).primary).toBe('SmartCool');
   });
 
-  it('uses the provider username when there is no company', () => {
-    expect(buildAssigneeLabels({ provider: { companyName: null, user: { username: 'khaled15' } } }).primary).toBe('@khaled15');
+  it('uses the partner username when there is no company', () => {
+    expect(buildAssigneeLabels({ partner: { companyName: null, user: { username: 'khaled15' } } }).primary).toBe('@khaled15');
   });
 
-  it("shows the provider's username and company name", () => {
-    const labels = buildAssigneeLabels({ provider: { companyName: 'Master', user: { name: 'Manik Khan', username: 'manik05' } } });
-    expect([labels.providerUsername, labels.providerName]).toEqual(['@manik05', 'Master']);
+  it("shows the partner's username and company name", () => {
+    const labels = buildAssigneeLabels({ partner: { companyName: 'Master', user: { name: 'Manik Khan', username: 'manik05' } } });
+    expect([labels.partnerUsername, labels.partnerName]).toEqual(['@manik05', 'Master']);
   });
 
-  it("falls back to the provider's own name when there is no company", () => {
-    const labels = buildAssigneeLabels({ provider: { companyName: '  ', user: { name: 'Manik Khan', username: 'manik05' } } });
-    expect(labels.providerName).toBe('Manik Khan');
+  it("falls back to the partner's own name when there is no company", () => {
+    const labels = buildAssigneeLabels({ partner: { companyName: '  ', user: { name: 'Manik Khan', username: 'manik05' } } });
+    expect(labels.partnerName).toBe('Manik Khan');
   });
 
   it('hides every name until the order is accepted', () => {
-    const labels = buildAssigneeLabels({ technician: { user: { username: 'hamid115' } }, provider }, false);
-    expect(labels).toEqual({ technician: null, provider: null, primary: null, providerUsername: null, providerName: null });
+    const labels = buildAssigneeLabels({ specialist: { user: { username: 'hamid115' } }, partner }, false);
+    expect(labels).toEqual({ specialist: null, partner: null, primary: null, partnerUsername: null, partnerName: null });
   });
 
   it('counts an order as accepted by status or by its accepted time', () => {
@@ -46,48 +46,48 @@ describe('buildAssigneeLabels', () => {
   });
 
   it('is empty when nobody is assigned', () => {
-    expect(buildAssigneeLabels({})).toEqual({ technician: null, provider: null, primary: null, providerUsername: null, providerName: null });
+    expect(buildAssigneeLabels({})).toEqual({ specialist: null, partner: null, primary: null, partnerUsername: null, partnerName: null });
   });
 });
 
 describe('buildAssignmentCard', () => {
-  const provider = {
+  const partner = {
     companyName: 'Master',
-    user: { id: 'u-prov', name: 'Provider', username: 'prov', profilePhoto: 'p.jpg', addresses: [{ addressText: 'Gala Bazar, Tangail' }] },
+    user: { id: 'u-prov', name: 'Partner', username: 'prov', profilePhoto: 'p.jpg', addresses: [{ addressText: 'Gala Bazar, Tangail' }] },
   };
-  const technician = { user: { id: 'u-tech', name: 'Manik Khan', username: 'manik05', profilePhoto: 't.jpg' } };
+  const specialist = { user: { id: 'u-tech', name: 'Manik Khan', username: 'manik05', profilePhoto: 't.jpg' } };
 
   it('is hidden while the order is still pending', () => {
-    expect(buildAssignmentCard({ orderStatus: OrderStatus.PENDING, technician, provider })).toBeNull();
+    expect(buildAssignmentCard({ orderStatus: OrderStatus.PENDING, specialist, partner })).toBeNull();
   });
 
-  it('shows the technician with the provider workshop and shop name once accepted', () => {
-    expect(buildAssignmentCard({ orderStatus: OrderStatus.ACCEPTED, technician, provider })).toEqual({
-      role: 'TECHNICIAN',
+  it('shows the specialist with the partner workshop and shop name once accepted', () => {
+    expect(buildAssignmentCard({ orderStatus: OrderStatus.ACCEPTED, specialist, partner })).toEqual({
+      role: 'SPECIALIST',
       name: 'Manik Khan',
       photoUrl: 't.jpg',
       workshopAddress: 'Gala Bazar, Tangail',
       shopName: 'Master',
-      provider: { userId: 'u-prov', name: 'Provider' },
-      technician: { userId: 'u-tech', name: 'Manik Khan' },
+      partner: { userId: 'u-prov', name: 'Partner' },
+      specialist: { userId: 'u-tech', name: 'Manik Khan' },
     });
   });
 
-  it('stays on an order cancelled after a provider took it', () => {
-    expect(buildAssignmentCard({ orderStatus: OrderStatus.CANCELLED, acceptedAt: new Date(), provider })).toMatchObject({ provider: { userId: 'u-prov' } });
+  it('stays on an order cancelled after a partner took it', () => {
+    expect(buildAssignmentCard({ orderStatus: OrderStatus.CANCELLED, acceptedAt: new Date(), partner })).toMatchObject({ partner: { userId: 'u-prov' } });
   });
 
   it('is not shown on an order cancelled before anyone took it', () => {
-    expect(buildAssignmentCard({ orderStatus: OrderStatus.CANCELLED, acceptedAt: null, provider })).toBeNull();
+    expect(buildAssignmentCard({ orderStatus: OrderStatus.CANCELLED, acceptedAt: null, partner })).toBeNull();
   });
 
-  it('falls back to the provider when no technician is assigned', () => {
-    const card = buildAssignmentCard({ orderStatus: OrderStatus.ACCEPTED, provider });
-    expect(card).toMatchObject({ role: 'PROVIDER', name: 'Provider', photoUrl: 'p.jpg' });
+  it('falls back to the partner when no specialist is assigned', () => {
+    const card = buildAssignmentCard({ orderStatus: OrderStatus.ACCEPTED, partner });
+    expect(card).toMatchObject({ role: 'PARTNER', name: 'Partner', photoUrl: 'p.jpg' });
   });
 
   it('never exposes phone numbers', () => {
-    const card = buildAssignmentCard({ orderStatus: OrderStatus.ACCEPTED, technician, provider });
+    const card = buildAssignmentCard({ orderStatus: OrderStatus.ACCEPTED, specialist, partner });
     expect(JSON.stringify(card)).not.toMatch(/mobile|phone/i);
   });
 });
@@ -130,26 +130,26 @@ describe("OrderViewInterceptor: a hold's follow-up time", () => {
       new OrderViewInterceptor().intercept(context as never, { handle: () => of(held) } as never).subscribe((value) => resolve(value as Record<string, unknown>));
     });
 
-  it('goes to staff and the provider, never the customer', async () => {
+  it('goes to staff and the partner, never the client', async () => {
     expect((await view('COUNSELOR')).followUpAt).toEqual(held.followUpAt);
-    const provider = await view('PROVIDER');
-    expect(provider.followUpAt).toEqual(held.followUpAt);
-    expect(provider.followUpByWorker).toBeUndefined();
-    const customer = await view('CUSTOMER');
-    expect(customer.followUpAt).toBeUndefined();
-    expect((customer.statusRequests as Array<Record<string, unknown>>)[0].followUpAt).toBeUndefined();
+    const partner = await view('PARTNER');
+    expect(partner.followUpAt).toEqual(held.followUpAt);
+    expect(partner.followUpByWorker).toBeUndefined();
+    const client = await view('CLIENT');
+    expect(client.followUpAt).toBeUndefined();
+    expect((client.statusRequests as Array<Record<string, unknown>>)[0].followUpAt).toBeUndefined();
   });
 });
 
-describe("OrderViewInterceptor: an unverified customer's phone number", () => {
+describe("OrderViewInterceptor: an unverified client's phone number", () => {
   const order = (isVerified: boolean | null) => ({
     referenceCode: 'A1',
     orderStatus: 'ACCEPTED',
-    customer: {
+    client: {
       user: { id: 'cust', isVerified, mobileNumber: '+8801712344585' },
     },
-    provider: { user: { id: 'prov' } },
-    technician: { user: { id: 'tech' } },
+    partner: { user: { id: 'prov' } },
+    specialist: { user: { id: 'tech' } },
   });
   const view = (
     body: object,
@@ -162,32 +162,32 @@ describe("OrderViewInterceptor: an unverified customer's phone number", () => {
         .subscribe((value) => resolve(value as Record<string, unknown>));
     });
 
-  it('goes to the provider and the technician on the order', async () => {
+  it('goes to the partner and the specialist on the order', async () => {
     for (const worker of [
-      { id: 'prov', role: 'PROVIDER' },
-      { id: 'tech', role: 'TECHNICIAN' },
+      { id: 'prov', role: 'PARTNER' },
+      { id: 'tech', role: 'SPECIALIST' },
     ]) {
       expect(
-        (await view(order(false), worker)).customerPhoneForWorker,
+        (await view(order(false), worker)).clientPhoneForWorker,
       ).toBe('+8801712344585');
     }
   });
 
-  it('is withheld once the customer has verified their number', async () => {
+  it('is withheld once the client has verified their number', async () => {
     expect(
-      (await view(order(true), { id: 'prov', role: 'PROVIDER' }))
-        .customerPhoneForWorker,
+      (await view(order(true), { id: 'prov', role: 'PARTNER' }))
+        .clientPhoneForWorker,
     ).toBeNull();
   });
 
-  it('is withheld from a provider who is not on this order, and from the customer', async () => {
+  it('is withheld from a partner who is not on this order, and from the client', async () => {
     for (const other of [
-      { id: 'someone-else', role: 'PROVIDER' },
-      { id: 'cust', role: 'CUSTOMER' },
+      { id: 'someone-else', role: 'PARTNER' },
+      { id: 'cust', role: 'CLIENT' },
       undefined,
     ]) {
       expect(
-        (await view(order(false), other)).customerPhoneForWorker,
+        (await view(order(false), other)).clientPhoneForWorker,
       ).toBeNull();
     }
   });
@@ -195,49 +195,49 @@ describe("OrderViewInterceptor: an unverified customer's phone number", () => {
   it('is withheld while the order is only offered (nobody has accepted)', async () => {
     const offered = { ...order(false), orderStatus: 'PENDING', acceptedAt: null };
     expect(
-      (await view(offered, { id: 'prov', role: 'PROVIDER' }))
-        .customerPhoneForWorker,
+      (await view(offered, { id: 'prov', role: 'PARTNER' }))
+        .clientPhoneForWorker,
     ).toBeNull();
   });
 });
 
 describe('buildOrderPeople: the avatar row', () => {
   const order = {
-    customer: { user: { id: 'cust', name: 'Rafi', profilePhoto: 'c.jpg' } },
-    provider: { companyName: 'Super Fix', user: { id: 'prov', name: 'Manik' } },
-    technician: { user: { id: 'tech', name: 'Hamid', profilePhoto: 't.jpg' } },
+    client: { user: { id: 'cust', name: 'Rafi', profilePhoto: 'c.jpg' } },
+    partner: { companyName: 'Super Fix', user: { id: 'prov', name: 'Manik' } },
+    specialist: { user: { id: 'tech', name: 'Hamid', profilePhoto: 't.jpg' } },
     counselor: { id: 'coun', name: 'Nadia', profilePhoto: 'n.jpg' },
     createdBy: { id: 'adm', name: 'Owner', role: 'ADMIN', profilePhoto: 'a.jpg' },
   };
 
-  it('gives staff everyone, the provider by their company name', () => {
+  it('gives staff everyone, the partner by their company name', () => {
     const people = buildOrderPeople(order, { id: 'adm', role: 'ADMIN' });
     expect(people).toEqual([
-      { userId: 'cust', role: 'CUSTOMER', name: 'Rafi', photoUrl: 'c.jpg' },
-      { userId: 'prov', role: 'PROVIDER', name: 'Super Fix', photoUrl: null },
-      { userId: 'tech', role: 'TECHNICIAN', name: 'Hamid', photoUrl: 't.jpg' },
+      { userId: 'cust', role: 'CLIENT', name: 'Rafi', photoUrl: 'c.jpg' },
+      { userId: 'prov', role: 'PARTNER', name: 'Super Fix', photoUrl: null },
+      { userId: 'tech', role: 'SPECIALIST', name: 'Hamid', photoUrl: 't.jpg' },
       { userId: 'coun', role: 'COUNSELOR', name: 'Nadia', photoUrl: 'n.jpg' },
       { userId: 'adm', role: 'ADMIN', name: 'Owner', photoUrl: 'a.jpg' },
     ]);
   });
 
-  it('gives the order’s provider and technician the counselor too', () => {
-    for (const viewer of [{ id: 'prov', role: 'PROVIDER' }, { id: 'tech', role: 'TECHNICIAN' }]) {
+  it('gives the order’s partner and specialist the counselor too', () => {
+    for (const viewer of [{ id: 'prov', role: 'PARTNER' }, { id: 'tech', role: 'SPECIALIST' }]) {
       expect(buildOrderPeople(order, viewer).map((person) => person.role)).toContain('COUNSELOR');
     }
   });
 
-  it('never gives the office people to the customer, or to a provider who is not on the order', () => {
-    for (const viewer of [{ id: 'cust', role: 'CUSTOMER' }, { id: 'other', role: 'PROVIDER' }, undefined]) {
-      expect(buildOrderPeople(order, viewer).map((person) => person.role)).toEqual(['CUSTOMER', 'PROVIDER', 'TECHNICIAN']);
+  it('never gives the office people to the client, or to a partner who is not on the order', () => {
+    for (const viewer of [{ id: 'cust', role: 'CLIENT' }, { id: 'other', role: 'PARTNER' }, undefined]) {
+      expect(buildOrderPeople(order, viewer).map((person) => person.role)).toEqual(['CLIENT', 'PARTNER', 'SPECIALIST']);
     }
   });
 
-  it('leaves out an office creator who is already the counselor, and a technician nobody assigned', () => {
+  it('leaves out an office creator who is already the counselor, and a specialist nobody assigned', () => {
     const people = buildOrderPeople(
-      { ...order, technician: null, createdBy: { id: 'coun', name: 'Nadia', role: 'COUNSELOR' } },
+      { ...order, specialist: null, createdBy: { id: 'coun', name: 'Nadia', role: 'COUNSELOR' } },
       { id: 'adm', role: 'ADMIN' },
     );
-    expect(people.map((person) => person.role)).toEqual(['CUSTOMER', 'PROVIDER', 'COUNSELOR']);
+    expect(people.map((person) => person.role)).toEqual(['CLIENT', 'PARTNER', 'COUNSELOR']);
   });
 });

@@ -39,7 +39,7 @@ export class OrdersController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create order with auto skill-matched provider' })
+  @ApiOperation({ summary: 'Create order with auto skill-matched partner' })
   create(
     @Body() data: CreateCustomOrderDto,
     @Req() req: AuthenticatedRequest,
@@ -58,18 +58,18 @@ export class OrdersController {
     return this.ordersService.findAllForUser(req.user, page);
   }
 
-  @Get('provider/:providerId')
+  @Get('partner/:partnerId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get orders by provider profile' })
-  findByProvider(@Param('providerId', new ParseUUIDPipe()) providerId: string, @Req() req: AuthenticatedRequest) {
-    return this.ordersService.findByProviderForUser(providerId, req.user);
+  @ApiOperation({ summary: 'Get orders by partner profile' })
+  findByPartner(@Param('partnerId', new ParseUUIDPipe()) partnerId: string, @Req() req: AuthenticatedRequest) {
+    return this.ordersService.findByPartnerForUser(partnerId, req.user);
   }
 
-  @Get('customer/:customerId')
+  @Get('client/:clientId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get orders by customer profile' })
-  findByCustomer(@Param('customerId', new ParseUUIDPipe()) customerId: string, @Req() req: AuthenticatedRequest) {
-    return this.ordersService.findByCustomerForUser(customerId, req.user);
+  @ApiOperation({ summary: 'Get orders by client profile' })
+  findByClient(@Param('clientId', new ParseUUIDPipe()) clientId: string, @Req() req: AuthenticatedRequest) {
+    return this.ordersService.findByClientForUser(clientId, req.user);
   }
 
   @Get(':id')
@@ -106,7 +106,7 @@ export class OrdersController {
 
   @Patch(':id/hold')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Hold (with a reason) or resume a running order: its technician, provider or an admin' })
+  @ApiOperation({ summary: 'Hold (with a reason) or resume a running order: its specialist, partner or an admin' })
   setHold(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() data: SetOrderHoldDto,
@@ -128,7 +128,7 @@ export class OrdersController {
 
   @Patch(':id/follow-up')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Move a held running order's follow-up with the customer: its provider, technician or hold staff" })
+  @ApiOperation({ summary: "Move a held running order's follow-up with the client: its partner, specialist or hold staff" })
   setFollowUp(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() data: OrderFollowUpDto,
@@ -144,14 +144,14 @@ export class OrdersController {
   }
 
   @Get(':id/status-requests')
-  @ApiOperation({ summary: "Hold / cancel requests of an order (its provider, technician and staff; not the customer)" })
+  @ApiOperation({ summary: "Hold / cancel requests of an order (its partner, specialist and staff; not the client)" })
   statusRequests(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: AuthenticatedRequest) {
     return this.ordersService.getStatusRequests(id, req.user);
   }
 
   @Patch('status-requests/:requestId/approve')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "ADMIN: carry out a provider's / technician's hold or cancel request, optionally with the payment / costs corrected" })
+  @ApiOperation({ summary: "ADMIN: carry out a partner's / specialist's hold or cancel request, optionally with the payment / costs corrected" })
   approveStatusRequest(
     @Param('requestId', new ParseUUIDPipe()) requestId: string,
     @Body() data: ApproveStatusRequestDto,
@@ -162,7 +162,7 @@ export class OrdersController {
 
   @Patch('status-requests/:requestId/reject')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "ADMIN: turn down a provider's / technician's hold or cancel request, with a note" })
+  @ApiOperation({ summary: "ADMIN: turn down a partner's / specialist's hold or cancel request, with a note" })
   rejectStatusRequest(
     @Param('requestId', new ParseUUIDPipe()) requestId: string,
     @Body() data: RejectStatusRequestDto,

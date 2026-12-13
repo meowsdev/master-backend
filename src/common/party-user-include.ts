@@ -1,8 +1,8 @@
 /**
- * The provider + customer rows together with the few user columns the chat-side screens show.
+ * The partner + client rows together with the few user columns the chat-side screens show.
  *
- * `active-chat-slot` and `customer-retention` each carried this same 26-line `includeRelations()`
- * block; they are the two places that list a provider-customer pair, so the shape is shared and the
+ * `active-chat-slot` and `client-retention` each carried this same 26-line `includeRelations()`
+ * block; they are the two places that list a partner-client pair, so the shape is shared and the
  * extra relation (`service`) stays with the module that needs it.
  */
 export const PARTY_USER_SELECT = {
@@ -13,7 +13,7 @@ export const PARTY_USER_SELECT = {
   status: true,
 } as const;
 
-export const PROVIDER_AND_CUSTOMER_INCLUDE = {
-  provider: { include: { user: { select: PARTY_USER_SELECT } } },
-  customer: { include: { user: { select: PARTY_USER_SELECT } } },
+export const PARTNER_AND_CLIENT_INCLUDE = {
+  partner: { include: { user: { select: PARTY_USER_SELECT } } },
+  client: { include: { user: { select: PARTY_USER_SELECT } } },
 } as const;

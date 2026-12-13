@@ -8,8 +8,8 @@ import {
   commissionAfterExpenses,
 } from './order-expense-claim.service';
 
-const PROVIDER = { id: 'provider-user', role: 'PROVIDER' };
-const TECHNICIAN = { id: 'tech-user', role: 'TECHNICIAN' };
+const PARTNER = { id: 'partner-user', role: 'PARTNER' };
+const SPECIALIST = { id: 'tech-user', role: 'SPECIALIST' };
 const ADMIN = { id: 'admin-user', role: 'ADMIN' };
 
 interface Setup {
@@ -41,9 +41,9 @@ function build(
     adminCommission: 500,
     commissionRate: 10,
     completedAt: new Date('2026-11-21T10:00:00Z'),
-    providerId: 'pp1',
-    provider: { userId: PROVIDER.id },
-    technician: { userId: TECHNICIAN.id },
+    partnerId: 'pp1',
+    partner: { userId: PARTNER.id },
+    specialist: { userId: SPECIALIST.id },
     paymentAndTip: { paymentMode: 'CASH' },
     revisions: [],
     ...orderOverrides,
@@ -54,7 +54,7 @@ function build(
       findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'c1' }),
     },
     order: { update: jest.fn() },
-    providerProfile: {
+    partnerProfile: {
       update: jest.fn().mockResolvedValue({ walletBalance: 200 }),
     },
     // An online job's credit still in its clearance period (none for a cash job).
@@ -100,7 +100,7 @@ describe('commission after costs', () => {
     ).toBe(300);
   });
 
-  it("uses the provider's own percent: ৳5000 job, ৳2000 parts, 30% → ৳900", () => {
+  it("uses the partner's own percent: ৳5000 job, ৳2000 parts, 30% → ৳900", () => {
     expect(
       commissionAfterExpenses({ totalPrice: 5000, commissionRate: 30 }, 2000),
     ).toBe(900);
@@ -115,8 +115,8 @@ describe('commission after costs', () => {
 
 describe('costs after the order is closed', () => {
   // Costs are written in the Work Complete / Revision Done / Cancel form (order-expense-claim.at-close.spec.ts).
-  it('cannot be sent by the provider or the technician themselves: they ask an admin', async () => {
-    for (const actor of [PROVIDER, TECHNICIAN]) {
+  it('cannot be sent by the partner or the specialist themselves: they ask an admin', async () => {
+    for (const actor of [PARTNER, SPECIALIST]) {
       const { service, prisma } = build();
       await expect(service.submit('o1', parts, actor)).rejects.toBeInstanceOf(
         ForbiddenException,
@@ -164,9 +164,9 @@ describe('costs after the order is closed', () => {
     expect(prisma.orderExpenseClaim.delete).toHaveBeenCalled();
   });
 
-  it('tells the provider and the technician they cannot send costs now', async () => {
+  it('tells the partner and the specialist they cannot send costs now', async () => {
     const { service } = build();
-    await expect(service.status('o1', PROVIDER)).resolves.toMatchObject({
+    await expect(service.status('o1', PARTNER)).resolves.toMatchObject({
       canSubmit: false,
     });
   });
@@ -181,7 +181,7 @@ describe('admin approval', () => {
     note: 'checked',
   };
 
-  it("takes a revision's parts out of its extra work the same way, at the provider's percent", async () => {
+  it("takes a revision's parts out of its extra work the same way, at the partner's percent", async () => {
     // ৳5000 job at 30% with ৳2000 parts approved: commission 30% of 3000 = 900. The revision billed ৳2000
     // extra (+600 commission → 1500 on a ৳7000 bill) and used ৳500 of parts.
     const { service, tx } = build(
@@ -198,7 +198,7 @@ describe('admin approval', () => {
       where: { id: 'o1' },
       data: { adminCommission: 1350 },
     });
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { walletBalance: { increment: 150 } } }),
     );
   });
@@ -228,7 +228,7 @@ describe('admin approval', () => {
       where: { id: 'o1' },
       data: { adminCommission: 300 },
     });
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { walletBalance: { increment: 200 } } }),
     );
   });
@@ -240,7 +240,7 @@ describe('admin approval', () => {
       where: { id: 'o1' },
       data: { adminCommission: 300 },
     });
-    expect(tx.providerProfile.update).not.toHaveBeenCalled();
+    expect(tx.partnerProfile.update).not.toHaveBeenCalled();
   });
 
   it('refunds the commission difference to the wallet of an online job whose commission left the wallet', async () => {
@@ -249,7 +249,7 @@ describe('admin approval', () => {
       { walletCredits: 1 },
     );
     await service.approve('c1', reviewed, ADMIN);
-    expect(tx.providerProfile.update).toHaveBeenCalledWith(
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { walletBalance: { increment: 200 } } }),
     );
   });

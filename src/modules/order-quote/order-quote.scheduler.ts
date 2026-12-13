@@ -10,7 +10,7 @@ export class OrderQuoteScheduler {
   /** Two clocks, two guards: a slow hold sweep must not block the minute-by-minute auto-accept. */
   private readonly acceptSweep = createSweep(
     this.logger,
-    'Accepted price(s) for unverified customers after 15 minutes',
+    'Accepted price(s) for unverified clients after 15 minutes',
   );
   private readonly holdSweep = createSweep(
     this.logger,
@@ -19,7 +19,7 @@ export class OrderQuoteScheduler {
 
   constructor(private readonly quotes: OrderQuoteService) {}
 
-  /** Prices sent to customers who have not verified their number are accepted 15 minutes after they were sent. */
+  /** Prices sent to clients who have not verified their number are accepted 15 minutes after they were sent. */
   @Cron(CronExpression.EVERY_MINUTE)
   async acceptForUnverified(): Promise<void> {
     await this.acceptSweep(() => this.quotes.autoAcceptUnverifiedQuotes());

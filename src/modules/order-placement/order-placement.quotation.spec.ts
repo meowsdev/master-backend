@@ -16,7 +16,7 @@ const origin = { createdByRole: 'ADMIN', createdById: 'admin-1' } as const;
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 const baseDto = {
-  customerPhone: '+8801712345678',
+  clientPhone: '+8801712345678',
   mainServiceName: 'Software',
   subServiceName: 'Custom',
   description: '- লগইন পেজ\n- শপিং কার্ট',
@@ -28,8 +28,8 @@ function build(kind: 'HOME' | 'DIGITAL') {
   const created: Record<string, unknown>[] = [];
   const prisma = {
     serviceCategory: { findFirst: jest.fn().mockResolvedValue({ id: 'cat-1', kind }) },
-    user: { findFirst: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER', status: 'ACTIVE' }) },
-    customerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'c1' }), upsert: jest.fn().mockResolvedValue({ id: 'c1' }) },
+    user: { findFirst: jest.fn().mockResolvedValue({ id: 'u1', role: 'CLIENT', status: 'ACTIVE' }) },
+    clientProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'c1' }), upsert: jest.fn().mockResolvedValue({ id: 'c1' }) },
     orderItem: { create: jest.fn((args) => args) },
     orderBookingDetail: { create: jest.fn((args) => { created.push(args.data as Record<string, unknown>); return args; }) },
     orderQuote: { create: jest.fn((args) => args) },
@@ -38,7 +38,7 @@ function build(kind: 'HOME' | 'DIGITAL') {
   };
   const locations = { isValidLocation: jest.fn().mockReturnValue(true) };
   const service = new OrderPlacementService(prisma as never, {} as never, locations as never, {} as never);
-  jest.spyOn(service as never as { resolveCustomerForAdmin: () => Promise<string> }, 'resolveCustomerForAdmin').mockResolvedValue('c1');
+  jest.spyOn(service as never as { resolveClientForAdmin: () => Promise<string> }, 'resolveClientForAdmin').mockResolvedValue('c1');
   jest.spyOn(service as never as { createOrder: () => Promise<unknown> }, 'createOrder').mockResolvedValue({ id: 'order-1' });
   return { service, prisma, locations, created };
 }
@@ -54,9 +54,9 @@ describe('placeQuotationOrder: a digital quotation has no place and no visit win
   });
 });
 
-describe('placeCustomOrderForCustomer: a digital order has no place either', () => {
+describe('placeCustomOrderForClient: a digital order has no place either', () => {
   const customDto = {
-    customerPhone: '+8801712345678',
+    clientPhone: '+8801712345678',
     mainServiceName: 'Software',
     subServiceName: 'Custom',
     description: 'একটা ই-কমার্স সাইট',
@@ -66,14 +66,14 @@ describe('placeCustomOrderForCustomer: a digital order has no place either', () 
 
   it('stores a digital custom order as an online job, with the deadline and no visit window', async () => {
     const { service, locations, created } = build('DIGITAL');
-    await service.placeCustomOrderForCustomer(customDto, origin);
+    await service.placeCustomOrderForClient(customDto, origin);
     expect(locations.isValidLocation).not.toHaveBeenCalled();
     expect(created[0]).toEqual(expect.objectContaining({ districtId: 0, upazilaId: 0, addressDetail: 'অনলাইন', timeSlot: '' }));
   });
 
   it('still refuses a Home & Field custom order with no place', async () => {
     const { service } = build('HOME');
-    await expect(service.placeCustomOrderForCustomer(customDto, origin)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.placeCustomOrderForClient(customDto, origin)).rejects.toBeInstanceOf(BadRequestException);
   });
 });
 

@@ -8,7 +8,7 @@ import { dhakaDayStart, MINUTE_MS } from '../../common/time';
  *                + arrivalShiftMin (accepted extensions, time on hold before arriving)
  *   finish by  = arrivedAt + workMinutes + workShiftMin (accepted extensions, time on hold while working)
  *
- * "Arrived, work started" is pressed by the provider / technician (arrivedAt); the customer may object, and an
+ * "Arrived, work started" is pressed by the partner / specialist (arrivedAt); the client may object, and an
  * admin decides. Late = past a deadline. While on hold the clock stops (lateness is measured up to heldAt), and on
  * resume the hold's length is added to the shift, so a hold never makes anyone late.
  * Orders from before this existed have isTimed = false and never show late.
@@ -24,14 +24,14 @@ export const ARRIVAL_GRACE_MIN = 90;
 export const EARLY_ARRIVAL_MIN = 12 * 60;
 /** Late this long without arriving: shown to admins as "reassign needed". */
 export const REASSIGN_AFTER_LATE_MIN = 120;
-/** The customer may say "did not come" up to this long after the provider pressed arrived. */
+/** The client may say "did not come" up to this long after the partner pressed arrived. */
 export const ARRIVAL_DISPUTE_WINDOW_MIN = 24 * 60;
 
 /** Time extensions. */
 export const MIN_EXTENSION_MIN = 15;
 export const MAX_EXTENSION_MIN = 8 * 60;
 export const MAX_EXTENSIONS_PER_KIND = 2;
-/** Unanswered by the customer this long: accepted on its own. */
+/** Unanswered by the client this long: accepted on its own. */
 export const EXTENSION_AUTO_ACCEPT_MIN = 30;
 
 const MINUTE = MINUTE_MS;
@@ -275,13 +275,13 @@ export const TIMING_SELECT = {
   },
 } as const;
 
-/* ---------- Punctuality (dispatch ranking factor and the admin's provider card) ---------- */
+/* ---------- Punctuality (dispatch ranking factor and the admin's partner card) ---------- */
 
 export interface PunctualityOrder extends TimingSource {
   timeExtensions?: Array<{ status: string }>;
 }
 
-/** An order reassigned away from the provider (OrderReassignment, DONE): how late they were when it left them. */
+/** An order reassigned away from the partner (OrderReassignment, DONE): how late they were when it left them. */
 export interface RemovedOrder {
   arrivalLateMin: number;
   noShowConfirmed: boolean;
@@ -294,9 +294,9 @@ export interface PunctualityStats {
   arrivalsCounted: number;
   onTimeFinishes: number;
   finishesCounted: number;
-  /** Customer said "did not come" and an admin confirmed it. */
+  /** Client said "did not come" and an admin confirmed it. */
   confirmedNoShows: number;
-  /** Held orders whose follow-up with the customer the provider let pass (OrderFollowUpMiss). */
+  /** Held orders whose follow-up with the client the partner let pass (OrderFollowUpMiss). */
   followUpMisses: number;
   avgLateMin: number;
   extensions: number;
@@ -333,7 +333,7 @@ export function punctualityStats(
   let extraExtensions = 0;
   let counted = 0;
 
-  // Orders an admin took away from this provider before they arrived (the order is someone else's now, so it is not
+  // Orders an admin took away from this partner before they arrived (the order is someone else's now, so it is not
   // in `orders`). Late at that moment: a late arrival; a confirmed no-show as well. Not late: nothing counts.
   for (const order of removed) {
     if (order.noShowConfirmed) confirmedNoShows += 1;

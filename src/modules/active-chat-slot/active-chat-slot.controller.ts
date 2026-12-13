@@ -38,18 +38,18 @@ export class ActiveChatSlotController {
     return this.activeChatSlotService.findAll();
   }
 
-  @Get('provider/:providerId')
+  @Get('partner/:partnerId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get chat slots by provider profile' })
-  findByProvider(@Param('providerId', new ParseUUIDPipe()) providerId: string) {
-    return this.activeChatSlotService.findByProvider(providerId);
+  @ApiOperation({ summary: 'Get chat slots by partner profile' })
+  findByPartner(@Param('partnerId', new ParseUUIDPipe()) partnerId: string) {
+    return this.activeChatSlotService.findByPartner(partnerId);
   }
 
-  @Get('customer/:customerId')
+  @Get('client/:clientId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get chat slots by customer profile' })
-  findByCustomer(@Param('customerId', new ParseUUIDPipe()) customerId: string) {
-    return this.activeChatSlotService.findByCustomer(customerId);
+  @ApiOperation({ summary: 'Get chat slots by client profile' })
+  findByClient(@Param('clientId', new ParseUUIDPipe()) clientId: string) {
+    return this.activeChatSlotService.findByClient(clientId);
   }
 
   @Get(':id')

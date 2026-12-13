@@ -14,11 +14,11 @@ export interface LegalDossier {
     advancePaid: any;
     dueAmount: any;
   };
-  customer: {
+  client: {
     name?: string | null;
     phone: string;
   };
-  provider: {
+  partner: {
     name?: string | null;
     phone: string;
     kycStatus?: string;
@@ -46,13 +46,13 @@ export class LegalEscalationService {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: {
-        provider: {
+        partner: {
           include: {
             user: true,
             kyc: true,
           },
         },
-        customer: {
+        client: {
           include: {
             user: true,
           },
@@ -76,24 +76,24 @@ export class LegalEscalationService {
         },
       });
 
-      // 2. Lock Provider Account (Suspended & Unavailable)
-      if (order.provider?.user?.id) {
+      // 2. Lock Partner Account (Suspended & Unavailable)
+      if (order.partner?.user?.id) {
         await tx.user.update({
-          where: { id: order.provider.user.id },
+          where: { id: order.partner.user.id },
           data: { status: 'SUSPENDED' },
         });
 
-        await tx.providerProfile.update({
-          where: { id: order.providerId },
+        await tx.partnerProfile.update({
+          where: { id: order.partnerId },
           data: { isAvailable: false, isBlockedForNegative: true },
         });
       }
 
-      // 3. Close all active chat slots for this customer/provider
+      // 3. Close all active chat slots for this client/partner
       await tx.activeChatSlot.updateMany({
         where: {
-          customerId: order.customerId,
-          providerId: order.providerId,
+          clientId: order.clientId,
+          partnerId: order.partnerId,
           status: 'ACTIVE',
         },
         data: {
@@ -104,8 +104,8 @@ export class LegalEscalationService {
       // 4. Log Counselor / System Audit entry if chat session exists
       const chatSession = await tx.chatSession.findFirst({
         where: {
-          customerProfileId: order.customerId,
-          providerId: order.providerId,
+          clientProfileId: order.clientId,
+          partnerId: order.partnerId,
         },
       });
 
@@ -128,7 +128,7 @@ export class LegalEscalationService {
 
       return {
         message:
-          'Legal escalation executed: Order held and marked escalated, provider account SUSPENDED, and chat slots CLOSED.',
+          'Legal escalation executed: Order held and marked escalated, partner account SUSPENDED, and chat slots CLOSED.',
         orderId: updatedOrder.id,
         escalationDetails: data,
         escalatedAt: new Date(),
@@ -141,7 +141,7 @@ export class LegalEscalationService {
       where: { id: orderId },
       include: {
         service: true,
-        customer: {
+        client: {
           include: {
             user: {
               include: {
@@ -150,20 +150,20 @@ export class LegalEscalationService {
             },
           },
         },
-        provider: {
+        partner: {
           include: {
             user: true,
             kyc: true,
           },
         },
-        technician: {
+        specialist: {
           include: {
             user: true,
           },
         },
         paymentAndTip: true,
         revisions: true,
-        providerReview: true,
+        partnerReview: true,
       },
     });
 
@@ -171,12 +171,12 @@ export class LegalEscalationService {
       throw new NotFoundException('Order not found');
     }
 
-    // Fetch conversation / messages for this customer and provider
+    // Fetch conversation / messages for this client and partner
     const messages = await this.prisma.message.findMany({
       where: {
         session: {
-          customerProfileId: order.customerId,
-          providerId: order.providerId,
+          clientProfileId: order.clientId,
+          partnerId: order.partnerId,
         },
       },
       orderBy: { createdAt: 'asc' },
@@ -207,32 +207,32 @@ export class LegalEscalationService {
         dueAmount: order.dueAmount,
         createdAt: order.createdAt,
       },
-      customer: {
-        name: order.customer?.user?.name,
-        phone: order.customer?.user?.mobileNumber,
-        email: order.customer?.user?.email,
-        addresses: order.customer?.user?.addresses?.map((a) => a.addressText),
+      client: {
+        name: order.client?.user?.name,
+        phone: order.client?.user?.mobileNumber,
+        email: order.client?.user?.email,
+        addresses: order.client?.user?.addresses?.map((a) => a.addressText),
       },
-      provider: {
-        id: order.provider?.id,
-        name: order.provider?.user?.name,
-        phone: order.provider?.user?.mobileNumber,
-        email: order.provider?.user?.email,
-        rating: order.provider?.rating,
-        walletBalance: order.provider?.walletBalance,
-        kycStatus: order.provider?.kyc?.status,
-        nidNumber: order.provider?.kyc?.nidNumber,
-        tradeLicenseNo: order.provider?.kyc?.tradeLicenseNo,
+      partner: {
+        id: order.partner?.id,
+        name: order.partner?.user?.name,
+        phone: order.partner?.user?.mobileNumber,
+        email: order.partner?.user?.email,
+        rating: order.partner?.rating,
+        walletBalance: order.partner?.walletBalance,
+        kycStatus: order.partner?.kyc?.status,
+        nidNumber: order.partner?.kyc?.nidNumber,
+        tradeLicenseNo: order.partner?.kyc?.tradeLicenseNo,
       },
-      technician: order.technician
+      specialist: order.specialist
         ? {
-            name: order.technician.user?.name,
-            phone: order.technician.user?.mobileNumber,
+            name: order.specialist.user?.name,
+            phone: order.specialist.user?.mobileNumber,
           }
         : null,
       payment: order.paymentAndTip,
       revisions: order.revisions,
-      reviews: order.providerReview,
+      reviews: order.partnerReview,
       chatEvidenceCount: messages.length,
       chatTranscript: messages.map((m) => ({
         sender: `${m.sender?.name || 'Unknown'} (${m.sender?.role || 'USER'})`,
@@ -259,14 +259,14 @@ export class LegalEscalationService {
       orderBy: { legalEscalatedAt: 'desc' },
       include: {
         service: true,
-        customer: {
+        client: {
           include: {
             user: {
               select: { name: true, mobileNumber: true },
             },
           },
         },
-        provider: {
+        partner: {
           include: {
             user: {
               select: { name: true, mobileNumber: true },
@@ -310,9 +310,9 @@ export class LegalEscalationService {
 
   <h2>2. Parties Involved</h2>
   <table>
-    <tr><th>Customer Name</th><td>${dossier.customer.name || 'N/A'}</td><th>Customer Phone</th><td>${dossier.customer.phone}</td></tr>
-    <tr><th>Provider Agency / Name</th><td>${dossier.provider.name || 'N/A'}</td><th>Provider Phone</th><td>${dossier.provider.phone}</td></tr>
-    <tr><th>Provider KYC Status</th><td>${dossier.provider.kycStatus || 'UNVERIFIED'}</td><th>NID / Trade License</th><td>${dossier.provider.nidNumber || 'N/A'} / ${dossier.provider.tradeLicenseNo || 'N/A'}</td></tr>
+    <tr><th>Client Name</th><td>${dossier.client.name || 'N/A'}</td><th>Client Phone</th><td>${dossier.client.phone}</td></tr>
+    <tr><th>Partner Agency / Name</th><td>${dossier.partner.name || 'N/A'}</td><th>Partner Phone</th><td>${dossier.partner.phone}</td></tr>
+    <tr><th>Partner KYC Status</th><td>${dossier.partner.kycStatus || 'UNVERIFIED'}</td><th>NID / Trade License</th><td>${dossier.partner.nidNumber || 'N/A'} / ${dossier.partner.tradeLicenseNo || 'N/A'}</td></tr>
   </table>
 
   <h2>3. Chat & Communication Evidence (${dossier.chatEvidenceCount} messages)</h2>

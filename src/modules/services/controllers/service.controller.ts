@@ -13,7 +13,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateServiceDto, UpdateServiceDto } from '../dto/service.dto';
-import { DiscoverProvidersQueryDto } from '../dto/discover-providers.dto';
+import { DiscoverPartnersQueryDto } from '../dto/discover-partners.dto';
 import { UserRole } from '@prisma/client';
 import { Auth } from '../../auth/decorators/auth.decorator';
 
@@ -51,14 +51,14 @@ export class ServiceController {
     return this.service.getAllServices(categoryId, search, popularBool);
   }
 
-  @Get('providers/discover')
+  @Get('partners/discover')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Discover providers with GPS distance (Haversine) and rating filter',
+      'Discover partners with GPS distance (Haversine) and rating filter',
   })
-  discoverProviders(@Query() query: DiscoverProvidersQueryDto) {
-    return this.service.discoverProviders(query);
+  discoverPartners(@Query() query: DiscoverPartnersQueryDto) {
+    return this.service.discoverPartners(query);
   }
 
   @Get(':id')

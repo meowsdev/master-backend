@@ -56,7 +56,7 @@ describe('which way an order may move', () => {
     expect(orderMoveContext({ orderStatus: COMPLETED, isOnHold: true, revisions: [{ revisionStatus: 'COMPLETED' }] })).toEqual({ isOnHold: false, isInRevision: false, isPricePending: false });
   });
 
-  it('never completes an order whose price the customer has not accepted', () => {
+  it('never completes an order whose price the client has not accepted', () => {
     const context = orderMoveContext({ orderStatus: IN_PROGRESS, isPricePending: true });
     expect(orderMoveProblem(IN_PROGRESS, COMPLETED, context)).toMatch(/price/);
     // Cancelling it is still possible.
@@ -73,7 +73,7 @@ describe('the orders service keeps to it, for admins too', () => {
     };
     return { service: new OrdersService(prisma as never, {} as never), prisma };
   }
-  const base = { id: 'o1', provider: { user: { id: 'prov' } }, customer: { user: { id: 'cust' } }, revisions: [] };
+  const base = { id: 'o1', partner: { user: { id: 'prov' } }, client: { user: { id: 'cust' } }, revisions: [] };
 
   it('refuses to put an active order back to Pending', async () => {
     const { service, prisma } = build({ ...base, orderStatus: IN_PROGRESS });

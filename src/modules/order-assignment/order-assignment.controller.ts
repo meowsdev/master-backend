@@ -26,10 +26,10 @@ export class OrderAssignmentController {
     private readonly reassignment: OrderReassignmentService,
   ) {}
 
-  @Get(':orderId/assignable-providers')
+  @Get(':orderId/assignable-partners')
   @ApiOperation({
     summary:
-      'Providers an order that nobody accepted can be sent to, with what stops each one',
+      'Partners an order that nobody accepted can be sent to, with what stops each one',
   })
   list(@Param('orderId', new ParseUUIDPipe()) orderId: string) {
     return this.assignment.listAssignable(orderId);
@@ -38,14 +38,14 @@ export class OrderAssignmentController {
   @Post(':orderId/assign')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Offer the order to one provider, or assign it to them at once',
+    summary: 'Offer the order to one partner, or assign it to them at once',
   })
   assign(
     @Req() req: { user: { id: string } },
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
     @Body() dto: AssignOrderDto,
   ) {
-    return this.assignment.assign(req.user, orderId, dto.providerId, dto.mode, {
+    return this.assignment.assign(req.user, orderId, dto.partnerId, dto.mode, {
       scheduledDate: dto.scheduledDate,
       timeSlot: dto.timeSlot,
     });
@@ -55,7 +55,7 @@ export class OrderAssignmentController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      "Change an Unassigned (held) order's follow-up time with the customer",
+      "Change an Unassigned (held) order's follow-up time with the client",
   })
   followUp(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -68,7 +68,7 @@ export class OrderAssignmentController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Give a running order (nobody arrived yet) to another provider; the old one is removed when it moves',
+      'Give a running order (nobody arrived yet) to another partner; the old one is removed when it moves',
   })
   reassign(
     @Req() req: { user: { id: string; name?: string | null } },
@@ -78,7 +78,7 @@ export class OrderAssignmentController {
     return this.reassignment.reassign(
       req.user,
       orderId,
-      dto.providerId,
+      dto.partnerId,
       dto.mode,
       dto.reason,
     );
@@ -87,7 +87,7 @@ export class OrderAssignmentController {
   @Get(':orderId/reassignments')
   @ApiOperation({
     summary:
-      "An order's provider changes (reassignments), newest first, with any offer still waiting",
+      "An order's partner changes (reassignments), newest first, with any offer still waiting",
   })
   reassignments(@Param('orderId', new ParseUUIDPipe()) orderId: string) {
     return this.reassignment.history(orderId);

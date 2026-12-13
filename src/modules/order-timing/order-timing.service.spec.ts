@@ -7,9 +7,9 @@ import {
 } from '@prisma/client';
 import { OrderTimingService } from './order-timing.service';
 
-const provider = { id: 'u-provider', role: UserRole.PROVIDER };
-const customer = { id: 'u-customer', role: UserRole.CUSTOMER };
-const stranger = { id: 'u-other', role: UserRole.PROVIDER };
+const partner = { id: 'u-partner', role: UserRole.PARTNER };
+const client = { id: 'u-client', role: UserRole.CLIENT };
+const stranger = { id: 'u-other', role: UserRole.PARTNER };
 
 // Now: 3 June, 12:00 noon Dhaka (06:00 UTC). The order's slot is 11 AM - 1 PM, so arrival is due in an hour.
 const NOW = new Date('2026-06-03T06:00:00.000Z');
@@ -27,7 +27,7 @@ function loadedOrder(over: Record<string, unknown> = {}) {
   return {
     id: 'o1',
     referenceCode: 'A1B2C3',
-    providerId: 'p1',
+    partnerId: 'p1',
     isTimed: true,
     orderStatus: OrderStatus.IN_PROGRESS,
     acceptedAt: new Date('2026-06-01T06:00:00.000Z'),
@@ -51,9 +51,9 @@ function loadedOrder(over: Record<string, unknown> = {}) {
         priceUnitSnapshot: PriceUnit.FIXED,
       },
     ],
-    provider: { userId: provider.id },
-    technician: null,
-    customer: { userId: customer.id },
+    partner: { userId: partner.id },
+    specialist: null,
+    client: { userId: client.id },
     ...over,
   };
 }
@@ -103,7 +103,7 @@ function build(
 describe('OrderTimingService.markArrived', () => {
   it('starts the work clock with the order lines time, and logs it', async () => {
     const { service, tx } = build();
-    const timing = await service.markArrived('o1', provider);
+    const timing = await service.markArrived('o1', partner);
     expect(tx.order.updateMany).toHaveBeenCalledWith({
       where: { id: 'o1', arrivedAt: null },
       data: { arrivedAt: expect.any(Date), workMinutes: 180 },
@@ -117,7 +117,7 @@ describe('OrderTimingService.markArrived', () => {
     expect(timing?.phase).toBe('WORKING');
   });
 
-  it('is only for the provider or technician of the order', async () => {
+  it('is only for the partner or specialist of the order', async () => {
     await expect(
       build().service.markArrived('o1', stranger),
     ).rejects.toBeInstanceOf(ForbiddenException);
@@ -127,7 +127,7 @@ describe('OrderTimingService.markArrived', () => {
     const { service } = build(
       loadedOrder({ isOnHold: true, heldAt: new Date() }),
     );
-    await expect(service.markArrived('o1', provider)).rejects.toBeInstanceOf(
+    await expect(service.markArrived('o1', partner)).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
@@ -140,9 +140,9 @@ describe('OrderTimingService.requestExtension', () => {
     reason: 'রাস্তায় জ্যাম',
   };
 
-  it('sends a request that is accepted on its own if the customer does not answer', async () => {
+  it('sends a request that is accepted on its own if the client does not answer', async () => {
     const { service, prisma } = build();
-    await service.requestExtension('o1', ask, provider);
+    await service.requestExtension('o1', ask, partner);
     expect(prisma.orderTimeExtension.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         orderId: 'o1',
@@ -164,7 +164,7 @@ describe('OrderTimingService.requestExtension', () => {
         },
       }),
     );
-    await expect(service.requestExtension('o1', ask, provider)).rejects.toThrow(
+    await expect(service.requestExtension('o1', ask, partner)).rejects.toThrow(
       'deadline has already passed',
     );
   });
@@ -174,13 +174,13 @@ describe('OrderTimingService.requestExtension', () => {
       build(loadedOrder(), [
         { status: 'DECLINED' },
         { status: 'ACCEPTED' },
-      ]).service.requestExtension('o1', ask, provider),
+      ]).service.requestExtension('o1', ask, partner),
     ).rejects.toThrow('at most 2');
     await expect(
       build(loadedOrder(), [{ status: 'PENDING' }]).service.requestExtension(
         'o1',
         ask,
-        provider,
+        partner,
       ),
     ).rejects.toThrow('not answered');
   });
@@ -190,26 +190,26 @@ describe('OrderTimingService.requestExtension', () => {
       build().service.requestExtension(
         'o1',
         { ...ask, kind: TimeExtensionKind.WORK },
-        provider,
+        partner,
       ),
     ).rejects.toThrow('Mark arrival first');
   });
 
-  it('refuses a phone number in the reason (the customer reads it)', async () => {
+  it('refuses a phone number in the reason (the client reads it)', async () => {
     await expect(
       build().service.requestExtension(
         'o1',
         { ...ask, reason: 'call 01712345678' },
-        provider,
+        partner,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
 
 describe('OrderTimingService.respondExtension', () => {
-  it('moves the deadline when the customer accepts', async () => {
+  it('moves the deadline when the client accepts', async () => {
     const { service, tx } = build();
-    await service.respondExtension('e1', true, customer);
+    await service.respondExtension('e1', true, client);
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: 'o1' },
       data: { arrivalShiftMin: { increment: 60 } },
@@ -218,30 +218,30 @@ describe('OrderTimingService.respondExtension', () => {
 
   it('changes nothing when declined', async () => {
     const { service, tx } = build();
-    await service.respondExtension('e1', false, customer);
+    await service.respondExtension('e1', false, client);
     expect(tx.order.update).not.toHaveBeenCalled();
   });
 
-  it('is not for the provider', async () => {
+  it('is not for the partner', async () => {
     await expect(
-      build().service.respondExtension('e1', true, provider),
+      build().service.respondExtension('e1', true, partner),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 
 describe('OrderTimingService.disputeArrival', () => {
-  it('only the customer, and only after arrival was marked', async () => {
+  it('only the client, and only after arrival was marked', async () => {
     await expect(
-      build().service.disputeArrival('o1', customer),
+      build().service.disputeArrival('o1', client),
     ).rejects.toThrow('not been marked');
     await expect(
       build(loadedOrder({ arrivedAt: new Date() })).service.disputeArrival(
         'o1',
-        provider,
+        partner,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     const { service, prisma } = build(loadedOrder({ arrivedAt: new Date() }));
-    await service.disputeArrival('o1', customer);
+    await service.disputeArrival('o1', client);
     expect(prisma.order.update).toHaveBeenCalledWith({
       where: { id: 'o1' },
       data: {

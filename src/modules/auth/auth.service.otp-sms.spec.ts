@@ -80,10 +80,10 @@ describe('AuthService.requestOtp sends the OTP by SMS', () => {
   });
 });
 
-describe('AuthService.technicianLogin (no sign-in without an OTP)', () => {
+describe('AuthService.specialistLogin (no sign-in without an OTP)', () => {
   const keys = [
-    'TECHNICIAN_PASSWORD_LOGIN_ENABLED',
-    'TECHNICIAN_DEFAULT_PASSWORD',
+    'SPECIALIST_PASSWORD_LOGIN_ENABLED',
+    'SPECIALIST_DEFAULT_PASSWORD',
   ];
   const saved: Record<string, string | undefined> = {};
   beforeAll(() => keys.forEach((key) => (saved[key] = process.env[key])));
@@ -96,11 +96,11 @@ describe('AuthService.technicianLogin (no sign-in without an OTP)', () => {
   );
 
   it('refuses the shared password while password login is off, even the old default 123456', async () => {
-    delete process.env.TECHNICIAN_PASSWORD_LOGIN_ENABLED;
-    process.env.TECHNICIAN_DEFAULT_PASSWORD = '123456';
+    delete process.env.SPECIALIST_PASSWORD_LOGIN_ENABLED;
+    process.env.SPECIALIST_DEFAULT_PASSWORD = '123456';
     const { service } = build();
     await expect(
-      service.technicianLogin({
+      service.specialistLogin({
         phoneNumber: '+8801844909222',
         password: '123456',
       }),
@@ -108,11 +108,11 @@ describe('AuthService.technicianLogin (no sign-in without an OTP)', () => {
   });
 
   it('has no built-in password when it is switched on without one', async () => {
-    process.env.TECHNICIAN_PASSWORD_LOGIN_ENABLED = 'true';
-    delete process.env.TECHNICIAN_DEFAULT_PASSWORD;
+    process.env.SPECIALIST_PASSWORD_LOGIN_ENABLED = 'true';
+    delete process.env.SPECIALIST_DEFAULT_PASSWORD;
     const { service } = build();
     await expect(
-      service.technicianLogin({
+      service.specialistLogin({
         phoneNumber: '+8801844909222',
         password: '123456',
       }),

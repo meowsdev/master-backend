@@ -11,16 +11,16 @@ const order = {
   isOnHold: false,
   serviceId: 's1',
   service: { name: 'AC Repair' },
-  customer: { userId: 'customer-user' },
+  client: { userId: 'client-user' },
   bookingDetail: { districtId: 1, upazilaId: 10 },
 };
 
-const goodProvider = {
+const goodPartner = {
   id: 'p1',
   isAvailable: true,
   isBlockedForNegative: false,
   user: {
-    id: 'provider-user',
+    id: 'partner-user',
     status: 'ACTIVE',
     isRestricted: false,
     serviceAssignments: [{ id: 'sa1' }],
@@ -28,7 +28,7 @@ const goodProvider = {
 };
 
 function build(
-  options: { order?: Partial<typeof order> | null; provider?: unknown } = {},
+  options: { order?: Partial<typeof order> | null; partner?: unknown } = {},
 ) {
   const tx = {
     $queryRaw: jest.fn(),
@@ -40,11 +40,11 @@ function build(
         ),
       update: jest.fn(),
     },
-    providerProfile: {
+    partnerProfile: {
       findUnique: jest
         .fn()
         .mockResolvedValue(
-          options.provider === undefined ? goodProvider : options.provider,
+          options.partner === undefined ? goodPartner : options.partner,
         ),
     },
     orderOffer: {
@@ -111,7 +111,7 @@ describe('OrderAssignmentService.assign', () => {
     });
   });
 
-  it('an unserved Hold order keeps the visit the customer chose', async () => {
+  it('an unserved Hold order keeps the visit the client chose', async () => {
     const { service, tx } = build({
       order: { isOnHold: true, unservedAt: new Date() } as never,
     });
@@ -133,11 +133,11 @@ describe('OrderAssignmentService.assign', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it("OFFER: no provider is chosen; the system's waves start afresh (5 at a time) and tell the providers themselves", async () => {
+  it("OFFER: no partner is chosen; the system's waves start afresh (5 at a time) and tell the partners themselves", async () => {
     const { service, tx, dispatch, events } = build();
     expect(await service.assign(admin, 'o1', undefined, 'OFFER')).toEqual({
       orderId: 'o1',
-      providerId: null,
+      partnerId: null,
       mode: 'OFFER',
       offeredCount: 5,
     });
@@ -147,7 +147,7 @@ describe('OrderAssignmentService.assign', () => {
       undefined,
       { freshRoundBy: 'admin-1' },
     );
-    expect(tx.providerProfile.findUnique).not.toHaveBeenCalled();
+    expect(tx.partnerProfile.findUnique).not.toHaveBeenCalled();
     expect(tx.order.update).not.toHaveBeenCalled();
     expect(events.publishToUser).not.toHaveBeenCalled();
   });
@@ -160,7 +160,7 @@ describe('OrderAssignmentService.assign', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('ASSIGN needs a provider', async () => {
+  it('ASSIGN needs a partner', async () => {
     const { service, tx } = build();
     await expect(
       service.assign(admin, 'o1', undefined, 'ASSIGN'),
@@ -174,7 +174,7 @@ describe('OrderAssignmentService.assign', () => {
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: 'o1' },
       data: expect.objectContaining({
-        providerId: 'p1',
+        partnerId: 'p1',
         orderStatus: 'IN_PROGRESS',
         acceptedAt: expect.any(Date),
       }),
@@ -185,7 +185,7 @@ describe('OrderAssignmentService.assign', () => {
       'p1',
     );
     expect(events.publishToUser).toHaveBeenCalledWith(
-      'provider-user',
+      'partner-user',
       'orderAssigned',
       expect.any(Object),
     );
@@ -202,38 +202,38 @@ describe('OrderAssignmentService.assign', () => {
     expect(events.publishToUser).not.toHaveBeenCalled();
   });
 
-  it('turns away a provider who dispatch would never ask', async () => {
+  it('turns away a partner who dispatch would never ask', async () => {
     const cases: Array<[string, unknown]> = [
       [
         'blocked',
         {
-          ...goodProvider,
-          user: { ...goodProvider.user, status: 'SUSPENDED' },
+          ...goodPartner,
+          user: { ...goodPartner.user, status: 'SUSPENDED' },
         },
       ],
       [
         'restricted',
-        { ...goodProvider, user: { ...goodProvider.user, isRestricted: true } },
+        { ...goodPartner, user: { ...goodPartner.user, isRestricted: true } },
       ],
-      ['wallet', { ...goodProvider, isBlockedForNegative: true }],
-      ['unavailable', { ...goodProvider, isAvailable: false }],
+      ['wallet', { ...goodPartner, isBlockedForNegative: true }],
+      ['unavailable', { ...goodPartner, isAvailable: false }],
       [
         'no skill',
         {
-          ...goodProvider,
-          user: { ...goodProvider.user, serviceAssignments: [] },
+          ...goodPartner,
+          user: { ...goodPartner.user, serviceAssignments: [] },
         },
       ],
       [
-        'the customer',
+        'the client',
         {
-          ...goodProvider,
-          user: { ...goodProvider.user, id: 'customer-user' },
+          ...goodPartner,
+          user: { ...goodPartner.user, id: 'client-user' },
         },
       ],
     ];
-    for (const [, provider] of cases) {
-      const { service, tx } = build({ provider });
+    for (const [, partner] of cases) {
+      const { service, tx } = build({ partner });
       await expect(
         service.assign(admin, 'o1', 'p1', 'ASSIGN'),
       ).rejects.toBeInstanceOf(BadRequestException);
@@ -241,12 +241,12 @@ describe('OrderAssignmentService.assign', () => {
     }
   });
 
-  it('answers 404 for a missing order or provider', async () => {
+  it('answers 404 for a missing order or partner', async () => {
     await expect(
       build({ order: null }).service.assign(admin, 'o1', 'p1', 'OFFER'),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
-      build({ provider: null }).service.assign(admin, 'o1', 'p1', 'ASSIGN'),
+      build({ partner: null }).service.assign(admin, 'o1', 'p1', 'ASSIGN'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -262,25 +262,25 @@ describe('OrderAssignmentService.assign', () => {
 });
 
 describe('OrderAssignmentService.listAssignable', () => {
-  it('puts providers who can take it and cover the place first, and says why the others cannot', async () => {
+  it('puts partners who can take it and cover the place first, and says why the others cannot', async () => {
     const { service, prisma } = build();
     const row = (
       id: string,
       over: Record<string, unknown>,
       areas: Array<{ districtId: number; upazilaId: number }>,
     ) => ({
-      ...goodProvider,
+      ...goodPartner,
       id,
       companyName: id,
       rating: 4,
-      user: { ...goodProvider.user, id: `u-${id}`, ...(over.user as object) },
+      user: { ...goodPartner.user, id: `u-${id}`, ...(over.user as object) },
       isAvailable: over.isAvailable ?? true,
       serviceAreas: areas,
       orderOffers: [],
     });
     (
-      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
-    ).providerProfile.findMany = jest
+      prisma as unknown as { partnerProfile: { findMany: jest.Mock } }
+    ).partnerProfile.findMany = jest
       .fn()
       .mockResolvedValue([
         row('far', {}, [{ districtId: 2, upazilaId: 99 }]),
@@ -314,12 +314,12 @@ describe('OrderAssignmentService.listAssignable', () => {
     });
   });
 
-  it('asks only for providers of the order\'s own kind (docs/digital-service.md)', async () => {
+  it('asks only for partners of the order\'s own kind (docs/digital-service.md)', async () => {
     const { service, prisma } = build();
     const findMany = jest.fn().mockResolvedValue([]);
     (
-      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
-    ).providerProfile.findMany = findMany;
+      prisma as unknown as { partnerProfile: { findMany: jest.Mock } }
+    ).partnerProfile.findMany = findMany;
     (
       prisma as unknown as { order: { findUnique: jest.Mock } }
     ).order.findUnique = jest
@@ -332,19 +332,19 @@ describe('OrderAssignmentService.listAssignable', () => {
       OR: Array<Record<string, unknown>>;
     };
     expect(where.kind).toBe('DIGITAL');
-    // On a digital order an approved provider still sitting on their customer side is listed too.
+    // On a digital order an approved partner still sitting on their client side is listed too.
     expect(where.OR).toEqual([
-      { user: { role: 'PROVIDER' } },
-      { user: { role: 'CUSTOMER' }, kyc: { status: 'APPROVED' } },
+      { user: { role: 'PARTNER' } },
+      { user: { role: 'CLIENT' }, kyc: { status: 'APPROVED' } },
     ]);
   });
 
-  it('a Home & Field order still asks only for accounts on the provider side', async () => {
+  it('a Home & Field order still asks only for accounts on the partner side', async () => {
     const { service, prisma } = build();
     const findMany = jest.fn().mockResolvedValue([]);
     (
-      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
-    ).providerProfile.findMany = findMany;
+      prisma as unknown as { partnerProfile: { findMany: jest.Mock } }
+    ).partnerProfile.findMany = findMany;
     (
       prisma as unknown as { order: { findUnique: jest.Mock } }
     ).order.findUnique = jest
@@ -354,23 +354,23 @@ describe('OrderAssignmentService.listAssignable', () => {
     await service.listAssignable('o1');
     expect(findMany.mock.calls[0][0].where).toMatchObject({
       kind: 'HOME',
-      user: { role: 'PROVIDER' },
+      user: { role: 'PARTNER' },
     });
   });
 
-  it('counts a digital provider as covering the place: they work everywhere', async () => {
+  it('counts a digital partner as covering the place: they work everywhere', async () => {
     const { service, prisma } = build();
     (
-      prisma as unknown as { providerProfile: { findMany: jest.Mock } }
-    ).providerProfile.findMany = jest.fn().mockResolvedValue([
+      prisma as unknown as { partnerProfile: { findMany: jest.Mock } }
+    ).partnerProfile.findMany = jest.fn().mockResolvedValue([
       {
-        ...goodProvider,
+        ...goodPartner,
         id: 'digital',
         companyName: 'digital',
         rating: 4,
-        user: { ...goodProvider.user, id: 'u-digital' },
+        user: { ...goodPartner.user, id: 'u-digital' },
         isAvailable: true,
-        // No work area at all, as a digital provider has none.
+        // No work area at all, as a digital partner has none.
         serviceAreas: [],
         orderOffers: [],
       },

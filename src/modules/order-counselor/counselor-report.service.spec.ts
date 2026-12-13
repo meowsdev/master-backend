@@ -12,8 +12,8 @@ const base = {
   createdAt: new Date('2026-12-05T06:00:00Z'),
   service: { name: 'AC Repair', category: { name: 'AC' } },
   bookingDetail: null,
-  customer: { user: { name: 'Rahim', mobileNumber: '+8801700000001' } },
-  providerReview: null,
+  client: { user: { name: 'Rahim', mobileNumber: '+8801700000001' } },
+  partnerReview: null,
 };
 
 const orders = [
@@ -26,7 +26,7 @@ const orders = [
     totalPrice: 1000,
     adminCommission: 400,
     completedAt: new Date('2026-12-06T06:00:00Z'),
-    providerReview: { customerRating: 5, publishedAt: new Date() },
+    partnerReview: { clientRating: 5, publishedAt: new Date() },
   },
   {
     ...base,
@@ -35,7 +35,7 @@ const orders = [
     orderStatus: 'COMPLETED',
     totalPrice: 500,
     adminCommission: 50,
-    providerReview: { customerRating: 1, publishedAt: new Date() },
+    partnerReview: { clientRating: 1, publishedAt: new Date() },
   },
   // A blind review not published yet does not count.
   {
@@ -45,7 +45,7 @@ const orders = [
     orderStatus: 'COMPLETED',
     totalPrice: 300,
     adminCommission: 30,
-    providerReview: { customerRating: 1, publishedAt: null },
+    partnerReview: { clientRating: 1, publishedAt: null },
   },
   {
     ...base,
@@ -64,7 +64,7 @@ const orders = [
     totalPrice: 600,
     adminCommission: 60,
   },
-  // Cancelled after the customer paid ৳300 cash: its commission came in.
+  // Cancelled after the client paid ৳300 cash: its commission came in.
   {
     ...base,
     id: 'o6',
@@ -162,7 +162,7 @@ function build(
 }
 
 describe('CounselorReportService.report', () => {
-  it("counts only commission that came in as the counselor's income, after the provider's parts", async () => {
+  it("counts only commission that came in as the counselor's income, after the partner's parts", async () => {
     const { service } = build();
     const report = await service.report('c1');
     // o1 400 + o2 50 + o3 30 + o6 30 (paid cancel).
@@ -253,7 +253,7 @@ describe('CounselorReportService.report', () => {
     await expect(
       build().service.report('c1', '2026-13'),
     ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(build('PROVIDER').service.report('c1')).rejects.toBeInstanceOf(
+    await expect(build('PARTNER').service.report('c1')).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });

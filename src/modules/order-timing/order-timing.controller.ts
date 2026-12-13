@@ -31,7 +31,7 @@ export class OrderTimingController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Provider / technician: arrived, work started (the work deadline counts from now)',
+      'Partner / specialist: arrived, work started (the work deadline counts from now)',
   })
   markArrived(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -44,7 +44,7 @@ export class OrderTimingController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Customer: the provider marked arrival but did not come (an admin decides)',
+      'Client: the partner marked arrival but did not come (an admin decides)',
   })
   disputeArrival(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -67,7 +67,7 @@ export class OrderTimingController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Provider / technician: ask the customer for more time to arrive or to finish, before the deadline',
+      'Partner / specialist: ask the client for more time to arrive or to finish, before the deadline',
   })
   requestExtension(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -80,7 +80,7 @@ export class OrderTimingController {
   @Get(':orderId/time-extensions')
   @ApiOperation({
     summary:
-      "An order's requests for more time (its customer, provider, technician and staff)",
+      "An order's requests for more time (its client, partner, specialist and staff)",
   })
   listExtensions(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,
@@ -91,7 +91,7 @@ export class OrderTimingController {
 
   @Patch('time-extensions/:extensionId')
   @ApiOperation({
-    summary: 'Customer (or admin): accept or decline a request for more time',
+    summary: 'Client (or admin): accept or decline a request for more time',
   })
   respondExtension(
     @Param('extensionId', new ParseUUIDPipe()) extensionId: string,
@@ -110,18 +110,18 @@ export class AdminPunctualityController {
 
   @Get('watch-list')
   @ApiOperation({
-    summary: 'ADMIN: providers often late in the last 30 days, worst first',
+    summary: 'ADMIN: partners often late in the last 30 days, worst first',
   })
   watchList() {
     return this.timing.watchList();
   }
 
-  @Get('providers/:userId')
+  @Get('partners/:userId')
   @ApiOperation({
     summary:
-      "ADMIN: a provider's punctuality over the last 60 days (by their account id), with their recent late orders",
+      "ADMIN: a partner's punctuality over the last 60 days (by their account id), with their recent late orders",
   })
-  providerReport(@Param('userId', new ParseUUIDPipe()) userId: string) {
-    return this.timing.providerReport(userId);
+  partnerReport(@Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.timing.partnerReport(userId);
   }
 }

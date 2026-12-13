@@ -24,7 +24,7 @@ export class OrderAdvancePaymentController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Customer pays part of the bill early; the final payment is reduced by it',
+      'Client pays part of the bill early; the final payment is reduced by it',
   })
   pay(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

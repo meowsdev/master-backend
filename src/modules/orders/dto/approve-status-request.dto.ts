@@ -15,30 +15,30 @@ import {
 import { ExpenseItemDto } from '../../order-expense-claim/dto/expense-claim.dto';
 
 /**
- * Admin approving a hold / cancel / Work Complete request, optionally after correcting what the provider wrote (e.g. the customer
+ * Admin approving a hold / cancel / Work Complete request, optionally after correcting what the partner wrote (e.g. the client
  * phoned to say they paid more). Every field is optional: an empty body approves the request exactly as sent, so
- * older apps keep working. When customerPaid is sent, the admin's answer replaces the requester's.
+ * older apps keep working. When clientPaid is sent, the admin's answer replaces the requester's.
  */
 export class ApproveStatusRequestDto {
   @ApiPropertyOptional({
     example: true,
     description:
-      "The admin's answer: did the customer pay (cash, to the provider)?",
+      "The admin's answer: did the client pay (cash, to the partner)?",
   })
   @IsOptional()
   @IsBoolean()
-  customerPaid?: boolean;
+  clientPaid?: boolean;
 
   @ApiPropertyOptional({
     example: 3000,
     description:
-      'How much the customer paid, in taka. Required when customerPaid is true.',
+      'How much the client paid, in taka. Required when clientPaid is true.',
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(1_000_000)
-  customerPaidAmount?: number;
+  clientPaidAmount?: number;
 
   @ApiPropertyOptional({
     type: [ExpenseItemDto],
@@ -53,7 +53,7 @@ export class ApproveStatusRequestDto {
 
   @ApiPropertyOptional({
     example: 4500,
-    description: 'Work Complete only: the bill as the admin approves it (after checking with the customer).',
+    description: 'Work Complete only: the bill as the admin approves it (after checking with the client).',
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -80,7 +80,7 @@ export class ApproveStatusRequestDto {
   flagWrongInfo?: boolean;
 
   @ApiPropertyOptional({
-    example: 'কাস্টমার ফোনে জানিয়েছেন ৳3000 দিয়েছেন',
+    example: 'ক্লায়েন্ট ফোনে জানিয়েছেন ৳3000 দিয়েছেন',
     description: "The admin's note, shown in the status history.",
   })
   @IsOptional()

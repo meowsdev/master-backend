@@ -3,7 +3,7 @@ import type { SmsAccount } from './sms.config';
 
 /**
  * The fastsmsbd.com HTTP API, and nothing else: the only file that knows its URLs, field names and reply shapes.
- * Another provider later = another class with the same two methods. Docs: https://sms.fastsmsbd.com/developer
+ * Another partner later = another class with the same two methods. Docs: https://sms.fastsmsbd.com/developer
  * (summary in docs/sms-gateway.md).
  *
  * - One-part plain-English SMS: POST /smsapiv4 (JSON), the documented request and reply.
@@ -26,12 +26,12 @@ export const GATEWAY_STATUS_TEXT: Record<number, string> = {
   110: 'Do Not Disturb (DND)',
   111: 'Spam Word Detected in Message',
   1000: 'Insufficient Balance',
-  2000: 'Destination Provider Unavailable',
+  2000: 'Destination Partner Unavailable',
   2300: 'Destination Route Issue',
   2400: 'Destination Route Not Permitted',
-  3000: 'Destination Provider Unavailable',
+  3000: 'Destination Partner Unavailable',
   3300: 'System Error',
-  4000: 'Destination Provider Unavailable',
+  4000: 'Destination Partner Unavailable',
 };
 
 /**

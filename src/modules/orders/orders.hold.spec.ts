@@ -4,9 +4,9 @@ import { OrdersService } from './orders.service';
 const ORDER = {
   id: 'o1',
   orderStatus: 'IN_PROGRESS',
-  customer: { user: { id: 'cust' } },
-  provider: { user: { id: 'prov' } },
-  technician: { user: { id: 'tech' } },
+  client: { user: { id: 'cust' } },
+  partner: { user: { id: 'prov' } },
+  specialist: { user: { id: 'tech' } },
 };
 
 function build(order: Record<string, unknown> = ORDER) {
@@ -35,19 +35,19 @@ describe('holding and resuming an order', () => {
     }
   });
 
-  it("does not let the order's provider or technician hold directly (they ask an admin)", async () => {
-    for (const user of [{ id: 'tech', role: 'TECHNICIAN' }, { id: 'prov', role: 'PROVIDER' }]) {
+  it("does not let the order's partner or specialist hold directly (they ask an admin)", async () => {
+    for (const user of [{ id: 'tech', role: 'SPECIALIST' }, { id: 'prov', role: 'PARTNER' }]) {
       const { service, prisma } = build();
       await expect(service.setHold('o1', { onHold: true, reason: 'late' }, user as never)).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.order.update).not.toHaveBeenCalled();
     }
   });
 
-  it('turns away the customer, other providers and other staff', async () => {
+  it('turns away the client, other partners and other staff', async () => {
     for (const user of [
-      { id: 'cust', role: 'CUSTOMER' },
-      { id: 'someone', role: 'PROVIDER' },
-      { id: 'other-tech', role: 'TECHNICIAN' },
+      { id: 'cust', role: 'CLIENT' },
+      { id: 'someone', role: 'PARTNER' },
+      { id: 'other-tech', role: 'SPECIALIST' },
       { id: 's', role: 'SUPPORT' },
     ]) {
       const { service, prisma } = build();
@@ -73,7 +73,7 @@ describe('holding and resuming an order', () => {
 
   it('resumes by clearing the hold and its reason', async () => {
     const { service, prisma } = build({ ...ORDER, orderStatus: 'ACCEPTED', isOnHold: true, holdReason: 'late' });
-    await service.setHold('o1', { onHold: false }, { id: 'prov', role: 'PROVIDER' } as never);
+    await service.setHold('o1', { onHold: false }, { id: 'prov', role: 'PARTNER' } as never);
     expect(prisma.order.update.mock.calls[0][0].data).toEqual({ isOnHold: false, holdReason: null, heldAt: null, followUpAt: null, followUpByWorker: false });
   });
 });

@@ -8,7 +8,7 @@ export class CreateCustomOrderDto {
   })
   @IsOptional()
   @IsUUID()
-  providerId?: string;
+  partnerId?: string;
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -16,7 +16,7 @@ export class CreateCustomOrderDto {
   })
   @IsOptional()
   @IsUUID()
-  customerId?: string;
+  clientId?: string;
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -24,7 +24,7 @@ export class CreateCustomOrderDto {
   })
   @IsOptional()
   @IsUUID()
-  technicianId?: string;
+  specialistId?: string;
 
   @ApiProperty({
     format: 'uuid',

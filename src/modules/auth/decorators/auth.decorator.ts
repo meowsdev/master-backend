@@ -14,7 +14,7 @@ import { Roles } from './roles.decorator';
  * forgetting `@UseGuards` does not fail a build or a test, it just leaves the route open.
  *
  * Deliberately NOT a global guard: that would flip all 89 routes at once and need a `@Public()` on every
- * login, signup and catalogue route, where one miss locks real customers out of a live app. This keeps
+ * login, signup and catalogue route, where one miss locks real clients out of a live app. This keeps
  * every route's protection written on the route, and only stops repeating it.
  *
  * @example

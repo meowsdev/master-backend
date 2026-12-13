@@ -12,26 +12,26 @@ describe('protectContactDetails', () => {
   const order = {
     id: 'o1',
     totalPrice: 2100,
-    customer: {
+    client: {
       id: 'c1',
       user: {
-        id: 'u-customer',
+        id: 'u-client',
         name: 'Alif',
         mobileNumber: '01711114585',
         email: 'a@x.com',
       },
     },
-    provider: {
+    partner: {
       id: 'p1',
-      user: { id: 'u-provider', name: 'Manik', mobileNumber: '01822222222' },
+      user: { id: 'u-partner', name: 'Manik', mobileNumber: '01822222222' },
     },
-    technician: null,
+    specialist: null,
   };
 
   it("masks the other side's number, drops their email, keeps names", () => {
-    const seenByProvider = protectContactDetails(order, 'u-provider');
-    expect(seenByProvider.customer.user).toEqual({
-      id: 'u-customer',
+    const seenByPartner = protectContactDetails(order, 'u-partner');
+    expect(seenByPartner.client.user).toEqual({
+      id: 'u-client',
       name: 'Alif',
       mobileNumber: '017****4585',
       maskedPhone: '017****4585',
@@ -39,14 +39,14 @@ describe('protectContactDetails', () => {
   });
 
   it("keeps the viewer's own number in full", () => {
-    const seenByProvider = protectContactDetails(order, 'u-provider');
-    expect(seenByProvider.provider.user.mobileNumber).toBe('01822222222');
+    const seenByPartner = protectContactDetails(order, 'u-partner');
+    expect(seenByPartner.partner.user.mobileNumber).toBe('01822222222');
   });
 
   it('masks numbers for non-admin staff, but lets them keep emails', () => {
     const seenByAdmin = protectContactDetails(order, 'u-admin', true);
-    expect(seenByAdmin.customer.user.mobileNumber).toBe('017****4585');
-    expect(seenByAdmin.customer.user.email).toBe('a@x.com');
+    expect(seenByAdmin.client.user.mobileNumber).toBe('017****4585');
+    expect(seenByAdmin.client.user.email).toBe('a@x.com');
   });
 
   it('never lets a full number or email reach a guest', () => {
@@ -73,9 +73,9 @@ describe('protectContactDetails', () => {
       'MANAGER',
       'SUPPORT',
       'HR',
-      'CUSTOMER',
-      'PROVIDER',
-      'TECHNICIAN',
+      'CLIENT',
+      'PARTNER',
+      'SPECIALIST',
     ]) {
       expect(canSeeFullPhoneNumbers(role)).toBe(false);
     }
@@ -84,9 +84,9 @@ describe('protectContactDetails', () => {
   it('lets staff see emails', () => {
     expect(canSeeContactDetails('ADMIN')).toBe(true);
     expect(canSeeContactDetails('COUNSELOR')).toBe(true);
-    expect(canSeeContactDetails('CUSTOMER')).toBe(false);
-    expect(canSeeContactDetails('PROVIDER')).toBe(false);
-    expect(canSeeContactDetails('TECHNICIAN')).toBe(false);
+    expect(canSeeContactDetails('CLIENT')).toBe(false);
+    expect(canSeeContactDetails('PARTNER')).toBe(false);
+    expect(canSeeContactDetails('SPECIALIST')).toBe(false);
   });
 });
 

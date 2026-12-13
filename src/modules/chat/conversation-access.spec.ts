@@ -20,18 +20,18 @@ describe('conversation access', () => {
     expect(conversationAccessWhere(conversationId, userId, true)).toEqual({ id: conversationId });
   });
 
-  it('keeps all six ways a customer or partner belongs to a conversation', () => {
+  it('keeps all six ways a client or partner belongs to a conversation', () => {
     const where = conversationAccessWhere(conversationId, userId, false) as {
       id: string;
       OR: unknown[];
     };
     expect(where.id).toBe(conversationId);
     expect(where.OR).toEqual([
-      { customerId: userId },
-      { customerUser: { id: userId } },
-      { customerProfile: { userId } },
+      { clientId: userId },
+      { clientUser: { id: userId } },
+      { clientProfile: { userId } },
       { counselorId: userId },
-      { providerId: userId },
+      { partnerId: userId },
       { participants: { some: { userId, isActive: true } } },
     ]);
   });
@@ -39,14 +39,14 @@ describe('conversation access', () => {
   it('answers null for someone who is not in the conversation', async () => {
     const prisma = makePrisma(null);
     await expect(
-      openConversationFor(prisma, conversationId, userId, 'CUSTOMER'),
+      openConversationFor(prisma, conversationId, userId, 'CLIENT'),
     ).resolves.toBeNull();
     expect(prisma.chatParticipant.upsert).not.toHaveBeenCalled();
   });
 
   it('records the person as an active participant when they may open it', async () => {
     const prisma = makePrisma();
-    await openConversationFor(prisma, conversationId, userId, 'CUSTOMER');
+    await openConversationFor(prisma, conversationId, userId, 'CLIENT');
     expect(prisma.chatParticipant.upsert).toHaveBeenCalledWith({
       where: { sessionId_userId: { sessionId: conversationId, userId } },
       update: { isActive: true, leftAt: null },

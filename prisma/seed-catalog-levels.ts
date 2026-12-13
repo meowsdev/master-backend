@@ -3,8 +3,8 @@
  * Safe to repeat: everything is matched by slug / name and updated in place; nothing is deleted.
  *
  *   npx ts-node prisma/seed-catalog-levels.ts
- *   npx ts-node prisma/seed-catalog-levels.ts --assign-providers   (also switches every seeded sub-service on
- *                                                                    for each active provider, for local testing)
+ *   npx ts-node prisma/seed-catalog-levels.ts --assign-partners   (also switches every seeded sub-service on
+ *                                                                    for each active partner, for local testing)
  */
 import { PriceUnit, PrismaClient } from '@prisma/client';
 
@@ -92,13 +92,13 @@ const CATALOG: GroupSeed[] = [
           'Hanging charge for the outdoor unit (if needed)',
         ],
         details:
-          'Expert technicians check, clean and repair your AC at home. From a quick checkup to a full jet wash, every AC job in one place.',
+          'Expert specialists check, clean and repair your AC at home. From a quick checkup to a full jet wash, every AC job in one place.',
         faqs: AC_FAQS,
         subs: [
           {
             name: 'AC Check Up',
             nameBn: 'এসি চেক আপ',
-            description: 'Diagnosis of the problem by an expert technician.',
+            description: 'Diagnosis of the problem by an expert specialist.',
             variants: TON(299.63, 757.63, 482.5, 940.5),
           },
           {
@@ -374,22 +374,22 @@ async function main() {
     console.log(`Seeded ${group.name}`);
   }
 
-  if (process.argv.includes('--assign-providers')) {
-    const providers = await prisma.user.findMany({
-      where: { role: 'PROVIDER', status: 'ACTIVE' },
+  if (process.argv.includes('--assign-partners')) {
+    const partners = await prisma.user.findMany({
+      where: { role: 'PARTNER', status: 'ACTIVE' },
       select: { id: true },
     });
-    for (const provider of providers) {
+    for (const partner of partners) {
       await prisma.serviceAssignee.createMany({
         data: seededServiceIds.map((serviceId) => ({
-          userId: provider.id,
+          userId: partner.id,
           serviceId,
         })),
         skipDuplicates: true,
       });
     }
     console.log(
-      `Switched ${seededServiceIds.length} sub-services on for ${providers.length} providers`,
+      `Switched ${seededServiceIds.length} sub-services on for ${partners.length} partners`,
     );
   }
 }

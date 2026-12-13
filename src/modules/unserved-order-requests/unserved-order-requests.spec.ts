@@ -7,8 +7,8 @@ import { OrderPlacementService } from '../order-placement/order-placement.servic
 import { UnservedOrderRequestsService } from './unserved-order-requests.service';
 
 const draft = {
-  customerUserId: 'u1',
-  createdByRole: 'CUSTOMER',
+  clientUserId: 'u1',
+  createdByRole: 'CLIENT',
   serviceName: 'AC Repair',
   districtId: 1,
   upazilaId: 2,
@@ -38,20 +38,20 @@ describe('UnservedOrderRequestsService.record', () => {
     expect(saved.lines).toEqual([]);
   });
 
-  it('never throws when saving fails (the customer is still told the area is not covered)', async () => {
+  it('never throws when saving fails (the client is still told the area is not covered)', async () => {
     const create = jest.fn().mockRejectedValue(new Error('db down'));
     const service = new UnservedOrderRequestsService(recordDb(create) as never, {} as never);
     await expect(service.record(draft)).resolves.toBeNull();
   });
 
-  it('the same customer, service and area again while OPEN: the same request, updated, no copy', async () => {
+  it('the same client, service and area again while OPEN: the same request, updated, no copy', async () => {
     const create = jest.fn();
     const db = recordDb(create, { id: 'r1' });
     const service = new UnservedOrderRequestsService(db as never, {} as never);
     await expect(service.record({ ...draft, serviceId: 's1', description: 'newer' })).resolves.toBe('r1');
     expect(create).not.toHaveBeenCalled();
     expect(db.unservedOrderRequest.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { customerUserId: 'u1', status: 'OPEN', districtId: 1, upazilaId: 2, serviceId: 's1' } }),
+      expect.objectContaining({ where: { clientUserId: 'u1', status: 'OPEN', districtId: 1, upazilaId: 2, serviceId: 's1' } }),
     );
     expect(db.unservedOrderRequest.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'r1' }, data: expect.objectContaining({ description: 'newer' }) }));
   });
@@ -67,7 +67,7 @@ describe('UnservedOrderRequestsService.record', () => {
   });
 });
 
-describe('Placing an order where no provider covers the area', () => {
+describe('Placing an order where no partner covers the area', () => {
   type CreateOrder = (
     create: () => Promise<unknown>,
     makeDraft: () => typeof draft,

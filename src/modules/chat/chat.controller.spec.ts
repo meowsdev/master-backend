@@ -11,7 +11,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 describe('ChatController', () => {
-  const req = { user: { id: 'customer-user' } } as Parameters<
+  const req = { user: { id: 'client-user' } } as Parameters<
     ChatController['sendMessage']
   >[0];
   const chat = {
@@ -23,7 +23,7 @@ describe('ChatController', () => {
     getUserConversations: jest.fn(),
   };
   const prisma = {
-    customerProfile: { findUnique: jest.fn(), create: jest.fn() },
+    clientProfile: { findUnique: jest.fn(), create: jest.fn() },
     service: { findFirst: jest.fn() },
     chatSession: { findFirst: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn() },
@@ -47,11 +47,11 @@ describe('ChatController', () => {
   });
 
   it('rejects creating a conversation when service is not found', async () => {
-    prisma.customerProfile.findUnique.mockResolvedValue({ id: 'profile' });
+    prisma.clientProfile.findUnique.mockResolvedValue({ id: 'profile' });
     prisma.service.findFirst.mockResolvedValue(null);
     await expect(
       controller.getOrCreateConversation(req, {
-        customerProfileId: 'profile',
+        clientProfileId: 'profile',
         serviceId: 'service',
       }),
     ).rejects.toThrow('No active service found to create consultation');
@@ -59,24 +59,24 @@ describe('ChatController', () => {
   });
 
   it('creates conversation when active service is found', async () => {
-    prisma.customerProfile.findUnique.mockResolvedValue({ id: 'profile' });
+    prisma.clientProfile.findUnique.mockResolvedValue({ id: 'profile' });
     prisma.service.findFirst.mockResolvedValue({ id: 'service-1' });
     chat.getOrCreateConversation.mockResolvedValue({ id: 'conv-1' });
 
     const result = await controller.getOrCreateConversation(req, {
-      customerProfileId: 'profile',
+      clientProfileId: 'profile',
       serviceId: 'service-1',
     });
     expect(result).toEqual({ id: 'conv-1' });
     expect(chat.getOrCreateConversation).toHaveBeenCalledWith({
-      customerProfileId: 'profile',
+      clientProfileId: 'profile',
       serviceId: 'service-1',
-      providerId: undefined,
+      partnerId: undefined,
     });
   });
 
   it('denies message history to outsiders', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CUSTOMER' });
+    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
     prisma.chatSession.findFirst.mockResolvedValue(null);
     await expect(
       controller.getMessages(req, '00000000-0000-0000-0000-000000000001', { limit: 50, offset: 0 }),
@@ -85,7 +85,7 @@ describe('ChatController', () => {
   });
 
   it('rejects blank messages', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CUSTOMER' });
+    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
     prisma.chatSession.findFirst.mockResolvedValue({ id: '00000000-0000-0000-0000-000000000001' });
     await expect(
       controller.sendMessage(req, {
@@ -97,7 +97,7 @@ describe('ChatController', () => {
   });
 
   it('uses the authenticated sender and publishes the saved message', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CUSTOMER' });
+    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
     prisma.chatSession.findFirst.mockResolvedValue({ id: '00000000-0000-0000-0000-000000000001' });
     prisma.chatParticipant.upsert.mockResolvedValue({});
     const dto = { conversationId: '00000000-0000-0000-0000-000000000001', text: 'Hello' };
@@ -110,7 +110,7 @@ describe('ChatController', () => {
 
   it('marks conversation messages as read and publishes event', async () => {
     const convId = '00000000-0000-0000-0000-000000000001';
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CUSTOMER' });
+    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
     prisma.chatSession.findFirst.mockResolvedValue({ id: convId });
     prisma.chatParticipant.upsert.mockResolvedValue({});
     chat.markConversationAsRead.mockResolvedValue({ success: true, count: 2, conversationId: convId });

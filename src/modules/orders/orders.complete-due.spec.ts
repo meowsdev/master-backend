@@ -4,12 +4,12 @@ import { OrdersService } from './orders.service';
 /*
  * Complete means the money is settled (owner, 2026-12-13).
  *
- * `updateStatus` is the admin's status box. It moves the status and takes the provider's commission, but it
- * never takes the customer's payment — the button says so. That made it the one way an order could be filed
- * under Complete with the customer still owing, and neither the office nor the customer could tell it from a
+ * `updateStatus` is the admin's status box. It moves the status and takes the partner's commission, but it
+ * never takes the client's payment — the button says so. That made it the one way an order could be filed
+ * under Complete with the client still owing, and neither the office nor the client could tell it from a
  * finished one.
  *
- * The proper ways of finishing an order (the customer's payment, and an admin approving a cash Work Complete)
+ * The proper ways of finishing an order (the client's payment, and an admin approving a cash Work Complete)
  * settle the bill inside OrderCompletionService and never come through here, so they must stay untouched.
  */
 const ADMIN = { id: 'admin-1', role: 'ADMIN' as const };
@@ -24,12 +24,12 @@ const order = (overrides: Record<string, unknown> = {}) => ({
   totalPrice: 2500,
   commissionRate: 10,
   adminCommission: 250,
-  providerId: 'p1',
+  partnerId: 'p1',
   completedAt: null,
   revisions: [],
-  customer: { user: { id: 'cust' } },
-  provider: { user: { id: 'prov' } },
-  technician: null,
+  client: { user: { id: 'cust' } },
+  partner: { user: { id: 'prov' } },
+  specialist: null,
   ...overrides,
 });
 
@@ -39,7 +39,7 @@ function build(row: Record<string, unknown>) {
     order: {
       update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...row, ...data })),
     },
-    providerProfile: {
+    partnerProfile: {
       findUnique: jest.fn().mockResolvedValue({ id: 'p1', walletBalance: 0 }),
       update: jest.fn().mockResolvedValue({}),
     },
@@ -63,7 +63,7 @@ function build(row: Record<string, unknown>) {
 }
 
 describe('completing an order from the admin status box', () => {
-  it('refuses while the customer still owes, and changes nothing', async () => {
+  it('refuses while the client still owes, and changes nothing', async () => {
     const { service, tx } = build(order({ dueAmount: 2500, advancePaid: 0 }));
     await expect(
       service.updateStatus('o1', { orderStatus: 'COMPLETED' } as never),

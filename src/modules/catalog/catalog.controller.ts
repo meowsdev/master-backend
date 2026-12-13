@@ -27,7 +27,7 @@ import {
 } from './dto/catalog-admin.dto';
 import { Auth } from '../auth/decorators/auth.decorator';
 
-/** Public: the four-level catalog the customer app browses. */
+/** Public: the four-level catalog the client app browses. */
 @ApiTags('Catalog')
 @Controller('catalog')
 export class CatalogController {

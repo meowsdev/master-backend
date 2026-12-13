@@ -26,9 +26,9 @@ import { AssignmentMode } from './dto/assign-order.dto';
 import { assertValidSchedule } from '../order-placement/order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
-import { providerBlockedReason } from '../../common/provider-eligibility';
+import { partnerBlockedReason } from '../../common/partner-eligibility';
 
-interface ProviderRow {
+interface PartnerRow {
   id: string;
   isAvailable: boolean;
   isBlockedForNegative: boolean;
@@ -41,9 +41,9 @@ interface ProviderRow {
 }
 
 /**
- * Staff send an order that no provider has taken to one chosen provider. The same rules as automatic dispatch
+ * Staff send an order that no partner has taken to one chosen partner. The same rules as automatic dispatch
  * decide who may receive it (active, not restricted, not wallet-blocked, available, offers this service); only the
- * area check is left to the admin, who sees whether the provider covers the place and may send it anyway.
+ * area check is left to the admin, who sees whether the partner covers the place and may send it anyway.
  */
 @Injectable()
 export class OrderAssignmentService {
@@ -56,40 +56,40 @@ export class OrderAssignmentService {
     @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
-  /** Every provider with what stops them (if anything) and whether they cover this order's place. */
+  /** Every partner with what stops them (if anything) and whether they cover this order's place. */
   async listAssignable(orderId: string) {
     const order = await this.loadOrder(this.prisma, orderId);
-    // A running order nobody reached yet may go to another provider (reassign); its own provider is left out.
+    // A running order nobody reached yet may go to another partner (reassign); its own partner is left out.
     const isReassign = order.orderStatus !== OrderStatus.PENDING;
     if (isReassign) {
       const block = reassignBlock(order);
       if (block) throw new ConflictException(block);
     }
 
-    // A digital order goes to digital providers, a Home & Field order to Home & Field ones (owner, 2026-12-12).
-    // Every provider who existed before the two kinds is HOME, so this list reads as it always did.
+    // A digital order goes to digital partners, a Home & Field order to Home & Field ones (owner, 2026-12-12).
+    // Every partner who existed before the two kinds is HOME, so this list reads as it always did.
     const isDigitalOrder = order.serviceKind === ServiceKind.DIGITAL;
-    const providers = await this.prisma.providerProfile.findMany({
+    const partners = await this.prisma.partnerProfile.findMany({
       where: {
         kind: order.serviceKind,
         /*
-         * A Home & Field order asks for accounts that are on the provider side right now, as it always has.
-         * A digital order also lists someone whose provider side is approved but who is sitting on their customer
+         * A Home & Field order asks for accounts that are on the partner side right now, as it always has.
+         * A digital order also lists someone whose partner side is approved but who is sitting on their client
          * side (Switch Account): nothing about digital work needs them to be switched over, and waiting for them
          * to log in and switch would leave an order with nobody to give it to (owner, 2026-12-12).
          */
         ...(isDigitalOrder
           ? {
               OR: [
-                { user: { role: UserRole.PROVIDER } },
+                { user: { role: UserRole.PARTNER } },
                 {
-                  user: { role: UserRole.CUSTOMER },
+                  user: { role: UserRole.CLIENT },
                   kyc: { status: KycStatus.APPROVED },
                 },
               ],
             }
-          : { user: { role: UserRole.PROVIDER } }),
-        ...(isReassign ? { id: { not: order.providerId } } : {}),
+          : { user: { role: UserRole.PARTNER } }),
+        ...(isReassign ? { id: { not: order.partnerId } } : {}),
       },
       select: {
         id: true,
@@ -119,18 +119,18 @@ export class OrderAssignmentService {
       },
     });
 
-    const rows = providers.map(
-      ({ serviceAreas, orderOffers, rating, ...provider }) => {
+    const rows = partners.map(
+      ({ serviceAreas, orderOffers, rating, ...partner }) => {
         const blockedReason = this.blockedReason(
-          provider,
-          order.customerUserId,
+          partner,
+          order.clientUserId,
           order.isCustomService,
         );
-        // A digital provider works everywhere, so the order's place does not count for or against them.
+        // A digital partner works everywhere, so the order's place does not count for or against them.
         const isDigital = isDigitalOrder;
         const location = isDigital ? null : order.location;
         return {
-          ...provider,
+          ...partner,
           rating: Number(rating),
           blockedReason,
           canAssign: blockedReason === null,
@@ -163,15 +163,15 @@ export class OrderAssignmentService {
   }
 
   /**
-   * OFFER (owner, 2026-12-08): no provider is chosen; the order goes out the system's way, to the next group of
-   * providers (5 by default) at a time from the top of the ranking, the first to accept takes it, and if nobody does
+   * OFFER (owner, 2026-12-08): no partner is chosen; the order goes out the system's way, to the next group of
+   * partners (5 by default) at a time from the top of the ranking, the first to accept takes it, and if nobody does
    * the next group is asked. It starts a fresh round, so those asked before are asked again. ASSIGN: the order is the
-   * chosen provider's at once.
+   * chosen partner's at once.
    */
   async assign(
     actor: { id: string },
     orderId: string,
-    providerProfileId: string | undefined,
+    partnerProfileId: string | undefined,
     mode: AssignmentMode,
     visit?: { scheduledDate?: string; timeSlot?: string },
   ) {
@@ -182,8 +182,8 @@ export class OrderAssignmentService {
         'Choose both the visit day and the time slot',
       );
     if (hasVisit) assertValidSchedule(visit!.scheduledDate!, visit!.timeSlot!);
-    if (mode === 'ASSIGN' && !providerProfileId)
-      throw new BadRequestException('Choose a provider to assign the order to');
+    if (mode === 'ASSIGN' && !partnerProfileId)
+      throw new BadRequestException('Choose a partner to assign the order to');
 
     const result = await this.prisma.$transaction(async (tx) => {
       // The same lock automatic dispatch takes, so a wave and an admin cannot hand the order out at once.
@@ -193,18 +193,18 @@ export class OrderAssignmentService {
       const order = await this.loadOrder(tx, orderId);
       if (order.orderStatus !== OrderStatus.PENDING)
         throw new ConflictException(
-          'This order is no longer waiting for a provider',
+          'This order is no longer waiting for a partner',
         );
-      // Staff's Unassigned order has no visit yet; an unserved one keeps the day the customer chose.
+      // Staff's Unassigned order has no visit yet; an unserved one keeps the day the client chose.
       if (order.isOnHold && !order.unservedAt && !hasVisit)
         throw new BadRequestException(
           'Choose the visit day and time for this order first',
         );
 
-      let provider: { id: string; user: { id: string } } | null = null;
+      let partner: { id: string; user: { id: string } } | null = null;
       if (mode === 'ASSIGN') {
-        const row = await tx.providerProfile.findUnique({
-          where: { id: providerProfileId },
+        const row = await tx.partnerProfile.findUnique({
+          where: { id: partnerProfileId },
           select: {
             id: true,
             isAvailable: true,
@@ -222,17 +222,17 @@ export class OrderAssignmentService {
             },
           },
         });
-        if (!row) throw new NotFoundException('Provider not found');
+        if (!row) throw new NotFoundException('Partner not found');
         const reason = this.blockedReason(
           row,
-          order.customerUserId,
+          order.clientUserId,
           order.isCustomService,
         );
         if (reason)
           throw new BadRequestException(
-            `This provider cannot be given the order: ${reason}`,
+            `This partner cannot be given the order: ${reason}`,
           );
-        provider = row;
+        partner = row;
       }
 
       if (hasVisit) {
@@ -245,21 +245,21 @@ export class OrderAssignmentService {
         });
       }
 
-      if (provider) {
-        await this.giveToOne(tx, orderId, provider.id);
+      if (partner) {
+        await this.giveToOne(tx, orderId, partner.id);
         await tx.orderAssignmentLog.create({
-          data: { orderId, actorId: actor.id, providerId: provider.id, mode },
+          data: { orderId, actorId: actor.id, partnerId: partner.id, mode },
         });
       }
       return {
-        providerUserId: provider?.user.id ?? null,
+        partnerUserId: partner?.user.id ?? null,
         serviceName: order.serviceName,
         referenceCode: order.referenceCode,
       };
     });
 
     if (mode === 'OFFER') {
-      // The system's own waves (OrderDispatchService), started afresh; it tells the asked providers' apps itself.
+      // The system's own waves (OrderDispatchService), started afresh; it tells the asked partners' apps itself.
       const offeredCount = await this.dispatch.dispatchNextWave(
         orderId,
         undefined,
@@ -268,32 +268,32 @@ export class OrderAssignmentService {
       );
       if (offeredCount === 0) {
         throw new BadRequestException(
-          'No provider can be offered this order now (nobody available offers this service in its area). Use Assign directly to choose one.',
+          'No partner can be offered this order now (nobody available offers this service in its area). Use Assign directly to choose one.',
         );
       }
-      return { orderId, providerId: null, mode, offeredCount };
+      return { orderId, partnerId: null, mode, offeredCount };
     }
 
     this.notify(orderId, {
-      providerUserId: result.providerUserId!,
+      partnerUserId: result.partnerUserId!,
       serviceName: result.serviceName,
       referenceCode: result.referenceCode,
     });
     void this.notifier?.notifyOrder(orderId, {
-      to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
-      text: 'অর্ডারটি প্রোভাইডারকে দেওয়া হয়েছে',
+      to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
+      text: 'অর্ডারটি পার্টনারকে দেওয়া হয়েছে',
       body: 'নির্ধারিত সময়ে কাজ শুরু হবে।',
       exceptUserId: actor.id,
     });
     return {
       orderId,
-      providerId: providerProfileId ?? null,
+      partnerId: partnerProfileId ?? null,
       mode,
       offeredCount: 0,
     };
   }
 
-  /** An Unassigned (held) order's next follow-up with the customer: the day and slot staff will call them. */
+  /** An Unassigned (held) order's next follow-up with the client: the day and slot staff will call them. */
   async setFollowUp(orderId: string, date: string, slot: string) {
     assertValidSchedule(date, slot);
     const followUpAt =
@@ -314,17 +314,17 @@ export class OrderAssignmentService {
     return { orderId, followUpAt };
   }
 
-  /** The order becomes this provider's and the work starts, exactly as when they accept it themselves; every other open offer is withdrawn. */
+  /** The order becomes this partner's and the work starts, exactly as when they accept it themselves; every other open offer is withdrawn. */
   private async giveToOne(
     tx: Prisma.TransactionClient,
     orderId: string,
-    providerId: string,
+    partnerId: string,
   ) {
     await tx.order.update({
       where: { id: orderId },
       // Given at once, a Hold order starts running: its hold is lifted with it.
       data: {
-        providerId,
+        partnerId,
         orderStatus: OrderStatus.IN_PROGRESS,
         ...acceptanceStamp(OrderStatus.PENDING, OrderStatus.IN_PROGRESS),
         isOnHold: false,
@@ -333,16 +333,16 @@ export class OrderAssignmentService {
         followUpAt: null,
       },
     });
-    await this.dispatch.closeOffersAfterAcceptance(tx, orderId, providerId);
+    await this.dispatch.closeOffersAfterAcceptance(tx, orderId, partnerId);
   }
 
-  /** Same reasons automatic dispatch would skip a provider for. `null` means they may receive the order. */
+  /** Same reasons automatic dispatch would skip a partner for. `null` means they may receive the order. */
   private blockedReason(
-    provider: ProviderRow,
-    customerUserId: string,
+    partner: PartnerRow,
+    clientUserId: string,
     isCustomService = false,
   ): string | null {
-    return providerBlockedReason(provider, customerUserId, isCustomService);
+    return partnerBlockedReason(partner, clientUserId, isCustomService);
   }
 
   private async loadOrder(
@@ -356,14 +356,14 @@ export class OrderAssignmentService {
         orderStatus: true,
         isOnHold: true,
         unservedAt: true,
-        providerId: true,
+        partnerId: true,
         arrivedAt: true,
         completedAt: true,
         serviceId: true,
-        // Which of the two kinds the order is (docs/digital-service.md): only providers of that kind may take it.
+        // Which of the two kinds the order is (docs/digital-service.md): only partners of that kind may take it.
         serviceKind: true,
         service: { select: { name: true } },
-        customer: { select: { userId: true } },
+        client: { select: { userId: true } },
         bookingDetail: {
           select: {
             districtId: true,
@@ -381,7 +381,7 @@ export class OrderAssignmentService {
       orderStatus: order.orderStatus,
       isOnHold: order.isOnHold,
       unservedAt: order.unservedAt,
-      providerId: order.providerId,
+      partnerId: order.partnerId,
       arrivedAt: order.arrivedAt,
       completedAt: order.completedAt,
       serviceId: order.serviceId,
@@ -390,33 +390,33 @@ export class OrderAssignmentService {
       serviceName: detail?.customServiceName
         ? `${detail.customServiceName}: ${detail.subServiceName}`
         : order.service.name,
-      // Nobody has a custom service switched on, so any available provider may take it.
+      // Nobody has a custom service switched on, so any available partner may take it.
       isCustomService: Boolean(detail?.customServiceName),
-      customerUserId: order.customer.userId,
+      clientUserId: order.client.userId,
       location: detail
         ? { districtId: detail.districtId, upazilaId: detail.upazilaId }
         : null,
     };
   }
 
-  /** The assigned provider's open app hears about it at once. A failure here never undoes the assignment. */
+  /** The assigned partner's open app hears about it at once. A failure here never undoes the assignment. */
   private notify(
     orderId: string,
     info: {
-      providerUserId: string;
+      partnerUserId: string;
       serviceName: string;
       referenceCode: string;
     },
   ) {
     try {
-      this.events.publishToUser(info.providerUserId, 'orderAssigned', {
+      this.events.publishToUser(info.partnerUserId, 'orderAssigned', {
         orderId,
         referenceCode: info.referenceCode,
         serviceName: info.serviceName,
       });
     } catch (error) {
       this.logger.warn(
-        `Could not notify the provider about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not notify the partner about order ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

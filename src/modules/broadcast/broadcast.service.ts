@@ -14,9 +14,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { BroadcastAudienceDto, CreateBroadcastDto } from './dto/broadcast.dto';
 
 const MEMBER_ROLES: UserRole[] = [
-  UserRole.CUSTOMER,
-  UserRole.PROVIDER,
-  UserRole.TECHNICIAN,
+  UserRole.CLIENT,
+  UserRole.PARTNER,
+  UserRole.SPECIALIST,
 ];
 /** The office accounts (owner, 2026-12-10: notices can go to staff too). */
 const STAFF_ROLES: UserRole[] = [
@@ -57,10 +57,10 @@ const shortPreview = (text: string) =>
   text.length > 120 ? `${text.slice(0, 117)}...` : text;
 
 /**
- * Admin broadcasts: one offer or notice to many customers, providers and/or technicians. In the app it is written into
+ * Admin broadcasts: one offer or notice to many clients, partners and/or specialists. In the app it is written into
  * each person's Support chat (the same thread as due reminders), so it stays there with an unread badge and a live
  * `supportNotification`. SMS has no gateway yet, so an SMS broadcast is kept with smsStatus NO_GATEWAY.
- * Verified = KYC approved for a provider, a verified phone for a customer or technician. Banned people never get one.
+ * Verified = KYC approved for a partner, a verified phone for a client or specialist. Banned people never get one.
  */
 @Injectable()
 export class BroadcastService {
@@ -95,14 +95,14 @@ export class BroadcastService {
     return {
       count: recipients.length,
       byRole: {
-        CUSTOMER: recipients.filter(
-          (person) => person.role === UserRole.CUSTOMER,
+        CLIENT: recipients.filter(
+          (person) => person.role === UserRole.CLIENT,
         ).length,
-        PROVIDER: recipients.filter(
-          (person) => person.role === UserRole.PROVIDER,
+        PARTNER: recipients.filter(
+          (person) => person.role === UserRole.PARTNER,
         ).length,
-        TECHNICIAN: recipients.filter(
-          (person) => person.role === UserRole.TECHNICIAN,
+        SPECIALIST: recipients.filter(
+          (person) => person.role === UserRole.SPECIALIST,
         ).length,
       },
       sample: recipients.slice(0, 12),
@@ -399,12 +399,12 @@ export class BroadcastService {
     const verified: Prisma.UserWhereInput = {
       OR: [
         {
-          role: UserRole.PROVIDER,
-          providerProfile: { kyc: { status: 'APPROVED' } },
+          role: UserRole.PARTNER,
+          partnerProfile: { kyc: { status: 'APPROVED' } },
         },
         {
           role: {
-            in: [UserRole.CUSTOMER, UserRole.TECHNICIAN, ...STAFF_ROLES],
+            in: [UserRole.CLIENT, UserRole.SPECIALIST, ...STAFF_ROLES],
           },
           isVerified: true,
         },
@@ -423,7 +423,7 @@ export class BroadcastService {
           { name: { contains: query, mode: 'insensitive' } },
           { mobileNumber: { contains: query } },
           {
-            providerProfile: {
+            partnerProfile: {
               companyName: { contains: query, mode: 'insensitive' },
             },
           },
@@ -439,74 +439,74 @@ export class BroadcastService {
         mobileNumber: true,
         profilePhoto: true,
         isVerified: true,
-        customerProfile: { select: { id: true } },
-        providerProfile: {
+        clientProfile: { select: { id: true } },
+        partnerProfile: {
           select: {
             id: true,
             companyName: true,
             kyc: { select: { status: true } },
           },
         },
-        technicianProfile: { select: { id: true } },
+        specialistProfile: { select: { id: true } },
       },
     });
   }
 
-  /** Adds each person's completed orders (as customer, provider or technician) and sorts by it, most first. */
+  /** Adds each person's completed orders (as client, partner or specialist) and sorts by it, most first. */
   private async withCompletedOrders(
     people: Awaited<ReturnType<BroadcastService['findPeople']>>,
   ): Promise<BroadcastRecipient[]> {
     if (people.length === 0) return [];
     const done = { orderStatus: 'COMPLETED' } as const;
-    const [byCustomer, byProvider, byTechnician] = await Promise.all([
+    const [byClient, byPartner, bySpecialist] = await Promise.all([
       this.prisma.order.groupBy({
-        by: ['customerId'],
+        by: ['clientId'],
         where: done,
         _count: { _all: true },
       }),
       this.prisma.order.groupBy({
-        by: ['providerId'],
+        by: ['partnerId'],
         where: done,
         _count: { _all: true },
       }),
       this.prisma.order.groupBy({
-        by: ['technicianId'],
-        where: { ...done, technicianId: { not: null } },
+        by: ['specialistId'],
+        where: { ...done, specialistId: { not: null } },
         _count: { _all: true },
       }),
     ]);
-    const customers = new Map(
-      byCustomer.map((row) => [row.customerId, row._count._all]),
+    const clients = new Map(
+      byClient.map((row) => [row.clientId, row._count._all]),
     );
-    const providers = new Map(
-      byProvider.map((row) => [row.providerId, row._count._all]),
+    const partners = new Map(
+      byPartner.map((row) => [row.partnerId, row._count._all]),
     );
-    const technicians = new Map(
-      byTechnician.map((row) => [row.technicianId, row._count._all]),
+    const specialists = new Map(
+      bySpecialist.map((row) => [row.specialistId, row._count._all]),
     );
     const countFor = (person: (typeof people)[number]) => {
-      if (person.role === UserRole.PROVIDER)
-        return person.providerProfile
-          ? (providers.get(person.providerProfile.id) ?? 0)
+      if (person.role === UserRole.PARTNER)
+        return person.partnerProfile
+          ? (partners.get(person.partnerProfile.id) ?? 0)
           : 0;
-      if (person.role === UserRole.TECHNICIAN)
-        return person.technicianProfile
-          ? (technicians.get(person.technicianProfile.id) ?? 0)
+      if (person.role === UserRole.SPECIALIST)
+        return person.specialistProfile
+          ? (specialists.get(person.specialistProfile.id) ?? 0)
           : 0;
-      return person.customerProfile
-        ? (customers.get(person.customerProfile.id) ?? 0)
+      return person.clientProfile
+        ? (clients.get(person.clientProfile.id) ?? 0)
         : 0;
     };
     return people
       .map((person) => ({
         id: person.id,
-        name: person.providerProfile?.companyName || person.name,
+        name: person.partnerProfile?.companyName || person.name,
         role: person.role,
         mobileNumber: person.mobileNumber,
         profilePhoto: person.profilePhoto,
         isVerified:
-          person.role === UserRole.PROVIDER
-            ? person.providerProfile?.kyc?.status === 'APPROVED'
+          person.role === UserRole.PARTNER
+            ? person.partnerProfile?.kyc?.status === 'APPROVED'
             : person.isVerified,
         completedOrders: countFor(person),
       }))

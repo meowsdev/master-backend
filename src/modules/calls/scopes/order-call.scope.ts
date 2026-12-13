@@ -23,9 +23,9 @@ const ORDER_CALL_MAX = 6;
 
 /*
  * Group call inside an order's chat tab. Same people and same rule as the chat itself:
- * - may call / join: the order's customer, provider and technician, and order staff (admin, manager, support, HR,
+ * - may call / join: the order's client, partner and specialist, and order staff (admin, manager, support, HR,
  *   counselor), while the order's chat is open (isOrderChatOpen: accepted, in progress, or an open revision);
- * - rings: the customer, provider and technician only. Staff never ring: they watch every running order call
+ * - rings: the client, partner and specialist only. Staff never ring: they watch every running order call
  *   (canWatchAll → the "In call" badge on each order card) and join from the order.
  */
 @Injectable()
@@ -52,7 +52,7 @@ export class OrderCallScope implements CallScopeResolver {
           orderStatus: true,
           isOnHold: true,
           unservedAt: true,
-          customerId: true,
+          clientId: true,
           revisions: { select: { revisionStatus: true } },
           ...ORDER_PARTY_SELECT,
           service: {
@@ -71,13 +71,13 @@ export class OrderCallScope implements CallScopeResolver {
     ]);
     if (!order) throw new NotFoundException('Order not found');
 
-    // A pending order's provider is only a stand-in (an Unassigned hold order can be called before anyone has it):
-    // only the customer and staff are in that call.
-    const hasRealProvider = order.orderStatus !== OrderStatus.PENDING;
+    // A pending order's partner is only a stand-in (an Unassigned hold order can be called before anyone has it):
+    // only the client and staff are in that call.
+    const hasRealPartner = order.orderStatus !== OrderStatus.PENDING;
     const handlers = [
-      order.customer?.userId,
-      hasRealProvider ? order.provider?.userId : null,
-      hasRealProvider ? order.technician?.userId : null,
+      order.client?.userId,
+      hasRealPartner ? order.partner?.userId : null,
+      hasRealPartner ? order.specialist?.userId : null,
     ].filter((id): id is string => Boolean(id));
     if (!handlers.includes(user.id) && !isOrderStaff(user.role)) {
       throw new ForbiddenException('You are not part of this order');
@@ -114,14 +114,14 @@ export class OrderCallScope implements CallScopeResolver {
   async recordCall(orderId: string, log: CallLog): Promise<void> {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { customerId: true, service: { select: { categoryId: true } } },
+      select: { clientId: true, service: { select: { categoryId: true } } },
     });
     const categoryId = order?.service?.categoryId;
     if (!order || !categoryId) return;
     const session = await this.prisma.chatSession.findUnique({
       where: {
-        customerProfileId_categoryId: {
-          customerProfileId: order.customerId,
+        clientProfileId_categoryId: {
+          clientProfileId: order.clientId,
           categoryId,
         },
       },

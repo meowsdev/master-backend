@@ -3,22 +3,22 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, ProviderLevel, UserRole } from '@prisma/client';
+import { Prisma, PartnerLevel, UserRole } from '@prisma/client';
 import { canSeeContactDetails } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  ratingsFromProviders,
+  ratingsFromPartners,
   ReceivedReview,
-  reviewsFromCustomers,
-} from '../provider-review/received-reviews';
-import { PUBLISHED } from '../provider-review/review-publishing';
+  reviewsFromClients,
+} from '../partner-review/received-reviews';
+import { PUBLISHED } from '../partner-review/review-publishing';
 
-/** An order this user takes part in: as its customer, its provider or its technician. */
+/** An order this user takes part in: as its client, its partner or its specialist. */
 const takesPartIn = (userId: string): Prisma.OrderWhereInput => ({
   OR: [
-    { customer: { userId } },
-    { provider: { userId } },
-    { technician: { userId } },
+    { client: { userId } },
+    { partner: { userId } },
+    { specialist: { userId } },
   ],
 });
 
@@ -44,7 +44,7 @@ export interface PublicProfile {
     completedOrders: number;
     reviews: ReceivedReview[];
   } | null;
-  /** Sub-services they take orders for (providers and technicians). */
+  /** Sub-services they take orders for (partners and specialists). */
   services: {
     id: string;
     name: string;
@@ -52,10 +52,10 @@ export interface PublicProfile {
     mainServiceId: string;
     mainServiceName: string;
   }[];
-  /** Upazilas a provider takes orders in. */
+  /** Upazilas a partner takes orders in. */
   areas: { districtId: number; upazilaId: number }[];
-  /** A provider's level (New, Level 1, Level 2, Top Rated); null for everyone else. Optional for older clients. */
-  level?: ProviderLevel | null;
+  /** A partner's level (New, Level 1, Level 2, Top Rated); null for everyone else. Optional for older clients. */
+  level?: PartnerLevel | null;
 }
 
 /*
@@ -82,10 +82,10 @@ export class PublicProfileService {
         role: true,
         districtId: true,
         upazilaId: true,
-        providerProfile: {
+        partnerProfile: {
           select: { id: true, rating: true, companyName: true, level: true },
         },
-        customerProfile: { select: { id: true, rating: true } },
+        clientProfile: { select: { id: true, rating: true } },
       },
     });
     if (!target) throw new NotFoundException('User not found');
@@ -94,7 +94,7 @@ export class PublicProfileService {
     const base = {
       id: target.id,
       name:
-        target.providerProfile?.companyName || target.name || target.username,
+        target.partnerProfile?.companyName || target.name || target.username,
       profilePhoto: target.profilePhoto,
       role: target.role,
       districtId: target.districtId,
@@ -124,23 +124,23 @@ export class PublicProfileService {
     }
 
     // A review an admin hid stays hidden from everyone but staff; an unpublished one (blind review) from everyone.
-    const visible: Prisma.ProviderReviewWhereInput = viewerIsStaff
+    const visible: Prisma.PartnerReviewWhereInput = viewerIsStaff
       ? { ...PUBLISHED }
       : { isPublic: true, ...PUBLISHED };
     const [stats, services, areas] = await Promise.all([
       this.stats(target, visible),
       this.services(target.id, target.role),
-      target.role === UserRole.PROVIDER && target.providerProfile
-        ? this.prisma.providerServiceArea.findMany({
-            where: { providerId: target.providerProfile.id },
+      target.role === UserRole.PARTNER && target.partnerProfile
+        ? this.prisma.partnerServiceArea.findMany({
+            where: { partnerId: target.partnerProfile.id },
             orderBy: [{ districtId: 'asc' }, { upazilaId: 'asc' }],
             select: { districtId: true, upazilaId: true },
           })
         : Promise.resolve([]),
     ]);
 
-    // The level customers see on a provider's profile ("টপ রেটেড প্রোভাইডার" and so on).
-    const level = target.role === UserRole.PROVIDER ? (target.providerProfile?.level ?? null) : null;
+    // The level clients see on a partner's profile ("টপ রেটেড পার্টনার" and so on).
+    const level = target.role === UserRole.PARTNER ? (target.partnerProfile?.level ?? null) : null;
     return { ...base, stats, services, areas, level };
   }
 
@@ -148,61 +148,61 @@ export class PublicProfileService {
     target: {
       id: string;
       role: UserRole;
-      providerProfile: { id: string; rating: Prisma.Decimal } | null;
-      customerProfile: { id: string; rating: Prisma.Decimal } | null;
+      partnerProfile: { id: string; rating: Prisma.Decimal } | null;
+      clientProfile: { id: string; rating: Prisma.Decimal } | null;
     },
-    visible: Prisma.ProviderReviewWhereInput,
+    visible: Prisma.PartnerReviewWhereInput,
   ) {
     const empty = { rating: 0, count: 0, completedOrders: 0, reviews: [] };
 
-    if (target.role === UserRole.PROVIDER) {
-      if (!target.providerProfile) return empty;
-      const providerId = target.providerProfile.id;
+    if (target.role === UserRole.PARTNER) {
+      if (!target.partnerProfile) return empty;
+      const partnerId = target.partnerProfile.id;
       const [count, reviews, completedOrders] = await Promise.all([
-        this.prisma.providerReview.count({ where: { providerId, ...visible } }),
-        reviewsFromCustomers(this.prisma, { providerId, ...visible }),
-        this.completed({ providerId }),
+        this.prisma.partnerReview.count({ where: { partnerId, ...visible } }),
+        reviewsFromClients(this.prisma, { partnerId, ...visible }),
+        this.completed({ partnerId }),
       ]);
       return {
-        rating: Number(target.providerProfile.rating),
+        rating: Number(target.partnerProfile.rating),
         count,
         completedOrders,
         reviews: reviews.map(stripVisibility),
       };
     }
 
-    if (target.role === UserRole.TECHNICIAN) {
-      const where: Prisma.ProviderReviewWhereInput = {
-        order: { technician: { userId: target.id } },
+    if (target.role === UserRole.SPECIALIST) {
+      const where: Prisma.PartnerReviewWhereInput = {
+        order: { specialist: { userId: target.id } },
         ...visible,
       };
       const [summary, reviews, completedOrders] = await Promise.all([
-        this.prisma.providerReview.aggregate({
+        this.prisma.partnerReview.aggregate({
           where,
-          _avg: { customerRating: true },
+          _avg: { clientRating: true },
           _count: true,
         }),
-        reviewsFromCustomers(this.prisma, where),
-        this.completed({ technician: { userId: target.id } }),
+        reviewsFromClients(this.prisma, where),
+        this.completed({ specialist: { userId: target.id } }),
       ]);
       return {
-        rating: Number((summary._avg.customerRating ?? 0).toFixed(2)),
+        rating: Number((summary._avg.clientRating ?? 0).toFixed(2)),
         count: summary._count,
         completedOrders,
         reviews: reviews.map(stripVisibility),
       };
     }
 
-    if (target.role === UserRole.CUSTOMER) {
-      if (!target.customerProfile) return empty;
-      const customerId = target.customerProfile.id;
+    if (target.role === UserRole.CLIENT) {
+      if (!target.clientProfile) return empty;
+      const clientId = target.clientProfile.id;
       const [count, reviews, completedOrders] = await Promise.all([
-        this.prisma.customerRating.count({ where: { customerId, ...PUBLISHED } }),
-        ratingsFromProviders(this.prisma, { customerId, ...PUBLISHED }),
-        this.completed({ customerId }),
+        this.prisma.clientRating.count({ where: { clientId, ...PUBLISHED } }),
+        ratingsFromPartners(this.prisma, { clientId, ...PUBLISHED }),
+        this.completed({ clientId }),
       ]);
       return {
-        rating: Number(target.customerProfile.rating),
+        rating: Number(target.clientProfile.rating),
         count,
         completedOrders,
         reviews,
@@ -219,7 +219,7 @@ export class PublicProfileService {
   }
 
   private async services(userId: string, role: UserRole) {
-    if (role !== UserRole.PROVIDER && role !== UserRole.TECHNICIAN) return [];
+    if (role !== UserRole.PARTNER && role !== UserRole.SPECIALIST) return [];
     const rows = await this.prisma.serviceAssignee.findMany({
       where: {
         userId,

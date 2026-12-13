@@ -15,20 +15,20 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { effectiveCommissionRate, readPlatformOrderCommission } from '../orders/orders.helpers';
-import { providerAccountWhere } from '../provider-kyc/kyc-rules';
+import { partnerAccountWhere } from '../partner-kyc/kyc-rules';
 import {
-  providerOrderChargePercent,
-  readProviderOrderCharge,
+  partnerOrderChargePercent,
+  readPartnerOrderCharge,
 } from '../platform-settings/platform-settings.service';
 import { LocationsService } from '../locations/locations.service';
 import {
-  ratingsFromProviders,
-  reviewsFromCustomers,
-} from '../provider-review/received-reviews';
+  ratingsFromPartners,
+  reviewsFromClients,
+} from '../partner-review/received-reviews';
 import { CreateMemberDto } from './dto/create-member.dto';
-import { AdminProviderProfileDto } from './dto/permanent-provider.dto';
-import { ProviderServiceAreasService } from '../provider-service-areas/provider-service-areas.service';
-import { ServiceAreaDto } from '../provider-service-areas/dto/set-service-areas.dto';
+import { AdminPartnerProfileDto } from './dto/permanent-partner.dto';
+import { PartnerServiceAreasService } from '../partner-service-areas/partner-service-areas.service';
+import { ServiceAreaDto } from '../partner-service-areas/dto/set-service-areas.dto';
 import { ServiceAssigneeService } from '../service-assignee/service-assignee.service';
 
 /** A company employee's share for the platform: the company keeps the whole job (tips stay theirs). */
@@ -37,9 +37,9 @@ import { ModerationAction } from './dto/moderate-member.dto';
 
 /** The people staff manage here. Staff accounts are never moderated through this screen. */
 const MANAGEABLE_ROLES: UserRole[] = [
-  UserRole.PROVIDER,
-  UserRole.TECHNICIAN,
-  UserRole.CUSTOMER,
+  UserRole.PARTNER,
+  UserRole.SPECIALIST,
+  UserRole.CLIENT,
 ];
 
 interface Actor {
@@ -78,13 +78,13 @@ export class AdminMembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly locations: LocationsService,
-    private readonly areas: ProviderServiceAreasService,
+    private readonly areas: PartnerServiceAreasService,
     private readonly skills: ServiceAssigneeService,
   ) {}
 
   /**
-   * Adds a provider or a customer. The number is their identity and there is no sign-up step to wait for,
-   * so the account starts active and verified; they sign in later with OTP on this number. A provider who
+   * Adds a partner or a client. The number is their identity and there is no sign-up step to wait for,
+   * so the account starts active and verified; they sign in later with OTP on this number. A partner who
    * is given a location also starts with that upazila as the area they take orders in.
    */
   async create(data: CreateMemberDto) {
@@ -114,7 +114,7 @@ export class AdminMembersService {
     }
 
     const role =
-      data.role === 'PROVIDER' ? UserRole.PROVIDER : UserRole.CUSTOMER;
+      data.role === 'PARTNER' ? UserRole.PARTNER : UserRole.CLIENT;
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -128,10 +128,10 @@ export class AdminMembersService {
         },
         select: { id: true, role: true },
       });
-      if (role === UserRole.CUSTOMER) {
-        await tx.customerProfile.create({ data: { userId: created.id } });
+      if (role === UserRole.CLIENT) {
+        await tx.clientProfile.create({ data: { userId: created.id } });
       } else {
-        const provider = await tx.providerProfile.create({
+        const partner = await tx.partnerProfile.create({
           data: {
             userId: created.id,
             companyName: data.companyName?.trim() || null,
@@ -139,9 +139,9 @@ export class AdminMembersService {
           select: { id: true },
         });
         if (hasDistrict)
-          await tx.providerServiceArea.create({
+          await tx.partnerServiceArea.create({
             data: {
-              providerId: provider.id,
+              partnerId: partner.id,
               districtId: data.districtId!,
               upazilaId: data.upazilaId!,
             },
@@ -158,7 +158,7 @@ export class AdminMembersService {
     return user;
   }
 
-  /** Everything staff need to know about one provider, technician or customer. */
+  /** Everything staff need to know about one partner, specialist or client. */
   async getDetails(memberId: string) {
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
@@ -171,54 +171,54 @@ export class AdminMembersService {
       ...member,
       area: this.areaName(member.districtId, member.upazilaId),
     };
-    if (member.role === UserRole.PROVIDER)
-      return { ...base, provider: await this.providerSection(memberId) };
-    if (member.role === UserRole.TECHNICIAN)
-      return { ...base, technician: await this.technicianSection(memberId) };
-    // A customer who is also a provider (one number, both sides) or who applied to be one: staff see the provider
+    if (member.role === UserRole.PARTNER)
+      return { ...base, partner: await this.partnerSection(memberId) };
+    if (member.role === UserRole.SPECIALIST)
+      return { ...base, specialist: await this.specialistSection(memberId) };
+    // A client who is also a partner (one number, both sides) or who applied to be one: staff see the partner
     // side too, with its KYC to review.
-    const providerAccount = await this.prisma.providerProfile.findFirst({
-      where: { userId: memberId, ...providerAccountWhere() },
+    const partnerAccount = await this.prisma.partnerProfile.findFirst({
+      where: { userId: memberId, ...partnerAccountWhere() },
       select: { id: true },
     });
     return {
       ...base,
-      customer: await this.customerSection(memberId),
-      ...(providerAccount
-        ? { provider: await this.providerSection(memberId) }
+      client: await this.clientSection(memberId),
+      ...(partnerAccount
+        ? { partner: await this.partnerSection(memberId) }
         : {}),
     };
   }
 
   /**
-   * Turns a provider's auto-approval on or off (off by default): their hold / cancel requests and job costs that wait
+   * Turns a partner's auto-approval on or off (off by default): their hold / cancel requests and job costs that wait
    * an hour for an admin are then approved on their own (OrderAutoApproveScheduler). Off: an admin always answers.
    */
   async setAutoApprove(memberId: string, enabled: boolean) {
-    const updated = await this.prisma.providerProfile.updateMany({
+    const updated = await this.prisma.partnerProfile.updateMany({
       where: { userId: memberId },
       data: { autoApproveRequests: enabled },
     });
-    if (updated.count === 0) throw new NotFoundException('Provider not found');
+    if (updated.count === 0) throw new NotFoundException('Partner not found');
     return this.getDetails(memberId);
   }
 
   /**
-   * Marks a provider as a company employee ("Permanent", owner 2026-12-09) or back. On: commission 100% (the company
-   * keeps the job; tips stay theirs) and they may have no technicians. Off: back to the global commission. Orders
+   * Marks a partner as a company employee ("Permanent", owner 2026-12-09) or back. On: commission 100% (the company
+   * keeps the job; tips stay theirs) and they may have no specialists. Off: back to the global commission. Orders
    * they already have keep their percent, as with any commission change.
    */
   async setCompanyEmployee(memberId: string, enabled: boolean) {
-    const profile = await this.prisma.providerProfile.findUnique({
+    const profile = await this.prisma.partnerProfile.findUnique({
       where: { userId: memberId },
-      select: { id: true, _count: { select: { technicianProfiles: true } } },
+      select: { id: true, _count: { select: { specialistProfiles: true } } },
     });
-    if (!profile) throw new NotFoundException('Provider not found');
-    if (enabled && profile._count.technicianProfiles > 0)
+    if (!profile) throw new NotFoundException('Partner not found');
+    if (enabled && profile._count.specialistProfiles > 0)
       throw new ConflictException(
-        `This provider has ${profile._count.technicianProfiles} technician(s). Move them to another provider first: a permanent provider works alone.`,
+        `This partner has ${profile._count.specialistProfiles} specialist(s). Move them to another partner first: a permanent partner works alone.`,
       );
-    await this.prisma.providerProfile.update({
+    await this.prisma.partnerProfile.update({
       where: { id: profile.id },
       data: enabled
         ? { isCompanyEmployee: true, commissionRate: COMPANY_EMPLOYEE_COMMISSION }
@@ -227,23 +227,23 @@ export class AdminMembersService {
     return this.getDetails(memberId);
   }
 
-  /** Auto-verified: the provider may get orders without an approved KYC, and shows as verified. */
+  /** Auto-verified: the partner may get orders without an approved KYC, and shows as verified. */
   async setAutoVerified(memberId: string, enabled: boolean) {
-    const updated = await this.prisma.providerProfile.updateMany({
+    const updated = await this.prisma.partnerProfile.updateMany({
       where: { userId: memberId },
       data: { isAutoVerified: enabled },
     });
-    if (updated.count === 0) throw new NotFoundException('Provider not found');
+    if (updated.count === 0) throw new NotFoundException('Partner not found');
     return this.getDetails(memberId);
   }
 
-  /** An admin edits a provider's name, shop / company name and home area. */
-  async setProviderProfile(memberId: string, dto: AdminProviderProfileDto) {
+  /** An admin edits a partner's name, shop / company name and home area. */
+  async setPartnerProfile(memberId: string, dto: AdminPartnerProfileDto) {
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
-      select: { districtId: true, upazilaId: true, providerProfile: { select: { id: true } } },
+      select: { districtId: true, upazilaId: true, partnerProfile: { select: { id: true } } },
     });
-    if (!member?.providerProfile) throw new NotFoundException('Provider not found');
+    if (!member?.partnerProfile) throw new NotFoundException('Partner not found');
     const districtId = dto.districtId ?? member.districtId;
     const upazilaId = dto.upazilaId ?? member.upazilaId;
     if ((dto.districtId !== undefined || dto.upazilaId !== undefined) && !(districtId && upazilaId && this.locations.isValidLocation(districtId, upazilaId)))
@@ -257,49 +257,49 @@ export class AdminMembersService {
         },
       }),
       ...(dto.companyName !== undefined
-        ? [this.prisma.providerProfile.update({ where: { id: member.providerProfile.id }, data: { companyName: dto.companyName?.trim() || null } })]
+        ? [this.prisma.partnerProfile.update({ where: { id: member.partnerProfile.id }, data: { companyName: dto.companyName?.trim() || null } })]
         : []),
     ]);
     return this.getDetails(memberId);
   }
 
-  /** An admin replaces the upazilas a provider takes orders in (the same rule as the provider's own screen). */
-  async setProviderAreas(memberId: string, areas: ServiceAreaDto[]) {
+  /** An admin replaces the upazilas a partner takes orders in (the same rule as the partner's own screen). */
+  async setPartnerAreas(memberId: string, areas: ServiceAreaDto[]) {
     await this.areas.replace(memberId, areas);
     return this.getDetails(memberId);
   }
 
-  /** An admin replaces the services (skills) a provider works in (the same rule as the provider's own screen). */
-  async setProviderSkills(memberId: string, serviceIds: string[]) {
-    const profile = await this.prisma.providerProfile.findUnique({ where: { userId: memberId }, select: { id: true } });
-    if (!profile) throw new NotFoundException('Provider not found');
+  /** An admin replaces the services (skills) a partner works in (the same rule as the partner's own screen). */
+  async setPartnerSkills(memberId: string, serviceIds: string[]) {
+    const profile = await this.prisma.partnerProfile.findUnique({ where: { userId: memberId }, select: { id: true } });
+    if (!profile) throw new NotFoundException('Partner not found');
     await this.skills.syncMySkills(memberId, serviceIds);
     return this.getDetails(memberId);
   }
 
   /**
-   * Sets a provider's own commission percent. New orders, and orders they accept from now on, use it; an order
+   * Sets a partner's own commission percent. New orders, and orders they accept from now on, use it; an order
    * they already have keeps the percent it was given (Order.commissionRate).
    */
   async setCommission(memberId: string, commissionRate: number | null) {
-    const updated = await this.prisma.providerProfile.updateMany({
+    const updated = await this.prisma.partnerProfile.updateMany({
       where: { userId: memberId },
       data: { commissionRate },
     });
-    if (updated.count === 0) throw new NotFoundException('Provider not found');
+    if (updated.count === 0) throw new NotFoundException('Partner not found');
     return this.getDetails(memberId);
   }
 
   /**
-   * Sets this provider's charge on orders they create themselves (Provider created), or null to follow the admin's
-   * one rule for every provider again. New orders only; orders they already have keep their percent.
+   * Sets this partner's charge on orders they create themselves (Partner created), or null to follow the admin's
+   * one rule for every partner again. New orders only; orders they already have keep their percent.
    */
   async setOwnOrderCharge(memberId: string, rate: number | null) {
-    const updated = await this.prisma.providerProfile.updateMany({
+    const updated = await this.prisma.partnerProfile.updateMany({
       where: { userId: memberId },
       data: { ownOrderChargeRate: rate },
     });
-    if (updated.count === 0) throw new NotFoundException('Provider not found');
+    if (updated.count === 0) throw new NotFoundException('Partner not found');
     return this.getDetails(memberId);
   }
 
@@ -318,15 +318,15 @@ export class AdminMembersService {
 
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
-      select: { id: true, role: true, status: true, isRestricted: true, providerProfile: { select: { id: true, providerStatus: true } } },
+      select: { id: true, role: true, status: true, isRestricted: true, partnerProfile: { select: { id: true, partnerStatus: true } } },
     });
     if (!member || !MANAGEABLE_ROLES.includes(member.role))
       throw new NotFoundException('Member not found');
 
-    // Block / Ban of a provider closes their provider side only; the number stays a customer (owner, 2026-12-09).
-    const providerSide = this.providerSideStatus(action, member);
-    if (providerSide) {
-      await this.moderateProviderSide(actor, member, action, providerSide, reason);
+    // Block / Ban of a partner closes their partner side only; the number stays a client (owner, 2026-12-09).
+    const partnerSide = this.partnerSideStatus(action, member);
+    if (partnerSide) {
+      await this.moderatePartnerSide(actor, member, action, partnerSide, reason);
       return this.getDetails(memberId);
     }
 
@@ -350,14 +350,14 @@ export class AdminMembersService {
           data: { revokedAt: new Date() },
         });
       }
-      // A provider who is no longer fit to take orders stops being offered the ones still open.
+      // A partner who is no longer fit to take orders stops being offered the ones still open.
       if (
         change.isRestricted === true ||
         (change.status && change.status !== UserStatus.ACTIVE)
       ) {
         await tx.orderOffer.updateMany({
           where: {
-            provider: { userId: memberId },
+            partner: { userId: memberId },
             status: OfferStatus.OFFERED,
           },
           data: { status: OfferStatus.WITHDRAWN, respondedAt: new Date() },
@@ -369,20 +369,20 @@ export class AdminMembersService {
   }
 
   /**
-   * Whether Block / Ban (and their lifting) act on the provider side only, and the provider status it sets:
-   * - BLOCK / BAN of someone on the provider side now: their provider side (they become a customer);
-   * - UNBLOCK / UNBAN of an account whose own status is fine but whose provider side is blocked / banned: that side;
-   * - everything else (a customer, a technician, an account-wide block from before): the whole account, as before.
-   * So a whole-account ban is still possible: ban the provider side, then ban the customer that remains.
+   * Whether Block / Ban (and their lifting) act on the partner side only, and the partner status it sets:
+   * - BLOCK / BAN of someone on the partner side now: their partner side (they become a client);
+   * - UNBLOCK / UNBAN of an account whose own status is fine but whose partner side is blocked / banned: that side;
+   * - everything else (a client, a specialist, an account-wide block from before): the whole account, as before.
+   * So a whole-account ban is still possible: ban the partner side, then ban the client that remains.
    */
-  private providerSideStatus(
+  private partnerSideStatus(
     action: ModerationAction,
-    member: { role: UserRole; status: UserStatus; providerProfile: { providerStatus: UserStatus } | null },
+    member: { role: UserRole; status: UserStatus; partnerProfile: { partnerStatus: UserStatus } | null },
   ): UserStatus | null {
-    const side = member.providerProfile?.providerStatus;
-    if (!member.providerProfile || side === undefined) return null;
-    if ((action === 'BLOCK' || action === 'BAN') && member.role === UserRole.PROVIDER && member.status === UserStatus.ACTIVE) {
-      if (action === 'BLOCK' && side === UserStatus.BANNED) throw new BadRequestException('This provider is banned');
+    const side = member.partnerProfile?.partnerStatus;
+    if (!member.partnerProfile || side === undefined) return null;
+    if ((action === 'BLOCK' || action === 'BAN') && member.role === UserRole.PARTNER && member.status === UserStatus.ACTIVE) {
+      if (action === 'BLOCK' && side === UserStatus.BANNED) throw new BadRequestException('This partner is banned');
       return action === 'BAN' ? UserStatus.BANNED : UserStatus.SUSPENDED;
     }
     if (member.status !== UserStatus.ACTIVE) return null;
@@ -392,33 +392,33 @@ export class AdminMembersService {
   }
 
   /**
-   * Closes or reopens the provider side. Closing moves them to the customer side at once (every request reads the
+   * Closes or reopens the partner side. Closing moves them to the client side at once (every request reads the
    * role fresh) and withdraws their open offers; they stay signed in. Their running orders stay as they are for staff
-   * to move with Send to a provider, and their technicians stay in the team. Reopening lets them switch back.
+   * to move with Send to a partner, and their specialists stay in the team. Reopening lets them switch back.
    */
-  private async moderateProviderSide(
+  private async moderatePartnerSide(
     actor: Actor,
-    member: { id: string; role: UserRole; providerProfile: { id: string } | null },
+    member: { id: string; role: UserRole; partnerProfile: { id: string } | null },
     action: ModerationAction,
-    providerStatus: UserStatus,
+    partnerStatus: UserStatus,
     reason?: string,
   ) {
-    const profileId = member.providerProfile!.id;
-    const isClosing = providerStatus !== UserStatus.ACTIVE;
+    const profileId = member.partnerProfile!.id;
+    const isClosing = partnerStatus !== UserStatus.ACTIVE;
     await this.prisma.$transaction(async (tx) => {
-      await tx.providerProfile.update({ where: { id: profileId }, data: { providerStatus } });
-      if (isClosing && member.role === UserRole.PROVIDER) {
-        await tx.customerProfile.upsert({ where: { userId: member.id }, update: {}, create: { userId: member.id } });
-        await tx.user.update({ where: { id: member.id }, data: { role: UserRole.CUSTOMER } });
+      await tx.partnerProfile.update({ where: { id: profileId }, data: { partnerStatus } });
+      if (isClosing && member.role === UserRole.PARTNER) {
+        await tx.clientProfile.upsert({ where: { userId: member.id }, update: {}, create: { userId: member.id } });
+        await tx.user.update({ where: { id: member.id }, data: { role: UserRole.CLIENT } });
       }
       if (isClosing) {
         await tx.orderOffer.updateMany({
-          where: { providerId: profileId, status: OfferStatus.OFFERED },
+          where: { partnerId: profileId, status: OfferStatus.OFFERED },
           data: { status: OfferStatus.WITHDRAWN, respondedAt: new Date() },
         });
       }
       await tx.userModerationLog.create({
-        data: { userId: member.id, actorId: actor.id, action: `PROVIDER_${action}`, reason: reason?.trim() || null },
+        data: { userId: member.id, actorId: actor.id, action: `PARTNER_${action}`, reason: reason?.trim() || null },
       });
     });
   }
@@ -465,8 +465,8 @@ export class AdminMembersService {
     );
   }
 
-  private async providerSection(userId: string) {
-    const profile = await this.prisma.providerProfile.findUnique({
+  private async partnerSection(userId: string) {
+    const profile = await this.prisma.partnerProfile.findUnique({
       where: { userId },
       select: {
         id: true,
@@ -483,11 +483,11 @@ export class AdminMembersService {
         autoApproveRequests: true,
         isCompanyEmployee: true,
         isAutoVerified: true,
-        providerStatus: true,
+        partnerStatus: true,
         totalCompletedOrders: true,
         kyc: { select: { status: true } },
         serviceAreas: { select: { districtId: true, upazilaId: true } },
-        technicianProfiles: {
+        specialistProfiles: {
           select: {
             id: true,
             lastLoginAt: true,
@@ -516,13 +516,13 @@ export class AdminMembersService {
         this.prisma.order.groupBy({
           by: ['orderStatus'],
           where: {
-            providerId: profile.id,
+            partnerId: profile.id,
             NOT: { orderStatus: OrderStatus.PENDING },
           },
           _count: true,
         }),
-        reviewsFromCustomers(this.prisma, { providerId: profile.id }),
-        readProviderOrderCharge(this.prisma),
+        reviewsFromClients(this.prisma, { partnerId: profile.id }),
+        readPartnerOrderCharge(this.prisma),
         readPlatformOrderCommission(this.prisma),
       ]);
 
@@ -531,7 +531,7 @@ export class AdminMembersService {
       await this.prisma.serviceAssignee.findMany({ where: { userId, isActive: true }, select: { serviceId: true } })
     ).map((skill) => skill.serviceId);
 
-    const { walletBalance, serviceAreas, technicianProfiles, ...rest } =
+    const { walletBalance, serviceAreas, specialistProfiles, ...rest } =
       profile;
     return {
       ...rest,
@@ -540,14 +540,14 @@ export class AdminMembersService {
       commissionRate: effectiveCommissionRate(rest.commissionRate, globalCommission),
       commissionIsCustom: rest.commissionRate !== null,
       globalCommissionRate: globalCommission,
-      // Orders this provider creates themselves: their own percent if set (null = the global rule, shown beside it).
+      // Orders this partner creates themselves: their own percent if set (null = the global rule, shown beside it).
       ownOrderChargeRate:
         rest.ownOrderChargeRate === null
           ? null
           : Number(rest.ownOrderChargeRate),
       globalOwnOrderChargeRate:
-        providerOrderChargePercent(globalOwnOrderCharge),
-      // A negative wallet is what the provider owes the platform.
+        partnerOrderChargePercent(globalOwnOrderCharge),
+      // A negative wallet is what the partner owes the platform.
       dueAmount: Number(walletBalance) < 0 ? -Number(walletBalance) : 0,
       skillCount: skills,
       skillIds,
@@ -555,11 +555,11 @@ export class AdminMembersService {
         ...area,
         name: this.areaName(area.districtId, area.upazilaId),
       })),
-      technicians: technicianProfiles.map((technician) => ({
-        ...technician.user,
-        lastLoginAt: technician.lastLoginAt,
-        // The technician profile id, for staff's "remove from this provider".
-        profileId: technician.id,
+      specialists: specialistProfiles.map((specialist) => ({
+        ...specialist.user,
+        lastLoginAt: specialist.lastLoginAt,
+        // The specialist profile id, for staff's "remove from this partner".
+        profileId: specialist.id,
       })),
       ordersByStatus: Object.fromEntries(
         ordersByStatus.map((row) => [row.orderStatus, row._count]),
@@ -568,18 +568,18 @@ export class AdminMembersService {
     };
   }
 
-  private async technicianSection(userId: string) {
-    // A technician account made outside the admin form (seed data, an older import) can lack its profile row.
-    // Without it there is nothing to attach a provider to, so the row is created here; it is empty and harmless.
-    const profile = await this.prisma.technicianProfile.upsert({
+  private async specialistSection(userId: string) {
+    // A specialist account made outside the admin form (seed data, an older import) can lack its profile row.
+    // Without it there is nothing to attach a partner to, so the row is created here; it is empty and harmless.
+    const profile = await this.prisma.specialistProfile.upsert({
       where: { userId },
       update: {},
       create: { userId },
       select: {
         id: true,
         lastLoginAt: true,
-        providerAgencyId: true,
-        providerAgency: {
+        partnerAgencyId: true,
+        partnerAgency: {
           select: {
             companyName: true,
             user: {
@@ -590,31 +590,31 @@ export class AdminMembersService {
         _count: { select: { orders: true } },
       },
     });
-    // Customers review the order; the technician who did it sees those reviews on their profile.
-    const reviews = await reviewsFromCustomers(this.prisma, {
-      order: { technicianId: profile.id },
+    // Clients review the order; the specialist who did it sees those reviews on their profile.
+    const reviews = await reviewsFromClients(this.prisma, {
+      order: { specialistId: profile.id },
     });
     return (
       profile && {
-        // The technician profile id is what "change provider" is sent against.
+        // The specialist profile id is what "change partner" is sent against.
         profileId: profile.id,
         lastLoginAt: profile.lastLoginAt,
         orderCount: profile._count.orders,
         reviews,
-        provider: profile.providerAgency && {
-          profileId: profile.providerAgencyId,
+        partner: profile.partnerAgency && {
+          profileId: profile.partnerAgencyId,
           name:
-            profile.providerAgency.companyName ||
-            profile.providerAgency.user.name ||
-            profile.providerAgency.user.username,
-          mobileNumber: profile.providerAgency.user.mobileNumber,
+            profile.partnerAgency.companyName ||
+            profile.partnerAgency.user.name ||
+            profile.partnerAgency.user.username,
+          mobileNumber: profile.partnerAgency.user.mobileNumber,
         },
       }
     );
   }
 
-  private async customerSection(userId: string) {
-    const profile = await this.prisma.customerProfile.findUnique({
+  private async clientSection(userId: string) {
+    const profile = await this.prisma.clientProfile.findUnique({
       where: { userId },
       select: { id: true, rating: true },
     });
@@ -629,7 +629,7 @@ export class AdminMembersService {
         ratings: [],
       };
 
-    const where = { customerId: profile.id };
+    const where = { clientId: profile.id };
     const [byStatus, spent, recent, perService, ratings] = await Promise.all([
       this.prisma.order.groupBy({ by: ['orderStatus'], where, _count: true }),
       this.prisma.order.aggregate({
@@ -647,7 +647,7 @@ export class AdminMembersService {
           totalPrice: true,
           createdAt: true,
           service: { select: { name: true } },
-          provider: {
+          partner: {
             select: {
               companyName: true,
               user: { select: { name: true, username: true } },
@@ -662,8 +662,8 @@ export class AdminMembersService {
         orderBy: { _count: { serviceId: 'desc' } },
         take: 8,
       }),
-      // What providers and technicians said about this customer after their orders.
-      ratingsFromProviders(this.prisma, where),
+      // What partners and specialists said about this client after their orders.
+      ratingsFromPartners(this.prisma, where),
     ]);
 
     const serviceNames = await this.prisma.service.findMany({
@@ -689,10 +689,10 @@ export class AdminMembersService {
         totalPrice: Number(order.totalPrice),
         createdAt: order.createdAt,
         serviceName: order.service.name,
-        providerName:
-          order.provider.companyName ||
-          order.provider.user.name ||
-          order.provider.user.username,
+        partnerName:
+          order.partner.companyName ||
+          order.partner.user.name ||
+          order.partner.user.username,
       })),
       services: perService.map((row) => ({
         name: nameById.get(row.serviceId) ?? 'Service',

@@ -4,7 +4,7 @@ import { ManualPaymentService } from './manual-payment.service';
 const PENDING_ORDER = {
   orderStatus: 'IN_PROGRESS',
   dueAmount: 4500,
-  customer: { userId: 'cust-user' },
+  client: { userId: 'cust-user' },
   paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
 };
 
@@ -18,7 +18,7 @@ const PROOF = {
   screenshotUrl: '/uploads/payment-proofs/a.jpg',
 };
 
-const CUSTOMER = { id: 'cust-user', role: 'CUSTOMER' as never };
+const CLIENT = { id: 'cust-user', role: 'CLIENT' as never };
 const ADMIN = { id: 'admin-1', role: 'ADMIN' as never };
 
 function build(overrides: Record<string, unknown> = {}) {
@@ -28,7 +28,7 @@ function build(overrides: Record<string, unknown> = {}) {
       upsert: jest.fn(),
     },
     order: { findUnique: jest.fn().mockResolvedValue(PENDING_ORDER) },
-    providerProfile: {
+    partnerProfile: {
       findUnique: jest.fn().mockResolvedValue({ walletBalance: -750 }),
     },
     manualPayment: {
@@ -86,7 +86,7 @@ describe('ManualPaymentService', () => {
 
   it('keeps the proof waiting and pays nothing yet', async () => {
     const { service, prisma, completion } = build();
-    await service.submit(PROOF, CUSTOMER);
+    await service.submit(PROOF, CLIENT);
     expect(prisma.manualPayment.create).toHaveBeenCalledWith(
       expect.objectContaining({
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher
@@ -103,7 +103,7 @@ describe('ManualPaymentService', () => {
   it('refuses a transaction id that was used before', async () => {
     const { service, prisma } = build();
     prisma.manualPayment.findUnique.mockResolvedValue({ id: 'old' });
-    await expect(service.submit(PROOF, CUSTOMER)).rejects.toBeInstanceOf(
+    await expect(service.submit(PROOF, CLIENT)).rejects.toBeInstanceOf(
       ConflictException,
     );
   });
@@ -111,7 +111,7 @@ describe('ManualPaymentService', () => {
   it('refuses a second proof while one is still being checked', async () => {
     const { service, prisma } = build();
     prisma.manualPayment.count.mockResolvedValue(1);
-    await expect(service.submit(PROOF, CUSTOMER)).rejects.toBeInstanceOf(
+    await expect(service.submit(PROOF, CLIENT)).rejects.toBeInstanceOf(
       ConflictException,
     );
   });
@@ -119,7 +119,7 @@ describe('ManualPaymentService', () => {
   it('refuses a bill paid in part: the whole due is sent', async () => {
     const { service } = build();
     await expect(
-      service.submit({ ...PROOF, amount: 1000 }, CUSTOMER),
+      service.submit({ ...PROOF, amount: 1000 }, CLIENT),
     ).rejects.toThrow('পুরোটাই');
   });
 
@@ -171,7 +171,7 @@ describe('ManualPaymentService', () => {
     const { service, prisma } = build();
     prisma.manualPayment.findUnique.mockResolvedValue({
       id: 'mp1',
-      purpose: 'PROVIDER_DUE',
+      purpose: 'PARTNER_DUE',
       status: 'APPROVED',
       payerId: 'p1',
       orderId: null,
@@ -188,7 +188,7 @@ describe('ManualPaymentService', () => {
     const { service, prisma, wallet, notifications } = build();
     prisma.manualPayment.findUnique.mockResolvedValue({
       id: 'mp1',
-      purpose: 'PROVIDER_DUE',
+      purpose: 'PARTNER_DUE',
       status: 'PENDING',
       payerId: 'p1',
       orderId: null,
@@ -211,15 +211,15 @@ describe('ManualPaymentService', () => {
     const { service } = build();
     await expect(
       service.submit(
-        { ...PROOF, purpose: 'PROVIDER_DUE', orderId: undefined, amount: 2000 },
-        { id: 'p1', role: 'PROVIDER' },
+        { ...PROOF, purpose: 'PARTNER_DUE', orderId: undefined, amount: 2000 },
+        { id: 'p1', role: 'PARTNER' },
       ),
     ).rejects.toThrow('এর বেশি পাঠানো যাবে না');
   });
 });
 
 /*
- * Who took the money on this order (owner, 2026-12-12): office information only — the customer and the provider
+ * Who took the money on this order (owner, 2026-12-12): office information only — the client and the partner
  * never see it.
  */
 describe('payment receipts', () => {
@@ -235,7 +235,7 @@ describe('payment receipts', () => {
       },
       orderStatusRequest: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'sr1', toStatus: 'COMPLETED', billAmount: 2000, tipAmount: 0, customerPaidAmount: 2000, decidedById: 'staff-2', decidedByName: 'পুরনো নাম', decidedAt },
+          { id: 'sr1', toStatus: 'COMPLETED', billAmount: 2000, tipAmount: 0, clientPaidAmount: 2000, decidedById: 'staff-2', decidedByName: 'পুরনো নাম', decidedAt },
         ]),
       },
       user: {
@@ -262,9 +262,9 @@ describe('payment receipts', () => {
     });
   });
 
-  it('is refused to the customer and to the provider', async () => {
+  it('is refused to the client and to the partner', async () => {
     const { service } = withRows();
-    await expect(service.receipts('order-1', CUSTOMER)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.receipts('order-1', { id: 'p1', role: 'PROVIDER' as never })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.receipts('order-1', CLIENT)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.receipts('order-1', { id: 'p1', role: 'PARTNER' as never })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

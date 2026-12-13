@@ -24,7 +24,7 @@ export class LegalEscalationController {
 
   @ApiOperation({
     summary:
-      'Escalate order to legal, lock provider/order, and close sessions (Admin/Support/Manager)',
+      'Escalate order to legal, lock partner/order, and close sessions (Admin/Support/Manager)',
   })
   @Roles(UserRole.ADMIN, UserRole.SUPPORT, UserRole.MANAGER)
   @CounselorMay('canHoldOrders')

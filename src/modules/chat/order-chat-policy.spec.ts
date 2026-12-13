@@ -11,11 +11,11 @@ describe('isOrderChatOpen', () => {
     expect(isOrderChatOpen(order(status))).toBe(true);
   });
 
-  it('stays closed until a provider accepts the order', () => {
+  it('stays closed until a partner accepts the order', () => {
     expect(isOrderChatOpen(order(OrderStatus.PENDING))).toBe(false);
   });
 
-  it("is open for staff's Unassigned (hold) order, so the office can talk to the customer", () => {
+  it("is open for staff's Unassigned (hold) order, so the office can talk to the client", () => {
     expect(isOrderChatOpen({ ...order(OrderStatus.PENDING), isOnHold: true })).toBe(true);
   });
 
@@ -42,10 +42,10 @@ describe('isOrderChatOpen', () => {
 });
 
 describe('mustChatInsideAnOrder', () => {
-  it('binds customers, providers and technicians to an order tab', () => {
-    expect(mustChatInsideAnOrder('CUSTOMER')).toBe(true);
-    expect(mustChatInsideAnOrder('PROVIDER')).toBe(true);
-    expect(mustChatInsideAnOrder('TECHNICIAN')).toBe(true);
+  it('binds clients, partners and specialists to an order tab', () => {
+    expect(mustChatInsideAnOrder('CLIENT')).toBe(true);
+    expect(mustChatInsideAnOrder('PARTNER')).toBe(true);
+    expect(mustChatInsideAnOrder('SPECIALIST')).toBe(true);
   });
 
   it('leaves staff free to write to a conversation', () => {
@@ -54,8 +54,8 @@ describe('mustChatInsideAnOrder', () => {
   });
 });
 
-describe('an unserved Hold order (placed where no provider serves the area)', () => {
-  it('keeps its chat closed until staff assign a provider', () => {
+describe('an unserved Hold order (placed where no partner serves the area)', () => {
+  it('keeps its chat closed until staff assign a partner', () => {
     expect(isOrderChatOpen({ orderStatus: OrderStatus.PENDING, revisions: [], isOnHold: true, unservedAt: new Date() })).toBe(false);
     expect(isOrderChatOpen({ orderStatus: OrderStatus.PENDING, revisions: [], isOnHold: true, unservedAt: null })).toBe(true);
     expect(isOrderChatOpen({ orderStatus: OrderStatus.IN_PROGRESS, revisions: [], isOnHold: false, unservedAt: new Date() })).toBe(true);

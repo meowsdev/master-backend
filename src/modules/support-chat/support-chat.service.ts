@@ -16,20 +16,20 @@ const STAFF_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPP
 /** The same list, for the support calls (modules/calls), so both always ring / answer the same people. */
 export const SUPPORT_STAFF_ROLES: readonly UserRole[] = STAFF_ROLES;
 /** The people staff can write to. */
-const MEMBER_ROLES: UserRole[] = [UserRole.PROVIDER, UserRole.TECHNICIAN, UserRole.CUSTOMER];
+const MEMBER_ROLES: UserRole[] = [UserRole.PARTNER, UserRole.SPECIALIST, UserRole.CLIENT];
 
 /** The admin has one list per kind of person. */
-const ROLES_BY_DIRECTORY: Record<'PROVIDER' | 'TECHNICIAN' | 'CUSTOMER', UserRole[]> = {
-  PROVIDER: [UserRole.PROVIDER],
-  TECHNICIAN: [UserRole.TECHNICIAN],
-  CUSTOMER: [UserRole.CUSTOMER],
+const ROLES_BY_DIRECTORY: Record<'PARTNER' | 'SPECIALIST' | 'CLIENT', UserRole[]> = {
+  PARTNER: [UserRole.PARTNER],
+  SPECIALIST: [UserRole.SPECIALIST],
+  CLIENT: [UserRole.CLIENT],
 };
 
 /** A verification sent and waiting for an admin (a saved but unsent form has no submittedAt). */
 const KYC_REQUEST = { status: KycStatus.PENDING, submittedAt: { not: null } };
 
 /**
- * Where a provider's verification stands, for the providers list: APPROVED, REQUEST (sent, waiting for an admin),
+ * Where a partner's verification stands, for the partners list: APPROVED, REQUEST (sent, waiting for an admin),
  * REJECTED, or NOT_SENT (never sent).
  */
 export type DirectoryKycStatus = 'APPROVED' | 'REQUEST' | 'REJECTED' | 'NOT_SENT';
@@ -102,9 +102,9 @@ export interface SupportNotification {
 
 /** Unread member messages for staff, per list (rail tab). */
 export interface SupportUnreadSummary {
-  PROVIDER: number;
-  TECHNICIAN: number;
-  CUSTOMER: number;
+  PARTNER: number;
+  SPECIALIST: number;
+  CLIENT: number;
   total: number;
 }
 
@@ -117,21 +117,21 @@ export class SupportChatService {
     @Optional() @Inject(USER_EVENT_PUBLISHER) private readonly events?: UserEventPublisher,
   ) {}
 
-  /** Staff list of every provider or customer, each with the latest message and how many they have not read. */
-  async listDirectory(viewer: Viewer, role: 'PROVIDER' | 'TECHNICIAN' | 'CUSTOMER', search?: string) {
+  /** Staff list of every partner or client, each with the latest message and how many they have not read. */
+  async listDirectory(viewer: Viewer, role: 'PARTNER' | 'SPECIALIST' | 'CLIENT', search?: string) {
     this.assertStaff(viewer);
     const term = search?.trim();
 
-    const isProviders = role === 'PROVIDER';
+    const isPartners = role === 'PARTNER';
     const members = await this.prisma.user.findMany({
       where: {
-        // Both conditions must hold. (They used to be two `OR` keys in one object, so a search replaced the providers
-        // list's own condition and found customers too.)
+        // Both conditions must hold. (They used to be two `OR` keys in one object, so a search replaced the partners
+        // list's own condition and found clients too.)
         AND: [
-          // The providers list also has customers who sent a verification to become a provider (they stay customers
+          // The partners list also has clients who sent a verification to become a partner (they stay clients
           // until approved), so an admin finds every request in one place.
-          isProviders
-            ? { OR: [{ role: { in: ROLES_BY_DIRECTORY[role] } }, { role: UserRole.CUSTOMER, providerProfile: { kyc: KYC_REQUEST } }] }
+          isPartners
+            ? { OR: [{ role: { in: ROLES_BY_DIRECTORY[role] } }, { role: UserRole.CLIENT, partnerProfile: { kyc: KYC_REQUEST } }] }
             : { role: { in: ROLES_BY_DIRECTORY[role] } },
           ...(term
             ? [
@@ -155,15 +155,15 @@ export class SupportChatService {
         role: true,
         status: true,
         isRestricted: true,
-        // Where they are, for the staff location filter: a customer's / technician's own district and upazila,
-        // a provider's work areas.
+        // Where they are, for the staff location filter: a client's / specialist's own district and upazila,
+        // a partner's work areas.
         districtId: true,
         upazilaId: true,
-        providerProfile: {
+        partnerProfile: {
           select: {
             kyc: { select: { status: true, submittedAt: true } },
             isCompanyEmployee: true,
-            ...(isProviders ? { serviceAreas: { select: { districtId: true, upazilaId: true } } } : {}),
+            ...(isPartners ? { serviceAreas: { select: { districtId: true, upazilaId: true } } } : {}),
           },
         },
         supportThread: {
@@ -186,7 +186,7 @@ export class SupportChatService {
     );
 
     const rows = await Promise.all(
-      members.map(async ({ supportThread, providerProfile, ...member }) => {
+      members.map(async ({ supportThread, partnerProfile, ...member }) => {
         const handlerId = supportThread ? liveHandlerId(supportThread) : null;
         const lastMessage = supportThread?.messages[0] ?? null;
         const unreadCount = supportThread
@@ -200,14 +200,14 @@ export class SupportChatService {
           : 0;
         return {
           ...member,
-          // Providers only: their verification, so the list can show requests and unverified providers.
-          ...(isProviders
+          // Partners only: their verification, so the list can show requests and unverified partners.
+          ...(isPartners
             ? {
-                kycStatus: directoryKycStatus(providerProfile?.kyc),
-                kycSubmittedAt: providerProfile?.kyc?.submittedAt ?? null,
-                // Staff see a "Permanent" tag on company employees (owner, 2026-12-09); customers never get this list.
-                isCompanyEmployee: providerProfile?.isCompanyEmployee ?? false,
-                serviceAreas: (providerProfile as { serviceAreas?: { districtId: number; upazilaId: number }[] } | null)?.serviceAreas ?? [],
+                kycStatus: directoryKycStatus(partnerProfile?.kyc),
+                kycSubmittedAt: partnerProfile?.kyc?.submittedAt ?? null,
+                // Staff see a "Permanent" tag on company employees (owner, 2026-12-09); clients never get this list.
+                isCompanyEmployee: partnerProfile?.isCompanyEmployee ?? false,
+                serviceAreas: (partnerProfile as { serviceAreas?: { districtId: number; upazilaId: number }[] } | null)?.serviceAreas ?? [],
               }
             : {}),
           threadId: supportThread?.id ?? null,
@@ -228,19 +228,19 @@ export class SupportChatService {
     });
   }
 
-  /** Staff open (or start) the thread with one provider or customer. */
+  /** Staff open (or start) the thread with one partner or client. */
   async openThreadForStaff(viewer: Viewer, memberId: string) {
     this.assertStaff(viewer);
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
       select: { id: true, name: true, username: true, mobileNumber: true, profilePhoto: true, role: true },
     });
-    if (!member || !isSupportMember(member.role)) throw new NotFoundException('Provider, technician or customer not found');
+    if (!member || !isSupportMember(member.role)) throw new NotFoundException('Partner, specialist or client not found');
     const thread = await this.getOrCreateThread(member.id);
     return { threadId: thread.id, member };
   }
 
-  /** A provider or customer's own thread; null until someone has written. */
+  /** A partner or client's own thread; null until someone has written. */
   async getMine(viewer: Viewer) {
     this.assertMember(viewer);
     const thread = await this.prisma.supportThread.findUnique({
@@ -313,7 +313,7 @@ export class SupportChatService {
     } else if (!fileUrl || !FILE_CHECK[type](fileUrl)) {
       throw new BadRequestException('Upload the file first, then send it');
     }
-    // Providers and customers keep the conversation in the app, like everywhere else.
+    // Partners and clients keep the conversation in the app, like everywhere else.
     if (trimmed && !isSupportStaff(viewer.role)) assertNoPhoneNumber(trimmed);
     // Staff write only while the thread is theirs (support lock); a free thread becomes theirs now.
     if (isSupportStaff(viewer.role) && viewer.id !== thread.memberId) {
@@ -453,9 +453,9 @@ export class SupportChatService {
       WHERE m."senderId" = t."memberId"
         AND (t."lastStaffReadAt" IS NULL OR m."createdAt" > t."lastStaffReadAt")
       GROUP BY u."role"`;
-    const summary: SupportUnreadSummary = { PROVIDER: 0, TECHNICIAN: 0, CUSTOMER: 0, total: 0 };
+    const summary: SupportUnreadSummary = { PARTNER: 0, SPECIALIST: 0, CLIENT: 0, total: 0 };
     for (const row of rows) {
-      if (row.role === 'PROVIDER' || row.role === 'TECHNICIAN' || row.role === 'CUSTOMER') summary[row.role] += row.count;
+      if (row.role === 'PARTNER' || row.role === 'SPECIALIST' || row.role === 'CLIENT') summary[row.role] += row.count;
       summary.total += row.count;
     }
     return summary;
@@ -515,6 +515,6 @@ export class SupportChatService {
   }
 
   private assertMember(viewer: Viewer) {
-    if (!isSupportMember(viewer.role)) throw new ForbiddenException('Support chat is for providers, technicians and customers');
+    if (!isSupportMember(viewer.role)) throw new ForbiddenException('Support chat is for partners, specialists and clients');
   }
 }

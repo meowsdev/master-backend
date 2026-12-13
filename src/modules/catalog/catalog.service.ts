@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { PUBLISHED } from '../provider-review/review-publishing';
+import { PUBLISHED } from '../partner-review/review-publishing';
 import {
   DEFAULT_HOW_TO_ORDER,
   discountAmount,
@@ -23,7 +23,7 @@ const VARIANT_SELECT = {
   durationMin: true,
 } satisfies Prisma.ServiceVariantSelect;
 /** Only reviews the platform shows publicly (published: both sides reviewed or 72 hours passed). */
-const PUBLIC_REVIEW: Prisma.ProviderReviewWhereInput = {
+const PUBLIC_REVIEW: Prisma.PartnerReviewWhereInput = {
   ...PUBLISHED,
   isPublic: true,
   moderationStatus: 'APPROVED',
@@ -31,7 +31,7 @@ const PUBLIC_REVIEW: Prisma.ProviderReviewWhereInput = {
 };
 
 /**
- * Read side of the four-level catalog for the customer app (public, no login):
+ * Read side of the four-level catalog for the client app (public, no login):
  * Category (ServiceGroup) -> Main service (ServiceCategory, one chat) -> Sub-service (Service, a card) -> Variant.
  */
 @Injectable()
@@ -311,7 +311,7 @@ export class CatalogService {
   /**
    * Public reviews of a sub-service (orders that contained it) or of a whole main service, newest first.
    * includeHidden (staff only): the list also holds reviews an admin hid, each marked; the star summary stays the
-   * public one, so staff see the same rating customers see.
+   * public one, so staff see the same rating clients see.
    */
   async getReviews(
     scope: { serviceId?: string; categoryId?: string },
@@ -327,20 +327,20 @@ export class CatalogService {
           ],
         }
       : { categoryId: scope.categoryId };
-    const where: Prisma.ProviderReviewWhereInput = {
+    const where: Prisma.PartnerReviewWhereInput = {
       ...PUBLIC_REVIEW,
       order: orderScope,
     };
-    const listWhere: Prisma.ProviderReviewWhereInput = options.includeHidden
+    const listWhere: Prisma.PartnerReviewWhereInput = options.includeHidden
       ? { status: 'ACTIVE', order: orderScope }
       : where;
 
     const [ratings, rows, totalItems] = await Promise.all([
-      this.prisma.providerReview.findMany({
+      this.prisma.partnerReview.findMany({
         where,
-        select: { customerRating: true },
+        select: { clientRating: true },
       }),
-      this.prisma.providerReview.findMany({
+      this.prisma.partnerReview.findMany({
         where: listWhere,
         orderBy: { createdAt: 'desc' },
         skip: (Math.max(1, page) - 1) * pageSize,
@@ -348,20 +348,20 @@ export class CatalogService {
         select: {
           id: true,
           isPublic: true,
-          customerRating: true,
+          clientRating: true,
           reviewComment: true,
           createdAt: true,
           order: { select: { completedAt: true } },
-          customer: {
+          client: {
             select: { user: { select: { name: true, profilePhoto: true } } },
           },
         },
       }),
-      this.prisma.providerReview.count({ where: listWhere }),
+      this.prisma.partnerReview.count({ where: listWhere }),
     ]);
 
     return {
-      summary: summarizeRatings(ratings.map((row) => row.customerRating)),
+      summary: summarizeRatings(ratings.map((row) => row.clientRating)),
       page,
       pageSize,
       /** How many reviews the list has in all (hidden ones included for staff). */
@@ -369,12 +369,12 @@ export class CatalogService {
       items: rows.map((row) => ({
         id: row.id,
         isPublic: row.isPublic,
-        rating: row.customerRating,
+        rating: row.clientRating,
         comment: row.reviewComment,
         createdAt: row.createdAt,
         takenOn: row.order.completedAt,
-        reviewerName: reviewerName(row.customer.user.name),
-        reviewerPicture: row.customer.user.profilePhoto ?? null,
+        reviewerName: reviewerName(row.client.user.name),
+        reviewerPicture: row.client.user.profilePhoto ?? null,
       })),
     };
   }
@@ -388,10 +388,10 @@ export class CatalogService {
     if (categoryIds.length === 0) return result;
 
     const [ratings, served] = await Promise.all([
-      this.prisma.providerReview.findMany({
+      this.prisma.partnerReview.findMany({
         where: { ...PUBLIC_REVIEW, order: { categoryId: { in: categoryIds } } },
         select: {
-          customerRating: true,
+          clientRating: true,
           order: { select: { categoryId: true } },
         },
       }),
@@ -409,7 +409,7 @@ export class CatalogService {
       const summary = summarizeRatings(
         ratings
           .filter((row) => row.order.categoryId === id)
-          .map((row) => row.customerRating),
+          .map((row) => row.clientRating),
       );
       const servedCount =
         served.find((row) => row.categoryId === id)?._count._all ?? 0;
@@ -424,13 +424,13 @@ export class CatalogService {
   private async subServiceRatings(serviceIds: string[]) {
     const result = new Map<string, { average: number | null; count: number }>();
     if (serviceIds.length === 0) return result;
-    const rows = await this.prisma.providerReview.findMany({
+    const rows = await this.prisma.partnerReview.findMany({
       where: {
         ...PUBLIC_REVIEW,
         order: { items: { some: { subServiceId: { in: serviceIds } } } },
       },
       select: {
-        customerRating: true,
+        clientRating: true,
         order: { select: { items: { select: { subServiceId: true } } } },
       },
     });
@@ -440,7 +440,7 @@ export class CatalogService {
           .filter((row) =>
             row.order.items.some((item) => item.subServiceId === id),
           )
-          .map((row) => row.customerRating),
+          .map((row) => row.clientRating),
       );
       result.set(id, { average: summary.average, count: summary.count });
     }

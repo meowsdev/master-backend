@@ -75,7 +75,7 @@ describe('RateLimitGuard', () => {
   });
 
   /*
-   * The rule that matters most on a live app: a Redis outage must never stop real customers from
+   * The rule that matters most on a live app: a Redis outage must never stop real clients from
    * logging in. Same decision as the logout blacklist.
    */
   it('fails open when Redis is unreachable', async () => {

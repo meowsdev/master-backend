@@ -29,7 +29,7 @@ export class ExpenseItemDto {
   amount!: number;
 }
 
-/** Provider / technician: what was spent on the job. */
+/** Partner / specialist: what was spent on the job. */
 export class SubmitExpenseClaimDto {
   @ApiProperty({ type: [ExpenseItemDto] })
   @IsArray()
@@ -40,7 +40,7 @@ export class SubmitExpenseClaimDto {
   items!: ExpenseItemDto[];
 }
 
-/** Admin: the amounts after review (raised or lowered), and an optional note to the provider. */
+/** Admin: the amounts after review (raised or lowered), and an optional note to the partner. */
 export class ApproveExpenseClaimDto {
   @ApiProperty({ type: [ExpenseItemDto] })
   @IsArray()

@@ -41,12 +41,12 @@ type ClaimStep = {
   action:
     | 'SUBMITTED'
     | 'RESUBMITTED'
-    | 'PROVIDER_ACCEPTED'
-    | 'PROVIDER_RETURNED'
+    | 'PARTNER_ACCEPTED'
+    | 'PARTNER_RETURNED'
     | 'ADMIN_RETURNED'
     | 'ADMIN_APPROVED';
   byId: string;
-  byRole: 'TECHNICIAN' | 'PROVIDER' | 'ADMIN';
+  byRole: 'SPECIALIST' | 'PARTNER' | 'ADMIN';
   items: Array<{ label: string; amount: number }>;
   total: number;
   note: string | null;
@@ -56,8 +56,8 @@ type ClaimStep = {
 /** A claim still in someone's hands: while one is open, no new claim can be sent for the order. */
 const OPEN_STATUSES = [
   ExpenseClaimStatus.PENDING,
-  ExpenseClaimStatus.PROVIDER_REVIEW,
-  ExpenseClaimStatus.RETURNED_TO_TECHNICIAN,
+  ExpenseClaimStatus.PARTNER_REVIEW,
+  ExpenseClaimStatus.RETURNED_TO_SPECIALIST,
 ];
 
 const step = (
@@ -88,7 +88,7 @@ const cleanItems = (items: ExpenseItemDto[]) =>
   items.map(({ label, amount }) => ({ label: label.trim(), amount }));
 
 /**
- * The platform commission once the job's costs are taken out: the order's commission percent (the provider's,
+ * The platform commission once the job's costs are taken out: the order's commission percent (the partner's,
  * kept on the order when they got it) applied to the profit, (total - approved costs).
  * E.g. a ৳5000 job with ৳2000 of parts at 30%: 30% of ৳3000 = ৳900.
  */
@@ -110,24 +110,24 @@ export function approvedClaimData(input: {
   orderId: string;
   items: ExpenseItemDto[];
   submittedBy: Actor;
-  isFromTechnician: boolean;
+  isFromSpecialist: boolean;
   approvedBy: Actor;
   commissionBefore: number;
   commissionAfter: number;
 }): Prisma.OrderExpenseClaimUncheckedCreateInput {
   const items = cleanItems(input.items).filter((item) => item.amount > 0);
   const total = sumOf(items);
-  const submitterRole: ClaimStep['byRole'] = input.isFromTechnician
-    ? 'TECHNICIAN'
+  const submitterRole: ClaimStep['byRole'] = input.isFromSpecialist
+    ? 'SPECIALIST'
     : reviewsCosts(input.submittedBy.role)
       ? 'ADMIN'
-      : 'PROVIDER';
+      : 'PARTNER';
   return {
     orderId: input.orderId,
     submittedById: input.submittedBy.id,
     items,
     claimedTotal: total,
-    isFromTechnician: input.isFromTechnician,
+    isFromSpecialist: input.isFromSpecialist,
     status: ExpenseClaimStatus.APPROVED,
     approvedItems: items,
     approvedTotal: total,
@@ -143,7 +143,7 @@ export function approvedClaimData(input: {
 }
 
 /**
- * What the costs are taken out of: the order's bill, or for an order cancelled after the customer paid cash, the
+ * What the costs are taken out of: the order's bill, or for an order cancelled after the client paid cash, the
  * amount paid (the commission was taken on that).
  */
 export const billOf = (order: {
@@ -163,9 +163,9 @@ const ORDER_SELECT = {
   adminCommission: true,
   commissionRate: true,
   completedAt: true,
-  providerId: true,
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
+  partnerId: true,
+  partner: { select: { userId: true } },
+  specialist: { select: { userId: true } },
   paymentAndTip: { select: { paymentMode: true } },
   revisions: {
     where: {
@@ -179,13 +179,13 @@ const ORDER_SELECT = {
 
 /*
  * Parts and costs of a finished job, passed hand to hand until an admin approves them:
- * - the technician sends → the provider reviews: changes the amounts and accepts (→ admin), or sends it back
- *   to the technician with a note, who changes it and sends it again (→ provider);
- * - the provider sends → straight to the admin;
- * - the admin approves (amounts may change) or sends it back to the provider (amounts may change too), who
- *   fixes it and accepts again, or passes it back to the technician.
+ * - the specialist sends → the partner reviews: changes the amounts and accepts (→ admin), or sends it back
+ *   to the specialist with a note, who changes it and sends it again (→ partner);
+ * - the partner sends → straight to the admin;
+ * - the admin approves (amounts may change) or sends it back to the partner (amounts may change too), who
+ *   fixes it and accepts again, or passes it back to the specialist.
  * On approval the order's commission is worked out again on (total - approved costs). For a cash job the
- * commission already sits in the provider's due, so the difference is given back to their wallet.
+ * commission already sits in the partner's due, so the difference is given back to their wallet.
  */
 @Injectable()
 export class OrderExpenseClaimService {
@@ -271,7 +271,7 @@ export class OrderExpenseClaimService {
       this.submitBlock(order),
       this.approvedCostsSoFar(orderId),
     ]);
-    // The provider / technician write costs only in the closing forms now; afterwards an admin adds them.
+    // The partner / specialist write costs only in the closing forms now; afterwards an admin adds them.
     if (!isOrderStaff(actor.role))
       return {
         canSubmit: false,
@@ -308,7 +308,7 @@ export class OrderExpenseClaimService {
       (bill ?? Number(order.totalPrice))
     ) {
       throw new BadRequestException(
-        'Costs cannot be more than the amount the customer pays',
+        'Costs cannot be more than the amount the client pays',
       );
     }
   }
@@ -345,48 +345,48 @@ export class OrderExpenseClaimService {
 
   /**
    * After Work Complete, Revision Done or a cancel: the costs written in that form become a claim, on the same road
-   * as before (a technician's to the provider first; the provider's or an admin's to the admin queue). The admin's
+   * as before (a specialist's to the partner first; the partner's or an admin's to the admin queue). The admin's
    * approval then takes the commission on (bill - costs), exactly like a claim sent later used to.
    */
   async addAtClose(orderId: string, rawItems: ExpenseItemDto[], actor: Actor) {
     const items = cleanItems(rawItems).filter((item) => item.amount > 0);
     if (items.length === 0) return null;
     const order = await this.loadOrder(orderId);
-    const isTechnician =
-      order.technician?.userId === actor.id &&
-      order.provider.userId !== actor.id;
+    const isSpecialist =
+      order.specialist?.userId === actor.id &&
+      order.partner.userId !== actor.id;
     const claim = await this.prisma.orderExpenseClaim.create({
       data: {
         orderId,
         submittedById: actor.id,
         items,
         claimedTotal: sumOf(items),
-        isFromTechnician: isTechnician,
-        status: isTechnician
-          ? ExpenseClaimStatus.PROVIDER_REVIEW
+        isFromSpecialist: isSpecialist,
+        status: isSpecialist
+          ? ExpenseClaimStatus.PARTNER_REVIEW
           : ExpenseClaimStatus.PENDING,
         history: [
           step(
             'SUBMITTED',
             actor,
-            isTechnician
-              ? 'TECHNICIAN'
+            isSpecialist
+              ? 'SPECIALIST'
               : reviewsCosts(actor.role)
                 ? 'ADMIN'
-                : 'PROVIDER',
+                : 'PARTNER',
             items,
           ),
         ],
       },
     });
-    // A provider's costs wait for an admin: they hear of it at once (an admin's own are not announced to admins).
-    if (!isTechnician && !reviewsCosts(actor.role) && claim?.id)
+    // A partner's costs wait for an admin: they hear of it at once (an admin's own are not announced to admins).
+    if (!isSpecialist && !reviewsCosts(actor.role) && claim?.id)
       void this.alerts?.expenseClaimCreated(claim.id);
     void this.notifier?.notifyOrder(orderId, {
-      to: isTechnician ? ['PROVIDER'] : ['COUNSELOR'],
+      to: isSpecialist ? ['PARTNER'] : ['COUNSELOR'],
       text: `খরচের হিসাব পাঠানো হয়েছে ৳${sumOf(items)}`,
-      body: isTechnician
-        ? 'টেকনিশিয়ানের খরচ আপনার অনুমোদনের অপেক্ষায়।'
+      body: isSpecialist
+        ? 'স্পেশালিস্টের খরচ আপনার অনুমোদনের অপেক্ষায়।'
         : 'অ্যাডমিনের অনুমোদনের অপেক্ষায়।',
       exceptUserId: actor.id,
     });
@@ -394,7 +394,7 @@ export class OrderExpenseClaimService {
   }
 
   /**
-   * Costs added after the order was closed. The provider / technician write costs only in the Work Complete, Revision
+   * Costs added after the order was closed. The partner / specialist write costs only in the Work Complete, Revision
    * Done or Cancel form; a cost they forgot is added by an admin (they ask one), approved in the same step.
    */
   async addByAdmin(orderId: string, dto: ApproveExpenseClaimDto, actor: Actor) {
@@ -432,7 +432,7 @@ export class OrderExpenseClaimService {
         submittedById: actor.id,
         items,
         claimedTotal: sumOf(items),
-        isFromTechnician: false,
+        isFromSpecialist: false,
         status: ExpenseClaimStatus.PENDING,
         history: [step('SUBMITTED', actor, 'ADMIN', items, dto.note)],
       },
@@ -448,16 +448,16 @@ export class OrderExpenseClaimService {
   }
 
   /**
-   * Auto-approval: costs that have waited an hour in the admin's queue (PENDING), on an order whose provider has
+   * Auto-approval: costs that have waited an hour in the admin's queue (PENDING), on an order whose partner has
    * auto-approval turned on, are approved as written. The hour counts from when they reached the admin (a
-   * technician's costs reach the admin when the provider accepts them). A claim that cannot be approved (over the
+   * specialist's costs reach the admin when the partner accepts them). A claim that cannot be approved (over the
    * bill) is left for an admin.
    */
   async autoApproveDue(now = new Date()) {
     const claims = await this.prisma.orderExpenseClaim.findMany({
       where: {
         status: ExpenseClaimStatus.PENDING,
-        order: { provider: { autoApproveRequests: true } },
+        order: { partner: { autoApproveRequests: true } },
       },
       select: { id: true, items: true, history: true, createdAt: true },
       take: 100,
@@ -489,7 +489,7 @@ export class OrderExpenseClaimService {
 
   /**
    * The old "send costs" endpoint. Costs are now written in the Work Complete / Revision Done / Cancel form; after
-   * that only an admin adds a forgotten cost (approved at once). The provider / technician are told to ask one.
+   * that only an admin adds a forgotten cost (approved at once). The partner / specialist are told to ask one.
    */
   async submit(orderId: string, dto: SubmitExpenseClaimDto, actor: Actor) {
     if (reviewsCosts(actor.role))
@@ -498,7 +498,7 @@ export class OrderExpenseClaimService {
     const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
-        'Only the provider or technician of this order can send its costs',
+        'Only the partner or specialist of this order can send its costs',
       );
     throw new ForbiddenException(
       'Costs are added in the Work Complete form. To add a cost you forgot, ask an admin.',
@@ -529,7 +529,7 @@ export class OrderExpenseClaimService {
         id: true,
         orderId: true,
         status: true,
-        isFromTechnician: true,
+        isFromSpecialist: true,
         history: true,
         items: true,
       },
@@ -557,18 +557,18 @@ export class OrderExpenseClaimService {
     });
   }
 
-  /** The order's provider: accept the costs (changed as they see fit) and send them to an admin. */
-  async providerAccept(
+  /** The order's partner: accept the costs (changed as they see fit) and send them to an admin. */
+  async partnerAccept(
     claimId: string,
     dto: ApproveExpenseClaimDto,
     actor: Actor,
   ) {
     const { claim, order } = await this.loadClaim(claimId);
-    if (order.provider.userId !== actor.id)
+    if (order.partner.userId !== actor.id)
       throw new ForbiddenException(
-        'Only the provider of this order can review its costs',
+        'Only the partner of this order can review its costs',
       );
-    if (claim.status !== ExpenseClaimStatus.PROVIDER_REVIEW)
+    if (claim.status !== ExpenseClaimStatus.PARTNER_REVIEW)
       throw new ConflictException('These costs are not waiting for you');
 
     const items = cleanItems(dto.items);
@@ -579,62 +579,62 @@ export class OrderExpenseClaimService {
 
     const moved = await this.moveClaim(
       claimId,
-      ExpenseClaimStatus.PROVIDER_REVIEW,
+      ExpenseClaimStatus.PARTNER_REVIEW,
       {
         status: ExpenseClaimStatus.PENDING,
         items,
         claimedTotal: total,
-        providerNote: dto.note?.trim() || null,
+        partnerNote: dto.note?.trim() || null,
         history: withStep(
           claim.history,
-          step('PROVIDER_ACCEPTED', actor, 'PROVIDER', items, dto.note),
+          step('PARTNER_ACCEPTED', actor, 'PARTNER', items, dto.note),
         ),
       },
     );
     void this.alerts?.expenseClaimCreated(claimId);
     void this.notifier?.notifyOrder(claim.orderId, {
-      to: ['TECHNICIAN', 'COUNSELOR'],
+      to: ['SPECIALIST', 'COUNSELOR'],
       text: `খরচের হিসাব অ্যাডমিনের কাছে পাঠানো হয়েছে ৳${total}`,
-      body: 'প্রোভাইডার খরচ অনুমোদন করেছেন।',
+      body: 'পার্টনার খরচ অনুমোদন করেছেন।',
       exceptUserId: actor.id,
     });
     return moved;
   }
 
-  /** The order's provider: send the technician's costs back to them, with a note on what to fix. */
-  async providerReturn(
+  /** The order's partner: send the specialist's costs back to them, with a note on what to fix. */
+  async partnerReturn(
     claimId: string,
     note: string | undefined,
     actor: Actor,
   ) {
     const { claim, order } = await this.loadClaim(claimId);
-    if (order.provider.userId !== actor.id)
+    if (order.partner.userId !== actor.id)
       throw new ForbiddenException(
-        'Only the provider of this order can review its costs',
+        'Only the partner of this order can review its costs',
       );
-    if (claim.status !== ExpenseClaimStatus.PROVIDER_REVIEW)
+    if (claim.status !== ExpenseClaimStatus.PARTNER_REVIEW)
       throw new ConflictException('These costs are not waiting for you');
-    if (!claim.isFromTechnician)
+    if (!claim.isFromSpecialist)
       throw new BadRequestException(
         'You sent these costs yourself: change them and send them again',
       );
-    if (!order.technician)
+    if (!order.specialist)
       throw new BadRequestException(
-        'This order has no technician now to send the costs back to',
+        'This order has no specialist now to send the costs back to',
       );
 
     const returned = await this.moveClaim(
       claimId,
-      ExpenseClaimStatus.PROVIDER_REVIEW,
+      ExpenseClaimStatus.PARTNER_REVIEW,
       {
-        status: ExpenseClaimStatus.RETURNED_TO_TECHNICIAN,
-        providerNote: note?.trim() || null,
+        status: ExpenseClaimStatus.RETURNED_TO_SPECIALIST,
+        partnerNote: note?.trim() || null,
         history: withStep(
           claim.history,
           step(
-            'PROVIDER_RETURNED',
+            'PARTNER_RETURNED',
             actor,
-            'PROVIDER',
+            'PARTNER',
             claim.items as ClaimStep['items'],
             note,
           ),
@@ -642,24 +642,24 @@ export class OrderExpenseClaimService {
       },
     );
     void this.notifier?.notifyOrder(claim.orderId, {
-      to: ['TECHNICIAN'],
+      to: ['SPECIALIST'],
       text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
       body: note?.trim()
-        ? `প্রোভাইডারের নোট: ${note.trim()}`
+        ? `পার্টনারের নোট: ${note.trim()}`
         : 'ঠিক করে আবার পাঠান।',
       exceptUserId: actor.id,
     });
     return returned;
   }
 
-  /** The order's technician: change the costs the provider sent back and send them to the provider again. */
+  /** The order's specialist: change the costs the partner sent back and send them to the partner again. */
   async resubmit(claimId: string, dto: SubmitExpenseClaimDto, actor: Actor) {
     const { claim, order } = await this.loadClaim(claimId);
-    if (order.technician?.userId !== actor.id)
+    if (order.specialist?.userId !== actor.id)
       throw new ForbiddenException(
-        'Only the technician of this order can send these costs again',
+        'Only the specialist of this order can send these costs again',
       );
-    if (claim.status !== ExpenseClaimStatus.RETURNED_TO_TECHNICIAN)
+    if (claim.status !== ExpenseClaimStatus.RETURNED_TO_SPECIALIST)
       throw new ConflictException('These costs were not sent back to you');
 
     const items = cleanItems(dto.items);
@@ -670,27 +670,27 @@ export class OrderExpenseClaimService {
 
     const resent = await this.moveClaim(
       claimId,
-      ExpenseClaimStatus.RETURNED_TO_TECHNICIAN,
+      ExpenseClaimStatus.RETURNED_TO_SPECIALIST,
       {
-        status: ExpenseClaimStatus.PROVIDER_REVIEW,
+        status: ExpenseClaimStatus.PARTNER_REVIEW,
         items,
         claimedTotal: total,
         history: withStep(
           claim.history,
-          step('RESUBMITTED', actor, 'TECHNICIAN', items),
+          step('RESUBMITTED', actor, 'SPECIALIST', items),
         ),
       },
     );
     void this.notifier?.notifyOrder(claim.orderId, {
-      to: ['PROVIDER'],
+      to: ['PARTNER'],
       text: `খরচের হিসাব আবার পাঠানো হয়েছে ৳${total}`,
-      body: 'টেকনিশিয়ান খরচ ঠিক করে পাঠিয়েছেন।',
+      body: 'স্পেশালিস্ট খরচ ঠিক করে পাঠিয়েছেন।',
       exceptUserId: actor.id,
     });
     return resent;
   }
 
-  /** The order's provider and technician, and staff. The customer never sees the provider's costs. */
+  /** The order's partner and specialist, and staff. The client never sees the partner's costs. */
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     const isWorkingOnOrder = isWorkingPartner(order, actor);
@@ -722,7 +722,7 @@ export class OrderExpenseClaimService {
       { totalPrice, commissionRate: Number(order.commissionRate) },
       earlierCosts + approvedTotal,
     );
-    // Cash (or a job closed without a payment record): the commission was taken into the provider's due.
+    // Cash (or a job closed without a payment record): the commission was taken into the partner's due.
     // Online: since online money reaches the wallet (a WalletCredit), its commission leaves the wallet too.
     // An online job settled before that only had the platform keep the commission, so only the order changes.
     const paymentMode = order.paymentAndTip?.paymentMode;
@@ -762,14 +762,14 @@ export class OrderExpenseClaimService {
 
       const refund = commissionBefore - commissionAfter;
       if (wasChargedToWallet && refund !== 0) {
-        const wallet = await tx.providerProfile.update({
-          where: { id: order.providerId },
+        const wallet = await tx.partnerProfile.update({
+          where: { id: order.partnerId },
           data: { walletBalance: { increment: refund } },
           select: { walletBalance: true },
         });
         const isNegative = Number(wallet.walletBalance) < 0;
-        await tx.providerProfile.update({
-          where: { id: order.providerId },
+        await tx.partnerProfile.update({
+          where: { id: order.partnerId },
           data: { isBlockedForNegative: isNegative, isAvailable: !isNegative },
         });
 
@@ -780,7 +780,7 @@ export class OrderExpenseClaimService {
           const clearing = await tx.walletCredit.findFirst({
             where: {
               orderId: order.id,
-              providerId: order.providerId,
+              partnerId: order.partnerId,
               availableAt: { gt: new Date() },
             },
             orderBy: { availableAt: 'desc' },
@@ -798,7 +798,7 @@ export class OrderExpenseClaimService {
     });
     void this.alerts?.answered('EXPENSE', claimId, order.id);
     void this.notifier?.notifyOrder(order.id, {
-      to: ['PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: `খরচ অনুমোদিত ৳${approvedTotal}`,
       body: dto.note?.trim()
         ? `অ্যাডমিনের নোট: ${dto.note.trim()}`
@@ -809,8 +809,8 @@ export class OrderExpenseClaimService {
   }
 
   /**
-   * Admin (guarded in the controller): send it back to the provider, with a note and, if given, the amounts the
-   * admin thinks are right. The provider fixes it and accepts again, or passes it back to the technician.
+   * Admin (guarded in the controller): send it back to the partner, with a note and, if given, the amounts the
+   * admin thinks are right. The partner fixes it and accepts again, or passes it back to the specialist.
    */
   async reject(claimId: string, dto: RejectExpenseClaimDto, actor: Actor) {
     const { claim, order } = await this.loadClaim(claimId);
@@ -823,7 +823,7 @@ export class OrderExpenseClaimService {
     if (suggested) await this.assertWithinTotal(order, sumOf(suggested));
 
     const returned = await this.moveClaim(claimId, ExpenseClaimStatus.PENDING, {
-      status: ExpenseClaimStatus.PROVIDER_REVIEW,
+      status: ExpenseClaimStatus.PARTNER_REVIEW,
       ...(suggested
         ? { items: suggested, claimedTotal: sumOf(suggested) }
         : {}),
@@ -843,7 +843,7 @@ export class OrderExpenseClaimService {
     });
     void this.alerts?.answered('EXPENSE', claimId, order.id);
     void this.notifier?.notifyOrder(order.id, {
-      to: ['PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
       body: dto.note?.trim()
         ? `অ্যাডমিনের নোট: ${dto.note.trim()}`

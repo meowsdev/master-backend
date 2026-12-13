@@ -6,9 +6,9 @@ type Client = PrismaClient | Prisma.TransactionClient;
 export const CUSTOM_SUB_SERVICE_SLUG = 'custom';
 
 /**
- * The hidden "Custom" sub-service of a main service, created the first time a customer orders one. A customer's
+ * The hidden "Custom" sub-service of a main service, created the first time a client orders one. A client's
  * custom order hangs off it so the order lands in that main service's chat as a tab. It is never listed as a card
- * (the app draws its own Custom card) and has no variants: the provider quotes a price after the site visit.
+ * (the app draws its own Custom card) and has no variants: the partner quotes a price after the site visit.
  */
 export async function ensureCategoryCustomService(
   client: Client,
@@ -28,7 +28,7 @@ export async function ensureCategoryCustomService(
       name: 'Custom request',
       nameBn: 'কাস্টম রিকোয়েস্ট',
       description:
-        'Describe the problem; the provider visits and sends a price.',
+        'Describe the problem; the partner visits and sends a price.',
       isCustom: true,
       basePrice: 0,
       sortOrder: -1,

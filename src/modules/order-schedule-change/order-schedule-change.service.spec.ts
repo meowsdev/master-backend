@@ -9,25 +9,25 @@ import {
   SCHEDULE_AUTO_APPROVE_MS,
 } from './order-schedule-change.service';
 
-const CUSTOMER = {
-  id: 'customer-user',
-  role: 'CUSTOMER' as const,
+const CLIENT = {
+  id: 'client-user',
+  role: 'CLIENT' as const,
   name: 'Rahim',
 };
-const PROVIDER = {
-  id: 'provider-user',
-  role: 'PROVIDER' as const,
+const PARTNER = {
+  id: 'partner-user',
+  role: 'PARTNER' as const,
   name: 'Karim Service',
 };
-const TECHNICIAN = {
-  id: 'technician-user',
-  role: 'TECHNICIAN' as const,
+const SPECIALIST = {
+  id: 'specialist-user',
+  role: 'SPECIALIST' as const,
   name: 'Jamal',
 };
 const ADMIN = { id: 'admin-user', role: 'ADMIN' as const, name: 'Admin' };
 const OUTSIDER = {
   id: 'someone-else',
-  role: 'CUSTOMER' as const,
+  role: 'CLIENT' as const,
   name: 'Nobody',
 };
 
@@ -45,11 +45,11 @@ function build(
     id: 'o1',
     orderStatus: 'IN_PROGRESS',
     arrivedAt: null,
-    providerId: 'pp1',
+    partnerId: 'pp1',
     counselorId: 'counselor-user',
-    customer: { userId: CUSTOMER.id },
-    provider: { userId: PROVIDER.id },
-    technician: { userId: TECHNICIAN.id },
+    client: { userId: CLIENT.id },
+    partner: { userId: PARTNER.id },
+    specialist: { userId: SPECIALIST.id },
     bookingDetail: {
       scheduledDate: new Date('2026-12-12T00:00:00.000Z'),
       timeSlot: '10:00 AM - 12:00 PM',
@@ -59,8 +59,8 @@ function build(
   const stored: Record<string, unknown> = {
     id: 'sc1',
     orderId: 'o1',
-    requestedById: CUSTOMER.id,
-    approverSide: 'PROVIDER',
+    requestedById: CLIENT.id,
+    approverSide: 'PARTNER',
     state: 'PENDING',
     toDate: new Date(`${NEXT_DAY}T00:00:00.000Z`),
     toSlot: NEW_SLOT,
@@ -127,7 +127,7 @@ describe('asking for a new visit time', () => {
     expect(hourSlots.at(-1)).toBe('07:00 PM - 08:00 PM');
   });
 
-  it("the customer's change waits for the provider, with a three-hour clock", async () => {
+  it("the client's change waits for the partner, with a three-hour clock", async () => {
     const { service, prisma, notifier } = build();
     await service.request(
       'o1',
@@ -136,12 +136,12 @@ describe('asking for a new visit time', () => {
         timeSlot: NEW_SLOT,
         reason: ' বাসায় থাকব না ',
       },
-      CUSTOMER,
+      CLIENT,
     );
     const data = createdWith(prisma);
     expect(data).toMatchObject({
       state: 'PENDING',
-      approverSide: 'PROVIDER',
+      approverSide: 'PARTNER',
       toSlot: NEW_SLOT,
       reason: 'বাসায় থাকব না',
     });
@@ -151,15 +151,15 @@ describe('asking for a new visit time', () => {
     // Nothing moves until it is approved.
     expect(prisma.orderBookingDetail.updateMany).not.toHaveBeenCalled();
     expect(noticeOf(notifier)[0].to).toEqual([
-      'PROVIDER',
-      'TECHNICIAN',
+      'PARTNER',
+      'SPECIALIST',
       'COUNSELOR',
     ]);
     expect(noticeOf(notifier)[0].body).toContain('৩ ঘণ্টা');
   });
 
-  it("the provider's and the technician's change waits for the customer", async () => {
-    for (const worker of [PROVIDER, TECHNICIAN]) {
+  it("the partner's and the specialist's change waits for the client", async () => {
+    for (const worker of [PARTNER, SPECIALIST]) {
       const { service, prisma, notifier } = build();
       await service.request(
         'o1',
@@ -168,9 +168,9 @@ describe('asking for a new visit time', () => {
       );
       expect(createdWith(prisma)).toMatchObject({
         state: 'PENDING',
-        approverSide: 'CUSTOMER',
+        approverSide: 'CLIENT',
       });
-      expect(noticeOf(notifier)[0].to).toEqual(['CUSTOMER', 'COUNSELOR']);
+      expect(noticeOf(notifier)[0].to).toEqual(['CLIENT', 'COUNSELOR']);
     }
   });
 
@@ -194,24 +194,24 @@ describe('asking for a new visit time', () => {
       },
     });
     expect(noticeOf(notifier)[0].to).toEqual([
-      'CUSTOMER',
-      'PROVIDER',
-      'TECHNICIAN',
+      'CLIENT',
+      'PARTNER',
+      'SPECIALIST',
       'COUNSELOR',
     ]);
   });
 
-  it("a customer's change applies at once while no provider has the order", async () => {
+  it("a client's change applies at once while no partner has the order", async () => {
     const { service, prisma } = build({
       orderStatus: 'PENDING',
-      providerId: null,
-      provider: null,
-      technician: null,
+      partnerId: null,
+      partner: null,
+      specialist: null,
     });
     await service.request(
       'o1',
       { scheduledDate: NEXT_DAY, timeSlot: NEW_SLOT },
-      CUSTOMER,
+      CLIENT,
     );
     expect(createdWith(prisma)).toMatchObject({ state: 'APPROVED' });
     expect(prisma.orderBookingDetail.updateMany).toHaveBeenCalled();
@@ -234,21 +234,21 @@ describe('asking for a new visit time', () => {
       service.request(
         'o1',
         { scheduledDate: NEXT_DAY, timeSlot: '03:17 PM' },
-        CUSTOMER,
+        CLIENT,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       service.request(
         'o1',
         { scheduledDate: '2020-01-02', timeSlot: NEW_SLOT },
-        CUSTOMER,
+        CLIENT,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       service.request(
         'o1',
         { scheduledDate: '2026-12-12', timeSlot: '10:00 AM - 12:00 PM' },
-        CUSTOMER,
+        CLIENT,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -259,7 +259,7 @@ describe('asking for a new visit time', () => {
       arrived.service.request(
         'o1',
         { scheduledDate: NEXT_DAY, timeSlot: NEW_SLOT },
-        CUSTOMER,
+        CLIENT,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     const done = build({ orderStatus: 'COMPLETED' });
@@ -267,7 +267,7 @@ describe('asking for a new visit time', () => {
       done.service.request(
         'o1',
         { scheduledDate: NEXT_DAY, timeSlot: NEW_SLOT },
-        PROVIDER,
+        PARTNER,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -279,20 +279,20 @@ describe('asking for a new visit time', () => {
       service.request(
         'o1',
         { scheduledDate: NEXT_DAY, timeSlot: NEW_SLOT },
-        CUSTOMER,
+        CLIENT,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });
 
 describe('answering a waiting change', () => {
-  it('the provider approves a customer’s change and the order moves', async () => {
+  it('the partner approves a client’s change and the order moves', async () => {
     const { service, prisma, notifier } = build({}, {});
-    await service.respond('sc1', true, undefined, PROVIDER);
+    await service.respond('sc1', true, undefined, PARTNER);
     expect(answeredWith(prisma)).toMatchObject({
       state: 'APPROVED',
       isAutoApproved: false,
-      decidedById: PROVIDER.id,
+      decidedById: PARTNER.id,
     });
     expect(prisma.orderBookingDetail.updateMany).toHaveBeenCalledWith({
       where: { orderId: 'o1' },
@@ -306,7 +306,7 @@ describe('answering a waiting change', () => {
 
   it('a turned-down change leaves the visit time as it was', async () => {
     const { service, prisma, notifier } = build({}, {});
-    await service.respond('sc1', false, 'ওই সময়ে পারব না', PROVIDER);
+    await service.respond('sc1', false, 'ওই সময়ে পারব না', PARTNER);
     expect(answeredWith(prisma)).toMatchObject({
       state: 'REJECTED',
       decisionNote: 'ওই সময়ে পারব না',
@@ -329,7 +329,7 @@ describe('answering a waiting change', () => {
   it('the side that asked cannot approve its own change', async () => {
     const { service } = build({}, {});
     await expect(
-      service.respond('sc1', true, undefined, CUSTOMER),
+      service.respond('sc1', true, undefined, CLIENT),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -337,7 +337,7 @@ describe('answering a waiting change', () => {
     const { service, prisma } = build({}, {});
     prisma.orderScheduleChange.updateMany.mockResolvedValue({ count: 0 });
     await expect(
-      service.respond('sc1', true, undefined, PROVIDER),
+      service.respond('sc1', true, undefined, PARTNER),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });
@@ -368,7 +368,7 @@ describe('the three-hour clock', () => {
 
 /*
  * A digital order moves its delivery deadline, not a visit hour (owner, 2026-12-12): no time window is sent, the
- * customer is given three days to answer, and staff can still approve it at once.
+ * client is given three days to answer, and staff can still approve it at once.
  */
 describe('a digital order: moving the delivery deadline', () => {
   const digital = {
@@ -379,18 +379,18 @@ describe('a digital order: moving the delivery deadline', () => {
     },
   };
 
-  it("the provider's new deadline waits for the customer, with a three-day clock", async () => {
+  it("the partner's new deadline waits for the client, with a three-day clock", async () => {
     const { service, prisma, notifier } = build(digital);
     const before = Date.now();
     await service.request(
       'o1',
       { scheduledDate: NEXT_DAY, reason: 'আরও কিছু কাজ বাকি' },
-      PROVIDER,
+      PARTNER,
     );
     const data = createdWith(prisma);
     expect(data).toMatchObject({
       toSlot: '',
-      approverSide: 'CUSTOMER',
+      approverSide: 'CLIENT',
       state: 'PENDING',
     });
     const waitMs = (data.autoApproveAt as Date).getTime() - before;
@@ -410,14 +410,14 @@ describe('a digital order: moving the delivery deadline', () => {
   it('refuses a deadline that has already gone by', async () => {
     const { service } = build(digital);
     await expect(
-      service.request('o1', { scheduledDate: '2020-01-01' }, PROVIDER),
+      service.request('o1', { scheduledDate: '2020-01-01' }, PARTNER),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('a Home & Field order still needs its hour window', async () => {
     const { service } = build();
     await expect(
-      service.request('o1', { scheduledDate: NEXT_DAY }, CUSTOMER),
+      service.request('o1', { scheduledDate: NEXT_DAY }, CLIENT),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

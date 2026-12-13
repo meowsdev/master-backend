@@ -40,11 +40,11 @@ export const conversationAccessWhere = (
     : {
         id: conversationId,
         OR: [
-          { customerId: userId },
-          { customerUser: { id: userId } },
-          { customerProfile: { userId } },
+          { clientId: userId },
+          { clientUser: { id: userId } },
+          { clientProfile: { userId } },
           { counselorId: userId },
-          { providerId: userId },
+          { partnerId: userId },
           { participants: { some: { userId, isActive: true } } },
         ],
       };

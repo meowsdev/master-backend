@@ -43,7 +43,7 @@ interface Actor {
   role: UserRole;
 }
 
-/** The punctuality score and the admin's provider card look at this many days (same as the Level system). */
+/** The punctuality score and the admin's partner card look at this many days (same as the Level system). */
 export const PUNCTUALITY_WINDOW_DAYS = 60;
 /** The admin watch list looks at this many days. */
 const WATCH_WINDOW_DAYS = 30;
@@ -51,11 +51,11 @@ const WATCH_WINDOW_DAYS = 30;
 const ORDER_SELECT = {
   id: true,
   referenceCode: true,
-  providerId: true,
+  partnerId: true,
   ...TIMING_SELECT,
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
-  customer: { select: { userId: true } },
+  partner: { select: { userId: true } },
+  specialist: { select: { userId: true } },
+  client: { select: { userId: true } },
 } as const;
 
 type LoadedOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
@@ -65,7 +65,7 @@ const isWorker = (order: LoadedOrder, actor: Actor) =>
 const isHoldStaff = (actor: Actor) => isHoldStaffRole(actor.role);
 
 /**
- * On-time service (rules in timing-rules.ts): "arrived, work started", the customer's "did not come" and an admin's
+ * On-time service (rules in timing-rules.ts): "arrived, work started", the client's "did not come" and an admin's
  * decision on it, time extensions, and punctuality numbers for admins and the dispatch ranking.
  * Nothing here changes an order's status, price or payment.
  */
@@ -88,12 +88,12 @@ export class OrderTimingService {
     return user?.name ?? user?.username ?? null;
   }
 
-  /** The provider or technician presses "arrived, work started": the work deadline starts counting. */
+  /** The partner or specialist presses "arrived, work started": the work deadline starts counting. */
   async markArrived(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     if (!isWorker(order, actor))
       throw new ForbiddenException(
-        'Only the provider or technician of this order can mark arrival',
+        'Only the partner or specialist of this order can mark arrival',
       );
     const now = new Date();
     const timing = orderTiming(order, now);
@@ -139,9 +139,9 @@ export class OrderTimingService {
         },
       });
     });
-    // The customer is waiting for them, and the counselor watches the clock.
+    // The client is waiting for them, and the counselor watches the clock.
     await this.notifier.notifyOrder(order.id, {
-      to: ['CUSTOMER', 'COUNSELOR'],
+      to: ['CLIENT', 'COUNSELOR'],
       text:
         timing.arrivalLateMin > 0
           ? `${name} পৌঁছেছেন, কাজ শুরু (${timing.arrivalLateMin} মিনিট দেরিতে)`
@@ -151,12 +151,12 @@ export class OrderTimingService {
     return orderTiming({ ...order, arrivedAt: now, workMinutes }, now);
   }
 
-  /** The customer says the provider did not actually come. An admin looks into it (resolveArrivalDispute). */
+  /** The client says the partner did not actually come. An admin looks into it (resolveArrivalDispute). */
   async disputeArrival(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
-    if (order.customer.userId !== actor.id)
+    if (order.client.userId !== actor.id)
       throw new ForbiddenException(
-        'Only the customer of this order can say this',
+        'Only the client of this order can say this',
       );
     if (!order.arrivedAt)
       throw new BadRequestException('Arrival has not been marked');
@@ -175,14 +175,14 @@ export class OrderTimingService {
       data: { arrivalDisputedAt: new Date(), arrivalDisputeConfirmed: null },
     });
     await this.notifier.notifyOrder(order.id, {
-      to: ['COUNSELOR', 'PROVIDER', 'TECHNICIAN'],
-      text: 'কাস্টমার বলছেন প্রোভাইডার আসেননি',
+      to: ['COUNSELOR', 'PARTNER', 'SPECIALIST'],
+      text: 'ক্লায়েন্ট বলছেন পার্টনার আসেননি',
       exceptUserId: actor.id,
     });
     return { ok: true };
   }
 
-  /** An admin decides a "did not come" report. Confirmed counts heavily against the provider's punctuality. */
+  /** An admin decides a "did not come" report. Confirmed counts heavily against the partner's punctuality. */
   async resolveArrivalDispute(
     orderId: string,
     confirmed: boolean,
@@ -192,22 +192,22 @@ export class OrderTimingService {
       throw new ForbiddenException('Only an admin can decide this');
     const order = await this.loadOrder(orderId);
     if (!order.arrivalDisputedAt)
-      throw new BadRequestException('The customer has not reported this order');
+      throw new BadRequestException('The client has not reported this order');
     await this.prisma.order.update({
       where: { id: order.id },
       data: { arrivalDisputeConfirmed: confirmed },
     });
     await this.notifier.notifyOrder(order.id, {
-      to: ['CUSTOMER', 'PROVIDER', 'TECHNICIAN', 'COUNSELOR'],
+      to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: confirmed
-        ? 'অ্যাডমিন মেনে নিয়েছেন: প্রোভাইডার আসেননি'
+        ? 'অ্যাডমিন মেনে নিয়েছেন: পার্টনার আসেননি'
         : 'অ্যাডমিন রিপোর্টটি গ্রহণ করেননি',
       exceptUserId: actor.id,
     });
     return { ok: true };
   }
 
-  /** The provider / technician asks for more time, before the deadline passes. The customer answers. */
+  /** The partner / specialist asks for more time, before the deadline passes. The client answers. */
   async requestExtension(
     orderId: string,
     dto: RequestTimeExtensionDto,
@@ -216,13 +216,13 @@ export class OrderTimingService {
     const reason = dto.reason.trim();
     if (reason.length < 3)
       throw new BadRequestException('Write why more time is needed');
-    // The customer reads it.
+    // The client reads it.
     assertNoPhoneNumber(reason);
 
     const order = await this.loadOrder(orderId);
     if (!isWorker(order, actor))
       throw new ForbiddenException(
-        'Only the provider or technician of this order can ask for more time',
+        'Only the partner or specialist of this order can ask for more time',
       );
     if (!isRunningStatus(order.orderStatus) || order.completedAt)
       throw new BadRequestException('Only a running order can get more time');
@@ -261,7 +261,7 @@ export class OrderTimingService {
       )
     ) {
       throw new BadRequestException(
-        'The customer has not answered your last request yet',
+        'The client has not answered your last request yet',
       );
     }
     if (earlier.length >= MAX_EXTENSIONS_PER_KIND)
@@ -283,7 +283,7 @@ export class OrderTimingService {
       },
     });
     await this.notifier.notifyOrder(order.id, {
-      to: ['CUSTOMER', 'COUNSELOR'],
+      to: ['CLIENT', 'COUNSELOR'],
       text: `${isArrival ? 'আসতে' : 'কাজ শেষ করতে'} আরও ${dto.minutes} মিনিট সময় চাওয়া হয়েছে`,
       body: reason,
       exceptUserId: actor.id,
@@ -291,12 +291,12 @@ export class OrderTimingService {
     return created;
   }
 
-  /** The order's extension requests, newest first: for its customer, provider, technician and staff. */
+  /** The order's extension requests, newest first: for its client, partner, specialist and staff. */
   async listExtensions(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     if (
       !isWorker(order, actor) &&
-      order.customer.userId !== actor.id &&
+      order.client.userId !== actor.id &&
       !isOrderStaff(actor.role)
     ) {
       throw new ForbiddenException('You cannot see this order');
@@ -307,16 +307,16 @@ export class OrderTimingService {
     });
   }
 
-  /** The customer (or an admin) answers. Accepting moves the deadline by the asked minutes. */
+  /** The client (or an admin) answers. Accepting moves the deadline by the asked minutes. */
   async respondExtension(extensionId: string, accept: boolean, actor: Actor) {
     const extension = await this.prisma.orderTimeExtension.findUnique({
       where: { id: extensionId },
     });
     if (!extension) throw new NotFoundException('Request not found');
     const order = await this.loadOrder(extension.orderId);
-    if (order.customer.userId !== actor.id && !isHoldStaff(actor))
+    if (order.client.userId !== actor.id && !isHoldStaff(actor))
       throw new ForbiddenException(
-        'Only the customer of this order can answer',
+        'Only the client of this order can answer',
       );
     if (!isRunningStatus(order.orderStatus))
       throw new BadRequestException('This order is no longer running');
@@ -342,7 +342,7 @@ export class OrderTimingService {
       });
     });
     await this.notifier.notifyOrder(order.id, {
-      to: ['PROVIDER', 'TECHNICIAN'],
+      to: ['PARTNER', 'SPECIALIST'],
       text: accept
         ? `বাড়তি ${extension.minutes} মিনিট সময় দেওয়া হয়েছে`
         : 'বাড়তি সময়ের অনুরোধ গ্রহণ করা হয়নি',
@@ -351,7 +351,7 @@ export class OrderTimingService {
     return answered;
   }
 
-  /** Called every few minutes: requests the customer left unanswered are accepted. Returns how many. */
+  /** Called every few minutes: requests the client left unanswered are accepted. Returns how many. */
   async autoAcceptDue(now = new Date()): Promise<number> {
     const due = await this.prisma.orderTimeExtension.findMany({
       where: {
@@ -379,7 +379,7 @@ export class OrderTimingService {
     return accepted;
   }
 
-  /** Timed orders a provider took since `since`, with what punctuality needs. */
+  /** Timed orders a partner took since `since`, with what punctuality needs. */
   private timedOrders(where: Prisma.OrderWhereInput) {
     return this.prisma.order.findMany({
       where: {
@@ -391,7 +391,7 @@ export class OrderTimingService {
       select: {
         id: true,
         referenceCode: true,
-        providerId: true,
+        partnerId: true,
         ...TIMING_SELECT,
         timeExtensions: { select: { status: true } },
       },
@@ -399,36 +399,36 @@ export class OrderTimingService {
     });
   }
 
-  /** One provider's punctuality score (0-100) over the window, or null with nothing counted. For the dispatch ranking. */
-  async scoreFor(providerId: string): Promise<number | null> {
+  /** One partner's punctuality score (0-100) over the window, or null with nothing counted. For the dispatch ranking. */
+  async scoreFor(partnerId: string): Promise<number | null> {
     const since = new Date(Date.now() - PUNCTUALITY_WINDOW_DAYS * DAY_MS);
     const [orders, removed, misses] = await Promise.all([
-      this.timedOrders({ providerId, acceptedAt: { gte: since } }),
-      reassignedAway(this.prisma, since, providerId),
-      followUpMissesSince(this.prisma, since, providerId),
+      this.timedOrders({ partnerId, acceptedAt: { gte: since } }),
+      reassignedAway(this.prisma, since, partnerId),
+      followUpMissesSince(this.prisma, since, partnerId),
     ]);
     return punctualityStats(
       orders,
       new Date(),
-      removed.get(providerId) ?? [],
-      misses.get(providerId) ?? 0,
+      removed.get(partnerId) ?? [],
+      misses.get(partnerId) ?? 0,
     ).score;
   }
 
-  /** The admin's card on a provider (found by their account id): numbers over the window and the recent late orders. */
-  async providerReport(providerUserId: string) {
-    const profile = await this.prisma.providerProfile.findUnique({
-      where: { userId: providerUserId },
+  /** The admin's card on a partner (found by their account id): numbers over the window and the recent late orders. */
+  async partnerReport(partnerUserId: string) {
+    const profile = await this.prisma.partnerProfile.findUnique({
+      where: { userId: partnerUserId },
       select: { id: true },
     });
-    if (!profile) throw new NotFoundException('Provider not found');
-    const providerId = profile.id;
+    if (!profile) throw new NotFoundException('Partner not found');
+    const partnerId = profile.id;
     const now = new Date();
     const since = new Date(now.getTime() - PUNCTUALITY_WINDOW_DAYS * DAY_MS);
     const [orders, removed, misses] = await Promise.all([
-      this.timedOrders({ providerId, acceptedAt: { gte: since } }),
-      reassignedAway(this.prisma, since, providerId),
-      followUpMissesSince(this.prisma, since, providerId),
+      this.timedOrders({ partnerId, acceptedAt: { gte: since } }),
+      reassignedAway(this.prisma, since, partnerId),
+      followUpMissesSince(this.prisma, since, partnerId),
     ]);
     const late = orders
       .map((order) => ({ order, timing: orderTiming(order, now) }))
@@ -450,23 +450,23 @@ export class OrderTimingService {
         arrivalDisputeConfirmed: timing!.arrivalDisputeConfirmed,
         phase: timing!.phase,
       }));
-    const removedOrders = removed.get(providerId) ?? [];
+    const removedOrders = removed.get(partnerId) ?? [];
     return {
       windowDays: PUNCTUALITY_WINDOW_DAYS,
       ...punctualityStats(
         orders,
         now,
         removedOrders,
-        misses.get(providerId) ?? 0,
+        misses.get(partnerId) ?? 0,
       ),
       lateOrders: late,
-      // Orders an admin gave to someone else before this provider arrived (and how many of those were late).
+      // Orders an admin gave to someone else before this partner arrived (and how many of those were late).
       reassignedAway: removedOrders.length,
     };
   }
 
   /**
-   * Providers an admin should look at: in the last WATCH_WINDOW_DAYS, more than WATCH_LATE_ORDERS late orders, or a
+   * Partners an admin should look at: in the last WATCH_WINDOW_DAYS, more than WATCH_LATE_ORDERS late orders, or a
    * punctuality score under WATCH_SCORE_BELOW. Worst first. What to do (warn, give fewer orders, suspend) is the
    * admin's call.
    */
@@ -478,27 +478,27 @@ export class OrderTimingService {
       reassignedAway(this.prisma, since),
       followUpMissesSince(this.prisma, since),
     ]);
-    const byProvider = new Map<string, typeof orders>();
+    const byPartner = new Map<string, typeof orders>();
     for (const order of orders)
-      byProvider.set(order.providerId, [
-        ...(byProvider.get(order.providerId) ?? []),
+      byPartner.set(order.partnerId, [
+        ...(byPartner.get(order.partnerId) ?? []),
         order,
       ]);
-    // A provider whose only orders in the window were taken away for being late is on the list too.
-    for (const providerId of removed.keys())
-      if (!byProvider.has(providerId)) byProvider.set(providerId, []);
+    // A partner whose only orders in the window were taken away for being late is on the list too.
+    for (const partnerId of removed.keys())
+      if (!byPartner.has(partnerId)) byPartner.set(partnerId, []);
     // So is one who only missed follow-ups.
-    for (const providerId of misses.keys())
-      if (!byProvider.has(providerId)) byProvider.set(providerId, []);
+    for (const partnerId of misses.keys())
+      if (!byPartner.has(partnerId)) byPartner.set(partnerId, []);
 
-    const flagged = [...byProvider.entries()]
-      .map(([providerId, list]) => {
-        const removedOrders = removed.get(providerId) ?? [];
+    const flagged = [...byPartner.entries()]
+      .map(([partnerId, list]) => {
+        const removedOrders = removed.get(partnerId) ?? [];
         const stats = punctualityStats(
           list,
           now,
           removedOrders,
-          misses.get(providerId) ?? 0,
+          misses.get(partnerId) ?? 0,
         );
         const lateOrders =
           list.filter((order) => {
@@ -511,7 +511,7 @@ export class OrderTimingService {
           removedOrders.filter(
             (order) => order.arrivalLateMin > 0 || order.noShowConfirmed,
           ).length;
-        return { providerId, lateOrders, ...stats };
+        return { partnerId, lateOrders, ...stats };
       })
       .filter(
         (row) =>
@@ -520,25 +520,25 @@ export class OrderTimingService {
       );
     if (flagged.length === 0) return [];
 
-    const providers = await this.prisma.providerProfile.findMany({
-      where: { id: { in: flagged.map((row) => row.providerId) } },
+    const partners = await this.prisma.partnerProfile.findMany({
+      where: { id: { in: flagged.map((row) => row.partnerId) } },
       select: {
         id: true,
         companyName: true,
         user: { select: { id: true, name: true, username: true } },
       },
     });
-    const byId = new Map(providers.map((provider) => [provider.id, provider]));
+    const byId = new Map(partners.map((partner) => [partner.id, partner]));
     return flagged
       .map((row) => {
-        const provider = byId.get(row.providerId);
+        const partner = byId.get(row.partnerId);
         return {
           ...row,
-          userId: provider?.user.id ?? null,
+          userId: partner?.user.id ?? null,
           name:
-            provider?.companyName?.trim() ||
-            provider?.user.name ||
-            (provider?.user.username ? `@${provider.user.username}` : null),
+            partner?.companyName?.trim() ||
+            partner?.user.name ||
+            (partner?.user.username ? `@${partner.user.username}` : null),
         };
       })
       .sort(

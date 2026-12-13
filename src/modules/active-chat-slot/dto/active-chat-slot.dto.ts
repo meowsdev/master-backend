@@ -8,14 +8,14 @@ export class CreateActiveChatSlotDto {
     example: '6e7f4f75-d1dc-49eb-90ad-854d8fe363d0',
   })
   @IsUUID()
-  providerId!: string;
+  partnerId!: string;
 
   @ApiProperty({
     format: 'uuid',
     example: '87af2a7b-8d14-4f6e-a2d9-469d5f51855e',
   })
   @IsUUID()
-  customerId!: string;
+  clientId!: string;
 
   @ApiProperty({
     format: 'uuid',

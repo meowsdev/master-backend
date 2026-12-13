@@ -12,9 +12,9 @@ import {
 import { assertServiceAvailable } from '../../common/load-profile';
 
 const ASSIGNABLE_ROLES: UserRole[] = [
-  UserRole.PROVIDER,
+  UserRole.PARTNER,
   UserRole.COUNSELOR,
-  UserRole.TECHNICIAN,
+  UserRole.SPECIALIST,
   UserRole.SUPPORT,
 ];
 
@@ -205,9 +205,9 @@ export class ServiceAssigneeService {
         id: true,
         role: true,
         status: true,
-        // Someone who applied to be a provider still has the customer role until an admin approves them; their
+        // Someone who applied to be a partner still has the client role until an admin approves them; their
         // verification form asks for their skills, so they may set them (owner, 2026-12-12).
-        providerProfile: { select: { id: true } },
+        partnerProfile: { select: { id: true } },
       },
     });
 
@@ -215,7 +215,7 @@ export class ServiceAssigneeService {
       throw new BadRequestException('Assignable user is not active');
     }
 
-    if (!ASSIGNABLE_ROLES.includes(user.role) && !user.providerProfile) {
+    if (!ASSIGNABLE_ROLES.includes(user.role) && !user.partnerProfile) {
       throw new BadRequestException('User role cannot be assigned to service');
     }
   }

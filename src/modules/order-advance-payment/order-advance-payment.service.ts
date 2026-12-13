@@ -16,18 +16,18 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentGateway } from '../order-completion/payment-gateway';
 import { PayAdvanceDto } from './dto/pay-advance.dto';
-import { creditOnlineMoney } from '../provider-wallet/wallet-ledger';
+import { creditOnlineMoney } from '../partner-wallet/wallet-ledger';
 import {
   ORDER_EVERYONE,
   OrderNotifierService,
 } from '../notifications/order-notifier.service';
 
 /**
- * When the customer may still pay on an order: once a provider took the job, and on an order already marked
+ * When the client may still pay on an order: once a partner took the job, and on an order already marked
  * Complete that nevertheless still owes.
  *
- * That last case exists because the admin's status box used to complete an order without taking the customer's
- * payment, leaving a bill nobody could settle: the customer's due card refused it and so did this service. It is
+ * That last case exists because the admin's status box used to complete an order without taking the client's
+ * payment, leaving a bill nobody could settle: the client's due card refused it and so did this service. It is
  * refused at the source now ("complete means paid", owner 2026-12-13), but the orders already in that state must
  * still be payable. It opens nothing new: a properly completed order owes 0, and a payment must be at least ৳1
  * and never more than the due, so there is nothing to pay on one.
@@ -41,7 +41,7 @@ const PAYABLE_STATUSES: OrderStatus[] = [
 ];
 
 const NOT_PAYABLE_MESSAGE =
-  'This order cannot be paid for right now: it is payable once a provider has accepted it, and until the bill is settled';
+  'This order cannot be paid for right now: it is payable once a partner has accepted it, and until the bill is settled';
 
 @Injectable()
 export class OrderAdvancePaymentService {
@@ -52,7 +52,7 @@ export class OrderAdvancePaymentService {
   ) {}
 
   /**
-   * The customer pays part of the bill early, before the work starts or in the middle of it.
+   * The client pays part of the bill early, before the work starts or in the middle of it.
    * It lowers the order's due, so the final payment asks only for what is left.
    */
   async pay(
@@ -68,13 +68,13 @@ export class OrderAdvancePaymentService {
         totalPrice: true,
         dueAmount: true,
         advancePaid: true,
-        providerId: true,
-        customer: { select: { userId: true } },
+        partnerId: true,
+        client: { select: { userId: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (order.customer.userId !== actor.id)
-      throw new ForbiddenException('Only the customer of this order can pay');
+    if (order.client.userId !== actor.id)
+      throw new ForbiddenException('Only the client of this order can pay');
     if (!PAYABLE_STATUSES.includes(order.orderStatus)) {
       throw new BadRequestException(NOT_PAYABLE_MESSAGE);
     }
@@ -103,7 +103,7 @@ export class OrderAdvancePaymentService {
   }
 
   /**
-   * The customer sent the money to the company's bKash by hand and an office person checked it (see the
+   * The client sent the money to the company's bKash by hand and an office person checked it (see the
    * manual-payment module). The order is re-read, so the amount is checked against the due as it is now.
    */
   async confirmManualAdvance(
@@ -119,8 +119,8 @@ export class OrderAdvancePaymentService {
         totalPrice: true,
         dueAmount: true,
         advancePaid: true,
-        providerId: true,
-        customer: { select: { userId: true } },
+        partnerId: true,
+        client: { select: { userId: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -149,7 +149,7 @@ export class OrderAdvancePaymentService {
       totalPrice: unknown;
       dueAmount: unknown;
       advancePaid: unknown;
-      providerId?: string | null;
+      partnerId?: string | null;
     },
     payAmount: number,
     method: PaymentMode,
@@ -192,17 +192,17 @@ export class OrderAdvancePaymentService {
       });
 
       /*
-       * Money that arrives on an order already marked Complete has to reach the provider here.
+       * Money that arrives on an order already marked Complete has to reach the partner here.
        *
        * On a normal order the settlement credits every online payment at once (finishOrder sums the advances
        * and calls creditOnlineMoney). An order completed from the admin's status box was never settled that
        * way, so a payment made afterwards would otherwise sit in the company's account and never show in the
-       * provider's wallet. The commission was already taken when the order was completed, so none is taken
-       * again: the whole amount is the provider's, and it clears like any other online credit.
+       * partner's wallet. The commission was already taken when the order was completed, so none is taken
+       * again: the whole amount is the partner's, and it clears like any other online credit.
        */
-      if (order.orderStatus === OrderStatus.COMPLETED && order.providerId) {
+      if (order.orderStatus === OrderStatus.COMPLETED && order.partnerId) {
         await creditOnlineMoney(tx, {
-          providerId: order.providerId,
+          partnerId: order.partnerId,
           orderId,
           onlineAmount: payAmount,
           commission: 0,
@@ -216,7 +216,7 @@ export class OrderAdvancePaymentService {
     });
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
-      text: `কাস্টমার ৳${payAmount} পেমেন্ট করেছেন`,
+      text: `ক্লায়েন্ট ৳${payAmount} পেমেন্ট করেছেন`,
       body: remaining > 0 ? `বাকি ৳${remaining}` : 'পুরো বিল পরিশোধ হয়েছে।',
       ...(exceptUserId ? { exceptUserId } : {}),
     });

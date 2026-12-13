@@ -1,10 +1,10 @@
-import { ProviderLevel } from '@prisma/client';
+import { PartnerLevel } from '@prisma/client';
 
 /**
- * Who gets a new order first. Every eligible provider (right area, right service, active) gets a dispatch score of
+ * Who gets a new order first. Every eligible partner (right area, right service, active) gets a dispatch score of
  * 0-100 from nine factors, each turned into 0..1 below and counted as much as the admin's weight for it (0-10).
  * score = 100 × Σ(weight × factor) ÷ Σ weight. A factor with no data yet counts as middling (0.5), so a new
- * provider is neither punished nor favoured for missing numbers (the newcomer factor is what favours them).
+ * partner is neither punished nor favoured for missing numbers (the newcomer factor is what favours them).
  *
  * - responseRate: of the offers in the last 60 days, the share answered (accepted or declined) in time.
  * - responseSpeed: how fast they answer: an instant answer is 1, using the whole offer window is 0.
@@ -14,7 +14,7 @@ import { ProviderLevel } from '@prisma/client';
  * - level: Level 0 → Top Rated.
  * - experience: completed orders, full marks from EXPERIENCE_FULL_AT.
  * - workload: fewer running orders score higher, so work is spread out instead of piling on a few.
- * - newcomer: a lift for providers with fewer than NEWCOMER_UNTIL completed orders, so new ones get a start.
+ * - newcomer: a lift for partners with fewer than NEWCOMER_UNTIL completed orders, so new ones get a start.
  * - punctuality: on time to arrive and to finish, last 60 days (order-timing/timing-rules.ts punctualityStats).
  */
 export const RANKING_FACTORS = [
@@ -98,14 +98,14 @@ export const RANKING_PRESETS: Record<
   },
 };
 
-/** A provider's stored numbers (ProviderDispatchStats). null = no data yet. */
-export interface ProviderRankingStats {
+/** A partner's stored numbers (PartnerDispatchStats). null = no data yet. */
+export interface PartnerRankingStats {
   responseRate: number | null;
   avgResponseSeconds: number | null;
   successScore: number | null;
   rating: number | null;
   behaviour: number;
-  level: ProviderLevel;
+  level: PartnerLevel;
   completedOrders: number;
   activeOrders: number;
   /** 0-100; null before any timed order. */
@@ -114,16 +114,16 @@ export interface ProviderRankingStats {
 
 const NO_DATA = 0.5;
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-const LEVEL_VALUE: Record<ProviderLevel, number> = {
+const LEVEL_VALUE: Record<PartnerLevel, number> = {
   LEVEL_0: 0,
   LEVEL_1: 1 / 3,
   LEVEL_2: 2 / 3,
   TOP_RATED: 1,
 };
 
-/** Each factor of one provider as 0..1. */
+/** Each factor of one partner as 0..1. */
 export function factorValues(
-  stats: ProviderRankingStats,
+  stats: PartnerRankingStats,
   offerSeconds: number,
 ): Record<RankingFactor, number> {
   return {
@@ -153,7 +153,7 @@ export function factorValues(
 
 /** The 0-100 score and how many points each factor gave (for the admin's preview). All weights 0 = everyone 50. */
 export function dispatchScore(
-  stats: ProviderRankingStats,
+  stats: PartnerRankingStats,
   weights: RankingWeights,
   offerSeconds: number,
 ) {
@@ -191,21 +191,21 @@ export function behaviourScore(
 
 /**
  * Orders candidate ids by score, best first. Equal scores keep the order they came in (the old rating order), so a
- * provider with no stats row yet is ranked as if every factor were middling, never dropped.
+ * partner with no stats row yet is ranked as if every factor were middling, never dropped.
  */
-export function rankProviders(
+export function rankPartners(
   candidateIds: string[],
-  statsById: Map<string, ProviderRankingStats>,
+  statsById: Map<string, PartnerRankingStats>,
   weights: RankingWeights,
   offerSeconds: number,
 ): string[] {
-  const blank: ProviderRankingStats = {
+  const blank: PartnerRankingStats = {
     responseRate: null,
     avgResponseSeconds: null,
     successScore: null,
     rating: null,
     behaviour: 100,
-    level: ProviderLevel.LEVEL_0,
+    level: PartnerLevel.LEVEL_0,
     completedOrders: 0,
     activeOrders: 0,
     punctuality: null,

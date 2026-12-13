@@ -2,26 +2,26 @@ import { ForbiddenException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PublicProfileService } from './public-profile.service';
 
-const provider = {
+const partner = {
   id: 'p-user',
   name: 'Rahim',
   username: null,
   profilePhoto: null,
-  role: UserRole.PROVIDER,
+  role: UserRole.PARTNER,
   districtId: 1,
   upazilaId: 2,
-  providerProfile: { id: 'p-prof', rating: 4.5, companyName: null, level: 'TOP_RATED' },
-  customerProfile: null,
+  partnerProfile: { id: 'p-prof', rating: 4.5, companyName: null, level: 'TOP_RATED' },
+  clientProfile: null,
 };
 
 function makePrisma(sharedOrder: boolean) {
   return {
-    user: { findUnique: jest.fn().mockResolvedValue(provider) },
+    user: { findUnique: jest.fn().mockResolvedValue(partner) },
     order: {
       findFirst: jest.fn().mockResolvedValue(sharedOrder ? { id: 'o1' } : null),
       count: jest.fn().mockResolvedValue(3),
     },
-    providerReview: {
+    partnerReview: {
       count: jest.fn().mockResolvedValue(1),
       findMany: jest.fn().mockResolvedValue([]),
     },
@@ -37,38 +37,38 @@ function makePrisma(sharedOrder: boolean) {
         },
       ]),
     },
-    providerServiceArea: {
+    partnerServiceArea: {
       findMany: jest.fn().mockResolvedValue([{ districtId: 1, upazilaId: 2 }]),
     },
   };
 }
 
 describe('PublicProfileService', () => {
-  it('refuses a customer who shares no order with the provider', async () => {
+  it('refuses a client who shares no order with the partner', async () => {
     const service = new PublicProfileService(makePrisma(false) as never);
     await expect(
-      service.get({ id: 'c-user', role: UserRole.CUSTOMER }, 'p-user'),
+      service.get({ id: 'c-user', role: UserRole.CLIENT }, 'p-user'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('shows services, areas and rating to someone in the same order, and only public reviews', async () => {
     const prisma = makePrisma(true);
     const profile = await new PublicProfileService(prisma as never).get(
-      { id: 'c-user', role: UserRole.CUSTOMER },
+      { id: 'c-user', role: UserRole.CLIENT },
       'p-user',
     );
     expect(profile.services).toHaveLength(1);
     expect(profile.areas).toEqual([{ districtId: 1, upazilaId: 2 }]);
-    // The customer sees which level of provider this is.
+    // The client sees which level of partner this is.
     expect(profile.level).toBe('TOP_RATED');
     expect(profile.stats).toMatchObject({
       rating: 4.5,
       count: 1,
       completedOrders: 3,
     });
-    expect(prisma.providerReview.count).toHaveBeenCalledWith({
+    expect(prisma.partnerReview.count).toHaveBeenCalledWith({
       // Hidden by an admin, or not published yet (blind review): not shown.
-      where: { providerId: 'p-prof', isPublic: true, publishedAt: { not: null } },
+      where: { partnerId: 'p-prof', isPublic: true, publishedAt: { not: null } },
     });
   });
 

@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { counselorMay } from '../modules/auth/counselor-permissions';
 import { UserRole } from '@prisma/client';
 
-/** Platform staff may see contact details; customers, providers and technicians never see each other's. */
+/** Platform staff may see contact details; clients, partners and specialists never see each other's. */
 const STAFF_ROLES: string[] = [
   UserRole.ADMIN,
   UserRole.MANAGER,
