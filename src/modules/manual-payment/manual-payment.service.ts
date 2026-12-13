@@ -204,8 +204,16 @@ export class ManualPaymentService {
 
     const due = Number(order.dueAmount);
     if (dto.purpose === 'ORDER_COMPLETION') {
+      /*
+       * An order completed from the admin's status box keeps its bill (it sets COMPLETED without touching
+       * dueAmount), so the customer's bKash send money for it has to be accepted here too — otherwise that
+       * bill can never be paid. It is refused at the source now ("complete means paid", owner 2026-12-13);
+       * this is for the orders already in that state. A properly completed order owes 0 and a manual payment
+       * is at least ৳1, so nothing new becomes payable. See isWaitingForOnlinePayment in order-completion.
+       */
       const isWaiting =
-        order.orderStatus === OrderStatus.IN_PROGRESS &&
+        (order.orderStatus === OrderStatus.IN_PROGRESS ||
+          (order.orderStatus === OrderStatus.COMPLETED && due > 0)) &&
         order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
         order.paymentAndTip?.confirmationStatus === ConfirmationStatus.PENDING;
       if (!isWaiting)

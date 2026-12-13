@@ -14,7 +14,7 @@ import { UserRole } from '@prisma/client';
 import { Auth } from './auth.decorator';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { RolesGuard } from '../guards/roles.guard';
-import { ROLES_KEY } from './roles.decorator';
+import { ROLES_KEY, Roles } from './roles.decorator';
 import { COUNSELOR_MAY_KEY } from '../counselor-permissions';
 
 const guardsOn = (target: object, key?: string) =>
@@ -24,13 +24,41 @@ const guardsOn = (target: object, key?: string) =>
   ) ?? []) as unknown[];
 
 describe('@Auth()', () => {
-  it('always puts JwtAuthGuard on, and nothing else when no role is named', () => {
+  /*
+   * Both guards, always, and JwtAuthGuard first: RolesGuard reads `request.user`, which JwtAuthGuard puts
+   * there. RolesGuard used to be left off when no role was named here, so a controller naming its roles route
+   * by route added `@UseGuards(RolesGuard)` itself — which, class decorators applying bottom-up, landed BEFORE
+   * JwtAuthGuard and refused everyone with "Access denied: User not authenticated". Eleven controllers were in
+   * that state. With no roles to check RolesGuard returns true at once, so it is free to have it everywhere.
+   */
+  it('signs the user in first, then checks the role, always in that order', () => {
     @Auth()
     @Controller()
     class PlainController {}
 
-    expect(guardsOn(PlainController)).toEqual([JwtAuthGuard]);
+    expect(guardsOn(PlainController)).toEqual([JwtAuthGuard, RolesGuard]);
     expect(Reflect.getMetadata(ROLES_KEY, PlainController)).toBeUndefined();
+  });
+
+  it('registers both guards when the roles are named route by route', () => {
+    @Auth()
+    @Controller('things')
+    class RoutesNameTheirOwnRoles {
+      @Roles(UserRole.ADMIN)
+      @Get()
+      list() {
+        return [];
+      }
+    }
+
+    // The order is what matters: the role check must not run before the user exists.
+    expect(guardsOn(RoutesNameTheirOwnRoles)).toEqual([
+      JwtAuthGuard,
+      RolesGuard,
+    ]);
+    expect(
+      Reflect.getMetadata(ROLES_KEY, RoutesNameTheirOwnRoles.prototype.list),
+    ).toEqual([UserRole.ADMIN]);
   });
 
   it('adds RolesGuard and the role list for a single role', () => {
@@ -70,13 +98,16 @@ describe('@Auth()', () => {
     ]);
   });
 
-  /* A counselor switch without a role list would leave RolesGuard off and the switch unread. */
-  it('still gates on roles when only counselor switches are given', () => {
+  /*
+   * A counselor switch with no role list: the guard is on, but RolesGuard passes everyone through when no role
+   * is required, so the switch alone still gates nothing. Name the roles it is an exception to.
+   */
+  it('keeps both guards when only counselor switches are given', () => {
     @Auth([], 'canHoldOrders')
     @Controller()
     class OnlyKeysController {}
 
-    expect(guardsOn(OnlyKeysController)).toEqual([JwtAuthGuard]);
+    expect(guardsOn(OnlyKeysController)).toEqual([JwtAuthGuard, RolesGuard]);
     expect(Reflect.getMetadata(COUNSELOR_MAY_KEY, OnlyKeysController)).toEqual([
       'canHoldOrders',
     ]);

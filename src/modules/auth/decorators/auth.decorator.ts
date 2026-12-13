@@ -28,9 +28,16 @@ export function Auth(
 ) {
   const required = Array.isArray(roles) ? roles : [roles];
   return applyDecorators(
-    // RolesGuard reads the metadata below; with no roles it passes everyone through, so it is only
-    // added when it has something to check.
-    UseGuards(JwtAuthGuard, ...(required.length > 0 ? [RolesGuard] : [])),
+    /*
+     * Both guards, always, and in this order: RolesGuard reads `request.user`, which JwtAuthGuard puts there.
+     *
+     * RolesGuard used to be added only when `Auth` itself named roles. A controller that instead names them
+     * route by route then had to add `@UseGuards(RolesGuard)` of its own, and because class decorators apply
+     * bottom-up that guard landed BEFORE JwtAuthGuard: it ran with no user and refused everyone with
+     * "Access denied: User not authenticated". Eleven controllers were in that state. With no roles to check
+     * RolesGuard returns true immediately, so adding it everywhere costs nothing and cannot be mis-ordered.
+     */
+    UseGuards(JwtAuthGuard, RolesGuard),
     ...(required.length > 0 ? [Roles(...required)] : []),
     ...(counselorKeys.length > 0 ? [CounselorMay(...counselorKeys)] : []),
     ApiBearerAuth('JWT-auth'),

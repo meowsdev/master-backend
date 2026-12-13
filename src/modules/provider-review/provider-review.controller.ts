@@ -10,11 +10,9 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
 import {
@@ -29,7 +27,6 @@ import { Auth } from '../auth/decorators/auth.decorator';
 // Every route names who may use it: before, any signed-in user could read every review with the people's private
 // details, change any review (stars, text, visibility) or delete it.
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('provider-review')
 export class ProviderReviewController {
   constructor(private readonly providerReviewService: ProviderReviewService) {}

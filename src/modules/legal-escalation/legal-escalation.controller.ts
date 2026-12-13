@@ -5,20 +5,17 @@ import {
   Param,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { LegalEscalationService } from './legal-escalation.service';
 import { CreateLegalEscalationDto } from './dto/create-legal-escalation.dto';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
 import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Legal Escalation')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('legal-escalation')
 export class LegalEscalationController {
   constructor(

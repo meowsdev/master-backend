@@ -22,7 +22,7 @@ type AuthenticatedRequest = Request & { user: { id: string } };
 
 /** Staff: orders no provider could take (area not covered), to follow up with the customer. */
 @ApiTags('Unserved order requests')
-@Auth(...ORDER_STAFF_ROLES)
+@Auth([...ORDER_STAFF_ROLES])
 @Controller('admin/unserved-order-requests')
 export class UnservedOrderRequestsController {
   constructor(private readonly requests: UnservedOrderRequestsService) {}

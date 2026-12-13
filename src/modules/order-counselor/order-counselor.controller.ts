@@ -10,12 +10,10 @@ import {
   Put,
   Query,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   HandoverOrderDto,
   SetCounselorPausedDto,
@@ -36,7 +34,6 @@ const ORDER_STAFF = [
 
 @ApiTags('Order counselors')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller()
 export class OrderCounselorController {
   constructor(

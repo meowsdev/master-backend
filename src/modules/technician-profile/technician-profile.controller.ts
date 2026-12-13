@@ -10,14 +10,12 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { ORDER_STAFF_ROLES, TECHNICIAN_MANAGER_ROLES } from '../auth/role-policy';
 import {
   AdminCreateTechnicianDto,
@@ -32,7 +30,6 @@ type AuthenticatedRequest = Request & { user: { id: string } };
 
 @ApiTags('Technician Profile')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('technician-profile')
 export class TechnicianProfileController {
   constructor(

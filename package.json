@@ -25,6 +25,7 @@
     "prisma:push": "prisma db push && npm run erd",
     "prisma:studio": "prisma studio",
     "erd": "node prisma/erd/generate-erd.js",
+    "audit:routes": "node scripts/audit-routes.js",
     "erd:check": "node prisma/erd/generate-erd.js --check",
     "prisma:reset": "prisma migrate reset",
     "migrate": "pnpm prisma migrate deploy",

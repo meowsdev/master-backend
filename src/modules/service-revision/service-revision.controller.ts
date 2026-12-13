@@ -10,13 +10,11 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   CreateServiceRevisionDto,
   PostRevisionFeedbackeDto,
@@ -28,7 +26,6 @@ import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Service Revision')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('service-revision')
 export class ServiceRevisionController {
   constructor(

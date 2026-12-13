@@ -3,14 +3,12 @@ import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { providerAccountWhere } from '../provider-kyc/kyc-rules';
 import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Admin')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('admin')
 export class AdminDirectoryController {
   constructor(private readonly prisma: PrismaService) {}

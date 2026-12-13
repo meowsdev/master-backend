@@ -16,16 +16,32 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentGateway } from '../order-completion/payment-gateway';
 import { PayAdvanceDto } from './dto/pay-advance.dto';
+import { creditOnlineMoney } from '../provider-wallet/wallet-ledger';
 import {
   ORDER_EVERYONE,
   OrderNotifierService,
 } from '../notifications/order-notifier.service';
 
-/** An advance makes sense once a provider took the job and until it is settled. */
-const ADVANCE_STATUSES: OrderStatus[] = [
+/**
+ * When the customer may still pay on an order: once a provider took the job, and on an order already marked
+ * Complete that nevertheless still owes.
+ *
+ * That last case exists because the admin's status box used to complete an order without taking the customer's
+ * payment, leaving a bill nobody could settle: the customer's due card refused it and so did this service. It is
+ * refused at the source now ("complete means paid", owner 2026-12-13), but the orders already in that state must
+ * still be payable. It opens nothing new: a properly completed order owes 0, and a payment must be at least ৳1
+ * and never more than the due, so there is nothing to pay on one.
+ *
+ * A PENDING order is still not payable: nobody is on the job yet.
+ */
+const PAYABLE_STATUSES: OrderStatus[] = [
   OrderStatus.ACCEPTED,
   OrderStatus.IN_PROGRESS,
+  OrderStatus.COMPLETED,
 ];
+
+const NOT_PAYABLE_MESSAGE =
+  'This order cannot be paid for right now: it is payable once a provider has accepted it, and until the bill is settled';
 
 @Injectable()
 export class OrderAdvancePaymentService {
@@ -52,16 +68,15 @@ export class OrderAdvancePaymentService {
         totalPrice: true,
         dueAmount: true,
         advancePaid: true,
+        providerId: true,
         customer: { select: { userId: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (order.customer.userId !== actor.id)
       throw new ForbiddenException('Only the customer of this order can pay');
-    if (!ADVANCE_STATUSES.includes(order.orderStatus)) {
-      throw new BadRequestException(
-        'An advance can be paid once a provider has accepted the order and before it is completed',
-      );
+    if (!PAYABLE_STATUSES.includes(order.orderStatus)) {
+      throw new BadRequestException(NOT_PAYABLE_MESSAGE);
     }
 
     const due = Number(order.dueAmount);
@@ -104,14 +119,13 @@ export class OrderAdvancePaymentService {
         totalPrice: true,
         dueAmount: true,
         advancePaid: true,
+        providerId: true,
         customer: { select: { userId: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (!ADVANCE_STATUSES.includes(order.orderStatus)) {
-      throw new BadRequestException(
-        'An advance can be paid once a provider has accepted the order and before it is completed',
-      );
+    if (!PAYABLE_STATUSES.includes(order.orderStatus)) {
+      throw new BadRequestException(NOT_PAYABLE_MESSAGE);
     }
     if (amount > Number(order.dueAmount)) {
       throw new BadRequestException(
@@ -135,6 +149,7 @@ export class OrderAdvancePaymentService {
       totalPrice: unknown;
       dueAmount: unknown;
       advancePaid: unknown;
+      providerId?: string | null;
     },
     payAmount: number,
     method: PaymentMode,
@@ -151,7 +166,7 @@ export class OrderAdvancePaymentService {
         where: {
           id: orderId,
           dueAmount: order.dueAmount as Prisma.Decimal,
-          orderStatus: { in: ADVANCE_STATUSES },
+          orderStatus: { in: PAYABLE_STATUSES },
         },
         data: {
           advancePaid: { increment: payAmount },
@@ -175,6 +190,25 @@ export class OrderAdvancePaymentService {
           dueAfter: remaining,
         },
       });
+
+      /*
+       * Money that arrives on an order already marked Complete has to reach the provider here.
+       *
+       * On a normal order the settlement credits every online payment at once (finishOrder sums the advances
+       * and calls creditOnlineMoney). An order completed from the admin's status box was never settled that
+       * way, so a payment made afterwards would otherwise sit in the company's account and never show in the
+       * provider's wallet. The commission was already taken when the order was completed, so none is taken
+       * again: the whole amount is the provider's, and it clears like any other online credit.
+       */
+      if (order.orderStatus === OrderStatus.COMPLETED && order.providerId) {
+        await creditOnlineMoney(tx, {
+          providerId: order.providerId,
+          orderId,
+          onlineAmount: payAmount,
+          commission: 0,
+        });
+      }
+
       return {
         advancePaid: Number(order.advancePaid) + payAmount,
         dueAmount: remaining,

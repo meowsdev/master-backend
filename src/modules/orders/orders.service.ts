@@ -830,6 +830,27 @@ export class OrdersService {
         orderMoveContext(order),
       );
 
+    /*
+     * Complete means the money is settled (owner, 2026-12-13).
+     *
+     * Every proper way of finishing an order goes through OrderCompletionService, which settles the bill and
+     * leaves nothing due. This method is the admin's status box, which only moves the status and takes the
+     * provider's commission — it says so on the button — so it was the one way an order could end up filed
+     * under Complete with the customer still owing money. Neither the office nor the customer could tell such
+     * an order from a finished one.
+     *
+     * Settle it first: the customer's Pay Now, or the provider's Work Complete with cash, which an admin
+     * approves (approveCompletionRequest). Both finish the order by themselves and never reach this line.
+     */
+    if (
+      data.orderStatus === OrderStatus.COMPLETED &&
+      Number(order.dueAmount) > 0
+    ) {
+      throw new ConflictException(
+        `এই অর্ডারের ৳${Number(order.dueAmount)} এখনো বাকি, তাই Complete করা যাবে না। আগে পেমেন্ট নিন (কাস্টমারের Pay Now), অথবা প্রোভাইডারের "কাজ শেষ" অনুরোধটি অনুমোদন করুন — তাতে অর্ডারটি নিজে থেকেই সম্পন্ন হবে।`,
+      );
+    }
+
     return this.prisma.$transaction(async (tx) => {
       // PERMANENT FIX: If order is being completed, close all associated pending revisions
       if (data.orderStatus === 'COMPLETED') {

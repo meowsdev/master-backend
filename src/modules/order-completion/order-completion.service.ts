@@ -158,7 +158,15 @@ export class OrderCompletionService {
         actor,
       );
     }
-    // The Work Complete note, in the status history like a cancel's reason (online: the customer still pays).
+    /*
+     * The Work Complete note, in the status history like a cancel's reason. "Waiting for the payment" is only
+     * true when the order really is waiting: a fully prepaid order settles inside completeWork and comes back
+     * CONFIRMED, so its note must not promise a payment that already happened.
+     */
+    const stillWaitingForPayment =
+      dto.paymentMode === 'ONLINE' &&
+      (result as { confirmationStatus?: ConfirmationStatus } | null)
+        ?.confirmationStatus !== ConfirmationStatus.CONFIRMED;
     const note = dto.note?.trim();
     if (note) {
       await this.prisma.orderStatusLog.create({
@@ -168,7 +176,7 @@ export class OrderCompletionService {
           changedByRole: actor.role,
           fromStatus: OrderStatus.IN_PROGRESS,
           toStatus: OrderStatus.COMPLETED,
-          reason: (dto.paymentMode === 'ONLINE'
+          reason: (stillWaitingForPayment
             ? `${note} (কাস্টমারের অনলাইন পেমেন্টের অপেক্ষায়)`
             : note
           ).slice(0, 500),
@@ -210,6 +218,27 @@ export class OrderCompletionService {
     return result;
   }
 
+  /**
+   * "The bill is already settled, so there is nothing to wait for."
+   *
+   * A customer may pay the whole bill in advance (order-advance-payment), which leaves the order with ৳0 due.
+   * Work Complete then used to put it in "waiting for the customer to pay online" anyway: a ৳0 payment card
+   * nobody can send, because a manual bKash payment is at least ৳1 (manual-payment.dto). No office person could
+   * ever approve it, so the order stayed Active for ever. Digital orders already close themselves in this case
+   * (owner, 2026-12-12); this is the same rule for Home & Field work.
+   *
+   * One taka still due and none of this applies: the order waits for the customer exactly as before.
+   */
+  private nothingLeftToPay(order: {
+    orderStatus: OrderStatus;
+    dueAmount: Prisma.Decimal | number;
+  }): boolean {
+    return (
+      order.orderStatus === OrderStatus.IN_PROGRESS &&
+      Number(order.dueAmount) <= 0
+    );
+  }
+
   /** What every completion needs, whoever does it (the worker now, or the admin approving it later). */
   private assertCompletable(
     order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
@@ -234,7 +263,15 @@ export class OrderCompletionService {
         'This order is in revision. Mark the revision as done instead.',
       );
     }
-    if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
+    /*
+     * Waiting for a payment of ৳0 is not a real wait (nothingLeftToPay): the bill is already paid and no
+     * payment can ever arrive, so an order left stuck that way is allowed to be completed. Any order with
+     * money still due is refused here exactly as before.
+     */
+    if (
+      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+      !this.nothingLeftToPay(order)
+    ) {
       throw new ConflictException(
         'Already waiting for the customer to pay online',
       );
@@ -438,6 +475,23 @@ export class OrderCompletionService {
           confirmationStatus: ConfirmationStatus.PENDING,
         },
       });
+      /*
+       * Nothing is left to pay, so the order finishes here instead of waiting for a payment that can never
+       * come. settleOnline claims the row that was just written and settles the order through the one path
+       * every online payment uses, so the money is handled identically: the advance the customer already paid
+       * is credited to the provider and the platform's commission is taken. Nothing is charged now.
+       */
+      if (this.nothingLeftToPay(order)) {
+        const settled = await this.settleOnline(order, PaymentMode.BKASH, 0);
+        void this.notifier?.notifyOrder(orderId, {
+          to: ORDER_EVERYONE,
+          text: 'অর্ডারটি সম্পন্ন হয়েছে',
+          body: 'পেমেন্ট আগেই করা ছিল, তাই কাজ শেষ হওয়ার সাথে সাথেই অর্ডারটি সম্পন্ন হলো।',
+          exceptUserId: actor.id,
+        });
+        return settled;
+      }
+
       void this.notifier?.notifyOrder(orderId, {
         to: ['CUSTOMER', 'COUNSELOR'],
         text: `কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
@@ -599,15 +653,41 @@ export class OrderCompletionService {
     }
   }
 
+  /**
+   * "Is this order still waiting for the customer's online payment?"
+   *
+   * Normally such an order is IN_PROGRESS with a PENDING online payment row. But an order completed from the
+   * admin's status box keeps its bill: the status box sets COMPLETED and takes the commission without ever
+   * touching dueAmount, so the bill it leaves behind was unpayable — the customer's "Accept & Pay" was refused
+   * here, and so was the office's approval of their bKash send money. It is refused at the source now
+   * ("complete means paid", owner 2026-12-13), but the orders already in that state must still be payable.
+   *
+   * Settling one of those is safe, and takes no second commission: finishOrder reads order.completedAt (which
+   * the status box stamped) as "settled once already", so it skips the order's commission, and
+   * handleCommissionBalance returns at once on the same flag. The money of this payment reaches the provider
+   * and nothing is charged twice.
+   *
+   * A properly completed order opens nothing new: its payment row is CONFIRMED, so settleOnline's claim of a
+   * PENDING row finds nothing and answers "This payment was already made" exactly as before.
+   */
+  private isWaitingForOnlinePayment(order: {
+    orderStatus: OrderStatus;
+    paymentAndTip?: { paymentMode: PaymentMode | null } | null;
+  }): boolean {
+    return (
+      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+      (order.orderStatus === OrderStatus.IN_PROGRESS ||
+        order.orderStatus === OrderStatus.COMPLETED)
+    );
+  }
+
   /** The customer's "Accept & Pay": charge the due amount plus tip, then complete the order. */
   async payOnline(orderId: string, dto: PayOnlineDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
 
     if (order.customer.userId !== actor.id)
       throw new ForbiddenException('Only the customer of this order can pay');
-    const awaitingPayment =
-      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE;
-    if (order.orderStatus !== OrderStatus.IN_PROGRESS || !awaitingPayment) {
+    if (!this.isWaitingForOnlinePayment(order)) {
       throw new BadRequestException(
         'This order is not waiting for an online payment',
       );
@@ -635,9 +715,7 @@ export class OrderCompletionService {
    */
   async confirmManualOnlinePayment(orderId: string, tipAmount: number) {
     const order = await this.loadOrder(orderId);
-    const awaitingPayment =
-      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE;
-    if (order.orderStatus !== OrderStatus.IN_PROGRESS || !awaitingPayment) {
+    if (!this.isWaitingForOnlinePayment(order)) {
       throw new BadRequestException(
         'This order is not waiting for an online payment',
       );

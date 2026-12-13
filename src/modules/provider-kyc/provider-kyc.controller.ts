@@ -11,7 +11,6 @@ import {
   Req,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
@@ -28,7 +27,6 @@ import { mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   AdminVerifyProviderKycDto,
   ApplyAsProviderDto,
@@ -49,7 +47,6 @@ import { Auth } from '../auth/decorators/auth.decorator';
  */
 @ApiTags('Provider KYC')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('provider-kyc')
 export class ProviderKycController {
   constructor(private readonly kyc: ProviderKycService) {}

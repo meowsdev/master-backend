@@ -9,13 +9,11 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   ApproveExpenseClaimDto,
   RejectExpenseClaimDto,
@@ -27,7 +25,6 @@ import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Expense Claims')
 @Auth()
-@UseGuards(RolesGuard)
 @Controller('orders')
 export class OrderExpenseClaimController {
   constructor(private readonly claims: OrderExpenseClaimService) {}

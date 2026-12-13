@@ -11,7 +11,6 @@ import { DueCashService } from './due-cash.service';
 import { DecideDueCashDto, PayDueCashDto } from './dto/due-cash.dto';
 import { ListWithdrawalsQuery, MarkWithdrawalPaidDto, RejectWithdrawalDto, RequestWithdrawalDto, SendDueReminderDto } from './dto/withdrawal.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import type { AuthenticatedRequest } from '../../common/actor';
 import { Auth } from '../auth/decorators/auth.decorator';
 
@@ -27,7 +26,6 @@ export class ProviderWalletController {
   ) {}
 
   @Get('me/earnings')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @ApiOperation({ summary: "The signed-in provider's earnings: totals, last 6 months and recent completed jobs" })
   earnings(@Req() req: AuthenticatedRequest) {
@@ -48,7 +46,6 @@ export class ProviderWalletController {
   }
 
   @Get('me/due-cash')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @ApiOperation({ summary: 'PROVIDER: the most they can pay in cash now, who it goes to, and cash payments waiting' })
   myDueCash(@Req() req: AuthenticatedRequest) {
@@ -56,7 +53,6 @@ export class ProviderWalletController {
   }
 
   @Get('me/due-payments')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @ApiOperation({ summary: 'PROVIDER: pay history: every due payment, cash and online, newest first' })
   myDuePayments(@Req() req: AuthenticatedRequest) {
@@ -64,7 +60,6 @@ export class ProviderWalletController {
   }
 
   @Post('me/pay-due-cash')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'PROVIDER: paid this much of the due in cash; it waits for the counselor of their latest cash order to accept' })
@@ -73,7 +68,6 @@ export class ProviderWalletController {
   }
 
   @Get('me/withdrawals')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @ApiOperation({ summary: "The signed-in provider's withdrawal requests, newest first" })
   myWithdrawals(@Req() req: AuthenticatedRequest) {
@@ -81,7 +75,6 @@ export class ProviderWalletController {
   }
 
   @Post('me/withdrawals')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @ApiOperation({ summary: 'Ask for wallet money to be sent to bKash, Nagad or a bank account; the amount is held at once' })
   requestWithdrawal(@Body() dto: RequestWithdrawalDto, @Req() req: AuthenticatedRequest) {
@@ -90,7 +83,6 @@ export class ProviderWalletController {
 
   @Post('me/withdrawals/:withdrawalId/cancel')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(RolesGuard)
   @Roles(UserRole.PROVIDER)
   @ApiOperation({ summary: 'Take back a pending withdrawal; the amount returns to the wallet' })
   cancelWithdrawal(@Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string, @Req() req: AuthenticatedRequest) {

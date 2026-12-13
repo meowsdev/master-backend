@@ -58,7 +58,11 @@ function build(
   const tx = {
     serviceRevision: { updateMany: jest.fn() },
     orderPaymentAndTip: {
-      upsert: jest.fn().mockResolvedValue({}),
+      // Prisma answers an upsert with the row it saved; the service reads its confirmationStatus back.
+      upsert: jest.fn(
+        ({ update }: { update: Record<string, unknown> }) =>
+          Promise.resolve({ orderId: 'order-1', ...update }),
+      ),
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
@@ -88,6 +92,7 @@ function build(
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({}),
     },
+    orderStatusLog: { create: jest.fn().mockResolvedValue({}) },
     user: { findUnique: jest.fn().mockResolvedValue({ name: 'Rahim' }) },
     $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
       callback(tx),
@@ -635,5 +640,169 @@ describe('completion notifications', () => {
       PROVIDER,
     );
     expect(noticeOf(notifier)[0].text).toBe('রিভিশনের কাজ শেষ হয়েছে');
+  });
+
+
+  /*
+   * A customer who paid the whole bill in advance leaves ৳0 due. Before this, Work Complete still parked the
+   * order in "waiting for the customer to pay online": a ৳0 payment card nobody could send, so the order
+   * stayed Active for ever.
+   */
+  describe('an order the customer already paid for in full', () => {
+    const prepaid = { dueAmount: 0, advancePaid: 2900 };
+
+    it('completes as soon as the provider finishes the work', async () => {
+      const { service, tx } = build(prepaid);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      expect(tx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            orderStatus: 'COMPLETED',
+            dueAmount: 0,
+            paymentStatus: 'PAID',
+          }),
+        }),
+      );
+    });
+
+    it('charges the customer nothing more', async () => {
+      const { service, gateway } = build(prepaid);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      expect(gateway.charge).not.toHaveBeenCalled();
+    });
+
+    it('frees an order already stuck waiting for a ৳0 payment', async () => {
+      const { service, tx } = build({
+        ...prepaid,
+        paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      });
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      expect(tx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ orderStatus: 'COMPLETED' }),
+        }),
+      );
+    });
+
+    it('completes only once, however many times it is sent', async () => {
+      const { service, tx } = build(prepaid);
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      tx.orderPaymentAndTip.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('does not promise a payment that already happened in the status note', async () => {
+      const { service, prisma } = build(prepaid);
+      await service.complete(
+        'order-1',
+        { paymentMode: 'ONLINE', note: 'ফ্যান ঠিক করা হয়েছে' },
+        PROVIDER,
+      );
+      const log = prisma.orderStatusLog.create.mock.calls[0]?.[0] as
+        | { data: { reason: string } }
+        | undefined;
+      expect(log?.data.reason).toBe('ফ্যান ঠিক করা হয়েছে');
+    });
+  });
+
+  /* The money still due must keep the old behaviour exactly: the order waits for the customer. */
+  describe('an order with money still due', () => {
+    it('still waits for the customer to pay online', async () => {
+      const { service, tx, prisma } = build({ dueAmount: 1, advancePaid: 2899 });
+      await service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER);
+      expect(tx.order.update).not.toHaveBeenCalled();
+      expect(prisma.orderPaymentAndTip.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({ confirmationStatus: 'PENDING' }),
+        }),
+      );
+    });
+
+    it('still refuses a second Work Complete while that payment is waiting', async () => {
+      const { service } = build({
+        dueAmount: 2900,
+        paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      });
+      await expect(
+        service.complete('order-1', { paymentMode: 'ONLINE' }, PROVIDER),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+});
+
+/*
+ * An order completed from the admin's status box keeps its bill: COMPLETED, money still due, the online
+ * payment row still PENDING. Before the fix the customer's "Accept & Pay" and the office's approval of their
+ * bKash send money were both refused with "This order is not waiting for an online payment", so that bill
+ * could never be paid. ("complete means paid", owner 2026-12-13.)
+ */
+describe('an order completed while money was still due', () => {
+  const stuck = {
+    orderStatus: 'COMPLETED',
+    completedAt: new Date('2026-12-13T08:26:35.819Z'),
+    totalPrice: 2500,
+    dueAmount: 2500,
+    adminCommission: 2000,
+    commissionRate: 100,
+    revisions: [],
+    paymentAndTip: {
+      paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      tipAmount: 0,
+    },
+  };
+
+  it('lets the customer pay it off', async () => {
+    const { service, tx } = build(stuck);
+    await service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER);
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ dueAmount: 0, paymentStatus: 'PAID' }),
+      }),
+    );
+  });
+
+  it('lets the office approve the bKash send money', async () => {
+    const { service, tx } = build(stuck);
+    await service.confirmManualOnlinePayment('order-1', 101);
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ dueAmount: 0, paymentStatus: 'PAID' }),
+      }),
+    );
+  });
+
+  it('pays the provider without taking the commission a second time', async () => {
+    const { service, tx, wallet } = build(stuck);
+    await service.payOnline('order-1', { method: 'BKASH', tipAmount: 101 }, CUSTOMER);
+    // Bill 2500 + tip 101 reaches the provider, clearing like any other online credit.
+    expect(tx.walletCredit.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ amount: 2601 }) }),
+    );
+    // The whole 2601 lands and nothing leaves: the ৳2,000 commission and the completed count were both
+    // taken when the status box completed the order. A second commission would make this 1601.
+    expect(wallet.balance).toBe(1000 + 2601);
+    expect(tx.providerProfile.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ totalCompletedOrders: { increment: 1 } }),
+      }),
+    );
+  });
+
+  it('refuses a second payment once it is settled', async () => {
+    const { service, tx } = build(stuck);
+    tx.orderPaymentAndTip.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('still refuses an order nobody has started', async () => {
+    const { service } = build({ ...stuck, orderStatus: 'PENDING' });
+    await expect(
+      service.payOnline('order-1', { method: 'BKASH' }, CUSTOMER),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

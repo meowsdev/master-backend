@@ -6,13 +6,11 @@ import {
   HttpStatus,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   AcceptProviderTermsDto,
   PublishProviderTermsDto,
@@ -39,7 +37,6 @@ export class ProviderTermsPublicController {
 }
 
 @Auth()
-@UseGuards(RolesGuard)
 @Controller()
 export class ProviderTermsController {
   constructor(private readonly terms: ProviderTermsService) {}
