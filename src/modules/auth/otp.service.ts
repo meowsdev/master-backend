@@ -10,8 +10,8 @@ import { RedisService } from '../../redis/redis.service';
 import { getOtpConfig } from './otp.config';
 import { OtpThrottledException } from './otp-throttled.exception';
 import { generateOtpCode, hashOtpCode } from './otp.util';
+import { DAY_MS } from '../../common/time';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const IP_WINDOW_SECONDS = 60 * 60;
 
 export interface OtpSendResult {

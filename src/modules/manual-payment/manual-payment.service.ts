@@ -24,6 +24,7 @@ import {
   ManualPaymentPurpose,
   SubmitManualPaymentDto,
 } from './dto/manual-payment.dto';
+import type { Actor } from '../../common/actor';
 
 /** The number shown while no settings row exists yet (the same default the migration writes). */
 export const DEFAULT_BKASH_NUMBER = '01844909222';
@@ -35,7 +36,6 @@ export const MANUAL_PAYMENT_STATUS = {
   REJECTED: 'REJECTED',
 } as const;
 
-type Actor = { id: string; role: UserRole };
 
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
 

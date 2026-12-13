@@ -13,6 +13,7 @@ import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { counselorMay } from '../auth/counselor-permissions';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
+import type { Actor } from '../../common/actor';
 
 /** An order still being worked on: it counts toward a counselor's load and keeps a counselor. Hold stays here. */
 export const RUNNING_ORDER_STATUSES: OrderStatus[] = [
@@ -27,7 +28,6 @@ export const COUNSELOR_ORDER_EVENT = 'counselor:order-assigned';
 
 export type CounselorAssignKind = 'AUTO' | 'OWN' | 'HANDOVER' | 'REBALANCE';
 
-type Actor = { id: string; role: UserRole | string };
 type Assignment = {
   orderId: string;
   referenceCode: string;

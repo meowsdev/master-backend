@@ -1,18 +1,41 @@
 import { BadRequestException } from '@nestjs/common';
-import { assertNoPhoneNumber, canSeeContactDetails, canSeeFullPhoneNumbers, containsPhoneNumber, maskPhoneNumber, protectContactDetails } from './contact-privacy';
+import {
+  assertNoPhoneNumber,
+  canSeeContactDetails,
+  canSeeFullPhoneNumbers,
+  containsPhoneNumber,
+  maskPhoneNumber,
+  protectContactDetails,
+} from './contact-privacy';
 
 describe('protectContactDetails', () => {
   const order = {
     id: 'o1',
     totalPrice: 2100,
-    customer: { id: 'c1', user: { id: 'u-customer', name: 'Alif', mobileNumber: '01711114585', email: 'a@x.com' } },
-    provider: { id: 'p1', user: { id: 'u-provider', name: 'Manik', mobileNumber: '01822222222' } },
+    customer: {
+      id: 'c1',
+      user: {
+        id: 'u-customer',
+        name: 'Alif',
+        mobileNumber: '01711114585',
+        email: 'a@x.com',
+      },
+    },
+    provider: {
+      id: 'p1',
+      user: { id: 'u-provider', name: 'Manik', mobileNumber: '01822222222' },
+    },
     technician: null,
   };
 
   it("masks the other side's number, drops their email, keeps names", () => {
     const seenByProvider = protectContactDetails(order, 'u-provider');
-    expect(seenByProvider.customer.user).toEqual({ id: 'u-customer', name: 'Alif', mobileNumber: '017****4585', maskedPhone: '017****4585' });
+    expect(seenByProvider.customer.user).toEqual({
+      id: 'u-customer',
+      name: 'Alif',
+      mobileNumber: '017****4585',
+      maskedPhone: '017****4585',
+    });
   });
 
   it("keeps the viewer's own number in full", () => {
@@ -28,12 +51,17 @@ describe('protectContactDetails', () => {
 
   it('never lets a full number or email reach a guest', () => {
     const seenByGuest = protectContactDetails([order], null);
-    expect(JSON.stringify(seenByGuest)).not.toMatch(/01711114585|01822222222|@x.com/);
+    expect(JSON.stringify(seenByGuest)).not.toMatch(
+      /01711114585|01822222222|@x.com/,
+    );
   });
 
   it('walks arrays and leaves dates alone', () => {
     const when = new Date();
-    const [first] = protectContactDetails([{ id: 'x', when, user: { id: 'y', mobileNumber: '01711112222' } }], 'z');
+    const [first] = protectContactDetails(
+      [{ id: 'x', when, user: { id: 'y', mobileNumber: '01711112222' } }],
+      'z',
+    );
     expect(first.when).toBe(when);
     expect(first.user.mobileNumber).toBe('017****2222');
   });
@@ -41,7 +69,14 @@ describe('protectContactDetails', () => {
   it('lets only an admin and counselors (fixed set, 2026-12-07) see full numbers', () => {
     expect(canSeeFullPhoneNumbers('ADMIN')).toBe(true);
     expect(canSeeFullPhoneNumbers('COUNSELOR')).toBe(true);
-    for (const role of ['MANAGER', 'SUPPORT', 'HR', 'CUSTOMER', 'PROVIDER', 'TECHNICIAN']) {
+    for (const role of [
+      'MANAGER',
+      'SUPPORT',
+      'HR',
+      'CUSTOMER',
+      'PROVIDER',
+      'TECHNICIAN',
+    ]) {
       expect(canSeeFullPhoneNumbers(role)).toBe(false);
     }
   });
@@ -56,7 +91,16 @@ describe('protectContactDetails', () => {
 });
 
 describe('containsPhoneNumber', () => {
-  it.each(['call me 01711111111', '+8801711111111', '017 1111 1111', '017-11-11-11-11', '০১৭১১১১১১১১', '(017) 11111111', '+880 1711 111111', '88 017 1111 1111'])('catches %s', (text) => {
+  it.each([
+    'call me 01711111111',
+    '+8801711111111',
+    '017 1111 1111',
+    '017-11-11-11-11',
+    '০১৭১১১১১১১১',
+    '(017) 11111111',
+    '+880 1711 111111',
+    '88 017 1111 1111',
+  ])('catches %s', (text) => {
     expect(containsPhoneNumber(text)).toBe(true);
   });
 
@@ -75,7 +119,9 @@ describe('containsPhoneNumber', () => {
   });
 
   it('assertNoPhoneNumber throws a clear error', () => {
-    expect(() => assertNoPhoneNumber('my number 01711111111')).toThrow(BadRequestException);
+    expect(() => assertNoPhoneNumber('my number 01711111111')).toThrow(
+      BadRequestException,
+    );
     expect(() => assertNoPhoneNumber(undefined)).not.toThrow();
   });
 });

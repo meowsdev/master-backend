@@ -10,22 +10,20 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   CreateUserAddressDto,
   UpdateUserAddressDto,
 } from './dto/user-address.dto';
 import { UserAddressService } from './user-address.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 type AuthenticatedRequest = Request & { user: { id: string } };
 
 @ApiTags('User Address')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('user-address')
 export class UserAddressController {
   constructor(private readonly userAddressService: UserAddressService) {}

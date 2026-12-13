@@ -13,11 +13,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { ORDER_STAFF_ROLES, TECHNICIAN_MANAGER_ROLES } from '../auth/role-policy';
 import {
@@ -27,12 +26,13 @@ import {
   UpdateMyTechnicianLocationDto,
 } from './dto/technician-profile.dto';
 import { TechnicianProfileService } from './technician-profile.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 type AuthenticatedRequest = Request & { user: { id: string } };
 
 @ApiTags('Technician Profile')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller('technician-profile')
 export class TechnicianProfileController {
   constructor(

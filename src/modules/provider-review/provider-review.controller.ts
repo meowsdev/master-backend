@@ -13,8 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
@@ -24,12 +23,13 @@ import {
   UpdateProviderReviewDto,
 } from './dto/provider-review.dto';
 import { ProviderReviewService } from './provider-review.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Provider Review')
-@ApiBearerAuth('JWT-auth')
 // Every route names who may use it: before, any signed-in user could read every review with the people's private
 // details, change any review (stars, text, visibility) or delete it.
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller('provider-review')
 export class ProviderReviewController {
   constructor(private readonly providerReviewService: ProviderReviewService) {}

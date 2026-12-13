@@ -1,20 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ClaimSupportLockDto, OpenSupportThreadDto, SendSupportMessageDto, SupportDirectoryQueryDto, SupportMessagesPageDto } from './dto/support-chat.dto';
 import { SupportChatService } from './support-chat.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: string };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /*
  * Direct chat between platform staff and a provider or customer. Who may do what is decided in the
  * service (staff see every thread, a member only their own), never by the client.
  */
 @ApiTags('Support chat')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('support-chat')
 export class SupportChatController {
   constructor(private readonly support: SupportChatService) {}

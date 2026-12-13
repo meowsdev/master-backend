@@ -34,13 +34,15 @@ import {
   WATCH_LATE_ORDERS,
   WATCH_SCORE_BELOW,
 } from './timing-rules';
+import { isWorkingPartner } from '../../common/order-party';
+import { DAY_MS } from '../../common/time';
+import { loadOrderOrThrow } from '../../common/load-order';
 
 interface Actor {
   id: string;
   role: UserRole;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** The punctuality score and the admin's provider card look at this many days (same as the Level system). */
 export const PUNCTUALITY_WINDOW_DAYS = 60;
 /** The admin watch list looks at this many days. */
@@ -59,7 +61,7 @@ const ORDER_SELECT = {
 type LoadedOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
 const isWorker = (order: LoadedOrder, actor: Actor) =>
-  order.provider.userId === actor.id || order.technician?.userId === actor.id;
+  isWorkingPartner(order, actor);
 const isHoldStaff = (actor: Actor) => isHoldStaffRole(actor.role);
 
 /**
@@ -74,13 +76,8 @@ export class OrderTimingService {
     private readonly notifier: OrderNotifierService,
   ) {}
 
-  private async loadOrder(orderId: string) {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: ORDER_SELECT,
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
+  private loadOrder(orderId: string) {
+    return loadOrderOrThrow(this.prisma, orderId, ORDER_SELECT);
   }
 
   private async actorName(actor: Actor) {

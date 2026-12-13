@@ -1,6 +1,8 @@
-import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { ContactPrivacyInterceptor } from './common/contact-privacy.interceptor';
+import { RequestContextMiddleware } from './common/middleware/request-context.middleware';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
@@ -121,6 +123,16 @@ import { CallsModule } from './modules/calls/calls.module';
   providers: [
     AppService,
     { provide: APP_INTERCEPTOR, useClass: ContactPrivacyInterceptor },
+    /*
+     * Catches what the services did not: an HttpException still answers exactly as before, anything
+     * else stops leaking Prisma's table and column names to the caller. See all-exceptions.filter.ts.
+     */
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  /** The one place middleware is registered. Runs before the guards, so its timer covers them. */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('*');
+  }
+}

@@ -5,15 +5,12 @@ import {
   Param,
   Put,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { SaveSitePageDto } from './dto/site-page.dto';
 import { SitePagesService } from './site-pages.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Public: for showing the pages on the website (where they show is decided later). */
 @ApiTags('Site pages')
@@ -33,9 +30,7 @@ export class SitePagesController {
 
 /** Admin: write the pages (Settings). */
 @ApiTags('Site pages')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@Auth(UserRole.ADMIN)
 @Controller('admin/site-pages')
 export class SitePagesAdminController {
   constructor(private readonly pages: SitePagesService) {}

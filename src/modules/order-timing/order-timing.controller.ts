@@ -9,28 +9,20 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   RequestTimeExtensionDto,
   ResolveArrivalDisputeDto,
   RespondTimeExtensionDto,
 } from './dto/order-timing.dto';
 import { OrderTimingService } from './order-timing.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order timing')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('orders')
 export class OrderTimingController {
   constructor(private readonly timing: OrderTimingService) {}
@@ -111,10 +103,7 @@ export class OrderTimingController {
 }
 
 @ApiTags('Order timing')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.MANAGER)
-@CounselorMay('canViewLevels')
+@Auth([UserRole.ADMIN, UserRole.MANAGER], 'canViewLevels')
 @Controller('admin/punctuality')
 export class AdminPunctualityController {
   constructor(private readonly timing: OrderTimingService) {}

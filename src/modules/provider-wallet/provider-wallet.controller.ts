@@ -1,8 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PayDueDto } from './dto/pay-due.dto';
 import { ProviderWalletService } from './provider-wallet.service';
 import { ProviderEarningsService } from './provider-earnings.service';
@@ -14,14 +12,11 @@ import { DecideDueCashDto, PayDueCashDto } from './dto/due-cash.dto';
 import { ListWithdrawalsQuery, MarkWithdrawalPaidDto, RejectWithdrawalDto, RequestWithdrawalDto, SendDueReminderDto } from './dto/withdrawal.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Provider Wallet')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('provider-wallet')
 export class ProviderWalletController {
   constructor(
@@ -105,10 +100,7 @@ export class ProviderWalletController {
 
 /** Staff: providers who owe (their due) and reminders to pay it. */
 @ApiTags('Admin dues')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.MANAGER)
-@CounselorMay('canManageDues')
+@Auth([UserRole.ADMIN, UserRole.MANAGER], 'canManageDues')
 @Controller('admin/dues')
 export class AdminDuesController {
   constructor(private readonly reminders: DueReminderService) {}
@@ -135,10 +127,7 @@ export class AdminDuesController {
 
 /** Admin: the platform's earnings (commission), what partners owe and what is owed to them. */
 @ApiTags('Admin earnings')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canViewEarnings')
+@Auth([UserRole.ADMIN], 'canViewEarnings')
 @Controller('admin/earnings')
 export class AdminEarningsController {
   constructor(private readonly earnings: AdminEarningsService) {}
@@ -152,10 +141,7 @@ export class AdminEarningsController {
 
 /** Admin: provider withdrawal requests. The money is sent outside the app; here it is marked paid or rejected. */
 @ApiTags('Admin withdrawals')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canManagePayouts')
+@Auth([UserRole.ADMIN], 'canManagePayouts')
 @Controller('admin/withdrawals')
 export class AdminWithdrawalsController {
   constructor(private readonly withdrawals: ProviderWithdrawalService) {}
@@ -183,9 +169,7 @@ export class AdminWithdrawalsController {
 
 /** Staff: providers' cash due payments; the order's counselor (or any admin) accepts or rejects them. */
 @ApiTags('Admin due cash')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.COUNSELOR)
+@Auth([UserRole.ADMIN, UserRole.COUNSELOR])
 @Controller('admin/due-cash')
 export class AdminDueCashController {
   constructor(private readonly dueCash: DueCashService) {}

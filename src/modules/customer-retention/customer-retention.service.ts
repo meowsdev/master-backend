@@ -8,6 +8,11 @@ import {
   CreateCustomerRetentionDto,
   UpdateCustomerRetentionDto,
 } from './dto/customer-retention.dto';
+import {
+  assertCustomerExists,
+  assertProviderExists,
+} from '../../common/load-profile';
+import { PROVIDER_AND_CUSTOMER_INCLUDE } from '../../common/party-user-include';
 
 @Injectable()
 export class CustomerRetentionService {
@@ -108,55 +113,14 @@ export class CustomerRetentionService {
   }
 
   private includeRelations() {
-    return {
-      provider: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              mobileNumber: true,
-              role: true,
-              status: true,
-            },
-          },
-        },
-      },
-      customer: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              mobileNumber: true,
-              role: true,
-              status: true,
-            },
-          },
-        },
-      },
-    };
+    return { ...PROVIDER_AND_CUSTOMER_INCLUDE };
   }
 
-  private async assertProvider(providerId: string) {
-    const provider = await this.prisma.providerProfile.findUnique({
-      where: { id: providerId },
-      select: { id: true },
-    });
-
-    if (!provider) {
-      throw new BadRequestException('Provider profile not found');
-    }
+  private assertProvider(providerId: string) {
+    return assertProviderExists(this.prisma, providerId);
   }
 
-  private async assertCustomer(customerId: string) {
-    const customer = await this.prisma.customerProfile.findUnique({
-      where: { id: customerId },
-      select: { id: true },
-    });
-
-    if (!customer) {
-      throw new BadRequestException('Customer profile not found');
-    }
+  private assertCustomer(customerId: string) {
+    return assertCustomerExists(this.prisma, customerId);
   }
 }

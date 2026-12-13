@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
+import { createSweep } from '../../common/sweep';
 import { FOLLOW_UP_WINDOW_MS, recordMissIfDue, RUNNING_STATUSES } from './hold-follow-up';
 
 /*
@@ -11,16 +12,14 @@ import { FOLLOW_UP_WINDOW_MS, recordMissIfDue, RUNNING_STATUSES } from './hold-f
 @Injectable()
 export class HoldFollowUpScheduler {
   private readonly logger = new Logger(HoldFollowUpScheduler.name);
-  private isRunning = false;
+  private readonly sweeper = createSweep(this.logger, 'Recorded missed follow-up(s)');
 
   constructor(private readonly prisma: PrismaService) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async sweep(now = new Date()): Promise<number> {
-    if (this.isRunning) return 0;
-    this.isRunning = true;
-    let missed = 0;
-    try {
+    return this.sweeper(async () => {
+      let missed = 0;
       const due = await this.prisma.order.findMany({
         where: {
           isOnHold: true,
@@ -40,12 +39,7 @@ export class HoldFollowUpScheduler {
           this.logger.warn(`Follow-up miss for order ${order.id} failed: ${(error as Error).message}`);
         }
       }
-      if (missed > 0) this.logger.log(`Recorded ${missed} missed follow-up(s)`);
-    } catch (error) {
-      this.logger.warn(`Follow-up sweep failed: ${(error as Error).message}`);
-    } finally {
-      this.isRunning = false;
-    }
-    return missed;
+      return missed;
+    });
   }
 }

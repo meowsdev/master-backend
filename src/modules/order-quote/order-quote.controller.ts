@@ -9,21 +9,15 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateOrderQuoteDto } from './dto/create-order-quote.dto';
 import { OrderQuoteService } from './order-quote.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Quotes')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('orders')
 export class OrderQuoteController {
   constructor(private readonly quotes: OrderQuoteService) {}

@@ -1,4 +1,5 @@
 import {
+  UseGuards,
   Body,
   Controller,
   Get,
@@ -10,7 +11,6 @@ import {
   Res,
   UnauthorizedException,
   UseFilters,
-  UseGuards,
 } from '@nestjs/common';
 import type * as express from 'express';
 import { AuthService } from './auth.service';
@@ -31,10 +31,12 @@ import {
 } from './dto/complete-profile.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { TechnicianLoginDto } from './dto/technician-login.dto';
-import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Auth } from './decorators/auth.decorator';
+import { RateLimited, RateLimitGuard } from '../../common/rate-limit.guard';
 
 @ApiTags('Auth')
+@UseGuards(RateLimitGuard)
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -45,6 +47,8 @@ export class AuthController {
   @ApiOperation({
     summary: 'Is this username free? (public, used by the sign-up form)',
   })
+  // Public and unauthenticated: without a cap it is a free user-enumeration endpoint.
+  @RateLimited(120, 60)
   @Get('username-available')
   checkUsername(@Query('username') username: string) {
     return this.authService.checkUsername(username);
@@ -63,6 +67,8 @@ export class AuthController {
     description:
       'Sets httpOnly access_token and refresh_token cookies; tokens are not returned in the body.',
   })
+  // The OTP service already counts wrong codes per number; this stops a script working through numbers.
+  @RateLimited(30, 300)
   @Post('verify-otp')
   async verifyOtp(
     @Body() data: VerifyOtpDto,
@@ -78,6 +84,8 @@ export class AuthController {
   }
 
   @ApiOperation({ summary: 'Technician direct password login' })
+  // Password login had no limit at all: 30 attempts per 5 minutes from one caller.
+  @RateLimited(30, 300)
   @Post('technician-login')
   technicianLogin(
     @Body() data: TechnicianLoginDto,
@@ -94,6 +102,8 @@ export class AuthController {
     description:
       'Reads the refresh_token cookie (or a legacy body token). Every call returns a new access and refresh token, each valid for a fresh full lifetime.',
   })
+  // A real browser refreshes rarely; generous enough that parallel tabs never hit it.
+  @RateLimited(60, 300)
   @HttpCode(200)
   @Post('refresh')
   async refresh(
@@ -142,9 +152,8 @@ export class AuthController {
     return { message: 'Logged Out Successfully' };
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Log out of every device' })
-  @UseGuards(JwtAuthGuard)
+  @Auth()
   @HttpCode(200)
   @Post('logout-all')
   async logoutAll(
@@ -156,21 +165,19 @@ export class AuthController {
     return { message: 'Logged out of all sessions' };
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get logged in user with profile IDs' })
-  @UseGuards(JwtAuthGuard)
+  @Auth()
   @Get('me')
   me(@Req() req: { user: { id: string } }) {
     return this.authService.getMe(req.user.id);
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Complete profile and create role profile',
     description:
       'Send email, fullName, and role. A new sign-up may pick CUSTOMER or PROVIDER; staff roles (counselor included) are given by an admin.',
   })
-  @UseGuards(JwtAuthGuard)
+  @Auth()
   @Patch('complete-profile')
   completeProfile(
     @Body() data: CompleteProfileDto,
@@ -179,13 +186,12 @@ export class AuthController {
     return this.authService.completeProfile(req.user.id, data);
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Switch current active profile',
     description:
       'Use this when one mobile number has multiple profiles. It creates the selected profile if missing and returns activeProfile.',
   })
-  @UseGuards(JwtAuthGuard)
+  @Auth()
   @Post('switch-profile')
   switchProfile(
     @Body() data: SwitchProfileDto,
@@ -194,9 +200,8 @@ export class AuthController {
     return this.authService.switchProfile(req.user.id, data.role);
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Recharge provider wallet balance' })
-  @UseGuards(JwtAuthGuard)
+  @Auth()
   @Post('provider/recharge-wallet')
   rechargeProviderWallet(
     @Req() req: { user: { id: string } },

@@ -4,6 +4,7 @@ import {
   NotificationsService,
   NotificationType,
 } from './notifications.service';
+import { ORDER_PARTY_SELECT } from '../../common/order-party';
 
 /** Who on an order can be told. */
 export type OrderRecipient =
@@ -56,9 +57,7 @@ export class OrderNotifierService {
         select: {
           referenceCode: true,
           counselorId: true,
-          customer: { select: { userId: true } },
-          provider: { select: { userId: true } },
-          technician: { select: { userId: true } },
+          ...ORDER_PARTY_SELECT,
         },
       });
       if (!order) return;

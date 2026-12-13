@@ -8,24 +8,17 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { AssignOrderDto, OrderFollowUpDto } from './dto/assign-order.dto';
 import { ReassignOrderDto } from './dto/reassign-order.dto';
 import { OrderReassignmentService } from '../order-dispatch/order-reassignment.service';
 import { OrderAssignmentService } from './order-assignment.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order assignment')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.MANAGER)
-@CounselorMay('canAssignOrders')
+@Auth([UserRole.ADMIN, UserRole.MANAGER], 'canAssignOrders')
 @Controller('admin/orders')
 export class OrderAssignmentController {
   constructor(

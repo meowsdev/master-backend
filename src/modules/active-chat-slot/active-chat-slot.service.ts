@@ -9,6 +9,12 @@ import {
   CreateActiveChatSlotDto,
   UpdateActiveChatSlotDto,
 } from './dto/active-chat-slot.dto';
+import {
+  assertCustomerExists,
+  assertProviderExists,
+  assertServiceAvailable,
+} from '../../common/load-profile';
+import { PROVIDER_AND_CUSTOMER_INCLUDE } from '../../common/party-user-include';
 
 @Injectable()
 export class ActiveChatSlotService {
@@ -155,67 +161,18 @@ export class ActiveChatSlotService {
   }
 
   private includeRelations() {
-    return {
-      provider: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              mobileNumber: true,
-              role: true,
-              status: true,
-            },
-          },
-        },
-      },
-      customer: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              mobileNumber: true,
-              role: true,
-              status: true,
-            },
-          },
-        },
-      },
-      service: true,
-    };
+    return { ...PROVIDER_AND_CUSTOMER_INCLUDE, service: true };
   }
 
-  private async assertProvider(providerId: string) {
-    const provider = await this.prisma.providerProfile.findUnique({
-      where: { id: providerId },
-      select: { id: true },
-    });
-
-    if (!provider) {
-      throw new BadRequestException('Provider profile not found');
-    }
+  private assertProvider(providerId: string) {
+    return assertProviderExists(this.prisma, providerId);
   }
 
-  private async assertCustomer(customerId: string) {
-    const customer = await this.prisma.customerProfile.findUnique({
-      where: { id: customerId },
-      select: { id: true },
-    });
-
-    if (!customer) {
-      throw new BadRequestException('Customer profile not found');
-    }
+  private assertCustomer(customerId: string) {
+    return assertCustomerExists(this.prisma, customerId);
   }
 
-  private async assertService(serviceId: string) {
-    const service = await this.prisma.service.findFirst({
-      where: { id: serviceId, isActive: true, isDeleted: false },
-      select: { id: true },
-    });
-
-    if (!service) {
-      throw new BadRequestException('Service is unavailable');
-    }
+  private assertService(serviceId: string) {
+    return assertServiceAvailable(this.prisma, serviceId);
   }
 }

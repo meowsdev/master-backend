@@ -1,22 +1,13 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Req } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { AdminRequestAlertsService } from './admin-request-alerts.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Admin only: what waits for an answer (the rail's red counts) and the approvals list. */
 @ApiTags('Admin requests')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canChangeOrderStatus', 'canManagePayouts', 'canReviewExpenses')
+@Auth([UserRole.ADMIN], 'canChangeOrderStatus', 'canManagePayouts', 'canReviewExpenses')
 @Controller('admin/requests')
 export class AdminRequestsController {
   constructor(private readonly alerts: AdminRequestAlertsService) {}

@@ -24,6 +24,7 @@ import { OrderDispatchService } from './order-dispatch.service';
 import { USER_EVENT_PUBLISHER } from './user-events';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import type { UserEventPublisher } from './user-events';
+import { providerBlockedReason } from '../../common/provider-eligibility';
 
 type Tx = Prisma.TransactionClient;
 export type ReassignMode = 'ASSIGN' | 'OFFER';
@@ -69,25 +70,8 @@ interface Eligibility {
   };
 }
 
-/** The same reasons an admin's "Send to a provider" refuses a provider for. Null = they may get it. */
-export function providerBlockedReason(
-  provider: Eligibility,
-  customerUserId: string,
-  isCustomService = false,
-): string | null {
-  if (provider.user.id === customerUserId)
-    return 'This is the customer themselves';
-  if (provider.user.status !== UserStatus.ACTIVE)
-    return provider.user.status === UserStatus.BANNED
-      ? 'Banned'
-      : 'Blocked or inactive';
-  if (provider.user.isRestricted) return 'Restricted from new orders';
-  if (provider.isBlockedForNegative) return 'Wallet is negative';
-  if (!provider.isAvailable) return 'Not available for orders';
-  if (!isCustomService && provider.user.serviceAssignments.length === 0)
-    return 'Does not offer this service';
-  return null;
-}
+/** Re-exported under its original name: other modules and the specs import it from here. */
+export { providerBlockedReason };
 
 /** A running order can change provider only before anyone arrived: after that cash, parts and work are in play. */
 export function reassignBlock(order: {

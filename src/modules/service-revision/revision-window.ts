@@ -1,9 +1,9 @@
 import { RevisionStatus } from '@prisma/client';
+import { DAY_MS } from '../../common/time';
 
 /** Service warranty: a completed order can be sent back for revision (re-touch / re-work) for this long. */
 export const REVISION_WINDOW_DAYS = 7;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A revision the provider still has to finish. */
 export const OPEN_REVISION_STATUSES: readonly RevisionStatus[] = [

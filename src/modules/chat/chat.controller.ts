@@ -14,12 +14,10 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import {
-  ApiBearerAuth,
   ApiOperation,
   ApiProperty,
   ApiPropertyOptional,
@@ -28,14 +26,17 @@ import {
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import type { Request } from 'express';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatGateway } from './chat.gateway';
 import { ChatService } from './chat.service';
 import { ChatReadService } from './chat-read.service';
 import { CreateChatSessionDto } from './dto/create-chatSession.dto';
 import { SendMessageDto } from './dto/send-message.dto';
-import { isOrderStaff } from '../auth/role-policy';
+import {
+  CONVERSATION_ACCESS_DENIED,
+  openConversationFor,
+} from './conversation-access';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 export class AddChatParticipantDto {
   @ApiProperty({ format: 'uuid' })
@@ -81,8 +82,7 @@ class ReadMarkDto {
 type AuthenticatedRequest = Request & { user: { id: string; role?: string } };
 
 @ApiTags('Chat')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @UsePipes(
   new ValidationPipe({
     transform: true,
@@ -306,57 +306,14 @@ export class ChatController {
       select: { id: true, role: true },
     });
 
-    const isStaffOrCounselor = isOrderStaff(user?.role);
+    const conversation = await openConversationFor(
+      this.prisma,
+      conversationId,
+      userId,
+      user?.role,
+    );
 
-    const conversation = await this.prisma.chatSession.findFirst({
-      where: isStaffOrCounselor
-        ? { id: conversationId }
-        : {
-            id: conversationId,
-            OR: [
-              { customerId: userId },
-              { customerUser: { id: userId } },
-              { customerProfile: { userId } },
-              { counselorId: userId },
-              { providerId: userId },
-              { participants: { some: { userId, isActive: true } } },
-            ],
-          },
-      select: { id: true, counselorId: true, flowType: true },
-    });
-
-    if (!conversation) {
-      throw new ForbiddenException('Conversation access denied');
-    }
-
-    if (!conversation.counselorId && user?.role === 'COUNSELOR') {
-      await this.prisma.chatSession
-        .update({
-          where: { id: conversationId },
-          data: { counselorId: userId, assignedAt: new Date() },
-        })
-        .catch(() => {});
-    }
-
-    await this.prisma.chatParticipant
-      .upsert({
-        where: {
-          sessionId_userId: {
-            sessionId: conversationId,
-            userId,
-          },
-        },
-        update: {
-          isActive: true,
-          leftAt: null,
-        },
-        create: {
-          sessionId: conversationId,
-          userId,
-          isActive: true,
-        },
-      })
-      .catch(() => {});
+    if (!conversation) throw new ForbiddenException(CONVERSATION_ACCESS_DENIED);
   }
 
   @Patch('counselor/status')

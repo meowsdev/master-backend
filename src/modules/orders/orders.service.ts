@@ -88,6 +88,7 @@ import {
   assertService,
   assertTechnician,
 } from './orders.helpers';
+import { pageArgs, PageQueryDto, PrismaPage } from '../../common/pagination';
 
 /** A cancel with cash paid: the amount, and the parts costs approved with it (who wrote them, who approved). */
 type CancelSettlement = {
@@ -407,8 +408,8 @@ export class OrdersService {
    * The role comes from the signed-in account only. A number has exactly one role, so the old `x-active-role`
    * header added nothing but a hole: anyone could send PROVIDER and have a provider profile made for them.
    */
-  async findAllForUser(user: { id: string; role: UserRole }) {
-    const orders = await this.listForUser(user);
+  async findAllForUser(user: { id: string; role: UserRole }, page?: PageQueryDto) {
+    const orders = await this.listForUser(user, page);
     return this.withLastActivity(orders);
   }
 
@@ -451,7 +452,9 @@ export class OrdersService {
     }));
   }
 
-  private async listForUser(user: { id: string; role: UserRole }) {
+  private async listForUser(user: { id: string; role: UserRole }, page?: PageQueryDto) {
+    // Nothing sent and ORDER_LIST_MAX unset => `{}`, so every query below is byte-identical to before.
+    const paging = pageArgs(page, 'ORDER_LIST_MAX');
     const effectiveRole = user.role;
 
     if (effectiveRole === UserRole.PROVIDER) {
@@ -517,8 +520,10 @@ export class OrdersService {
               },
             },
           ],
+          ...(paging.where ?? {}),
         },
         orderBy: { createdAt: 'desc' },
+        ...(paging.take ? { take: paging.take } : {}),
         include: {
           ...ORDER_RELATIONS_INCLUDE,
           offers: {
@@ -566,8 +571,9 @@ export class OrdersService {
       });
       if (!technician) return [];
       return this.prisma.order.findMany({
-        where: { technicianId: technician.id },
+        where: { technicianId: technician.id, ...(paging.where ?? {}) },
         orderBy: { createdAt: 'desc' },
+        ...(paging.take ? { take: paging.take } : {}),
         include: ORDER_RELATIONS_INCLUDE,
       });
     }
@@ -578,20 +584,22 @@ export class OrdersService {
         select: { id: true },
       });
       if (!customer) return [];
-      return this.findByCustomer(customer.id);
+      return this.findByCustomer(customer.id, paging);
     }
 
     // Platform Staff (ADMIN, MANAGER, SUPPORT, HR) can oversee all orders
-    return this.findAllForStaff();
+    return this.findAllForStaff(paging);
   }
 
   /**
    * Every order for staff, and which pending ones need a person: nobody holds a live offer for them (everyone
    * asked said no or let it expire), so they would sit there for ever without an admin sending them on.
    */
-  async findAllForStaff() {
+  async findAllForStaff(paging: PrismaPage = {}) {
     const orders = await this.prisma.order.findMany({
+      ...(paging.where ? { where: paging.where } : {}),
       orderBy: { createdAt: 'desc' },
+      ...(paging.take ? { take: paging.take } : {}),
       include: {
         ...ORDER_RELATIONS_INCLUDE,
         offers: {
@@ -663,10 +671,11 @@ export class OrdersService {
     });
   }
 
-  findByCustomer(customerId: string) {
+  findByCustomer(customerId: string, paging: PrismaPage = {}) {
     return this.prisma.order.findMany({
-      where: { customerId },
+      where: { customerId, ...(paging.where ?? {}) },
       orderBy: { createdAt: 'desc' },
+      ...(paging.take ? { take: paging.take } : {}),
       include: ORDER_RELATIONS_INCLUDE,
     });
   }

@@ -7,25 +7,19 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CompleteOrderDto,
   FinishRevisionDto,
   PayOnlineDto,
 } from './dto/order-completion.dto';
 import { OrderCompletionService } from './order-completion.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Completion')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('orders')
 export class OrderCompletionController {
   constructor(private readonly completion: OrderCompletionService) {}

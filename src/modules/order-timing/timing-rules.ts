@@ -1,4 +1,5 @@
 import { OrderStatus, PriceUnit } from '@prisma/client';
+import { dhakaDayStart, MINUTE_MS } from '../../common/time';
 
 /*
  * On-time service. An order has two deadlines, worked out (not stored) so nothing else has to keep them in step:
@@ -33,8 +34,7 @@ export const MAX_EXTENSIONS_PER_KIND = 2;
 /** Unanswered by the customer this long: accepted on its own. */
 export const EXTENSION_AUTO_ACCEPT_MIN = 30;
 
-const MINUTE = 60_000;
-const DHAKA_OFFSET_MIN = 6 * 60;
+const MINUTE = MINUTE_MS;
 
 const RUNNING: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
 export const isRunningStatus = (status: OrderStatus) =>
@@ -68,8 +68,7 @@ export function slotWindow(
   const endMin = clockMinutes(endText);
   if (startMin === null || endMin === null) return null;
   const day = scheduledDate.toISOString().slice(0, 10);
-  const midnightDhaka =
-    new Date(`${day}T00:00:00.000Z`).getTime() - DHAKA_OFFSET_MIN * MINUTE;
+  const midnightDhaka = dhakaDayStart(day).getTime();
   return {
     start: new Date(midnightDhaka + startMin * MINUTE),
     end: new Date(midnightDhaka + endMin * MINUTE),

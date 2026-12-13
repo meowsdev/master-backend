@@ -7,8 +7,10 @@ import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { CreateExtraChargeDto } from './dto/create-extra-charge.dto';
 import { isOrderStaff } from '../auth/role-policy';
 import { OPEN_REVISION_STATUSES } from '../service-revision/revision-window';
+import type { Actor } from '../../common/actor';
+import { assertOnOrder, isWorkingPartner } from '../../common/order-party';
+import { loadOrderOrThrow } from '../../common/load-order';
 
-type Actor = { id: string; role: UserRole };
 type Decision = 'APPROVED' | 'REJECTED';
 
 /**
@@ -41,16 +43,14 @@ export class OrderExtraChargeService {
     private readonly notifier: OrderNotifierService,
   ) {}
 
-  private async loadOrder(orderId: string) {
-    const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: ORDER_PARTIES_SELECT });
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
+  private loadOrder(orderId: string) {
+    return loadOrderOrThrow(this.prisma, orderId, ORDER_PARTIES_SELECT);
   }
 
   async request(orderId: string, dto: CreateExtraChargeDto, actor: Actor) {
     const order = await this.loadOrder(orderId);
 
-    const isWorkingOnOrder = order.provider.userId === actor.id || order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder) throw new ForbiddenException('Only the provider handling this order can add extra charges');
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) {
       throw new BadRequestException('Extra charges can only be added while the work is in progress');
@@ -106,8 +106,7 @@ export class OrderExtraChargeService {
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     // Reading is open to the order's parties and to staff; answering stays with the customer only.
-    const isParty = [order.customer.userId, order.provider.userId, order.technician?.userId].includes(actor.id);
-    if (!isParty && !isOrderStaff(actor.role)) throw new ForbiddenException('You are not part of this order');
+    assertOnOrder(order, actor);
 
     return this.prisma.extraChargeRequest.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } });
   }

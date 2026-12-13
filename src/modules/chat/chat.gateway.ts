@@ -21,10 +21,14 @@ import {
   ACCESS_COOKIE,
   readCookieFromHeader,
 } from '../auth/auth-cookies.util';
+import { isAccessTokenRevoked } from '../auth/access-token-revocation';
 import { ChatService } from './chat.service';
 import { ChatReadService } from './chat-read.service';
 import { SendMessageDto } from './dto/send-message.dto';
-import { isOrderStaff } from '../auth/role-policy';
+import {
+  CONVERSATION_ACCESS_DENIED,
+  openConversationFor,
+} from './conversation-access';
 
 export class ConversationRoomDto {
   @IsUUID()
@@ -158,17 +162,7 @@ export class ChatGateway
         throw new Error('Invalid access token payload');
       }
 
-      let isBlacklisted = false;
-      try {
-        isBlacklisted = Boolean(
-          await this.redis.exists(`auth:blacklist:access:${token}`),
-        );
-      } catch (redisErr) {
-        // Continue if redis check fails gracefully
-        this.logger.debug(`Redis check skipped: ${redisErr}`);
-      }
-
-      if (isBlacklisted) {
+      if (await isAccessTokenRevoked(this.redis, token, this.logger)) {
         throw new Error('Revoked access token');
       }
 
@@ -194,61 +188,15 @@ export class ChatGateway
 
   private async authorize(client: Socket, conversationId: string) {
     const userId = await this.authenticate(client);
-    const userRole = client.data?.user?.role;
 
-    const isStaffOrCounselor = isOrderStaff(userRole);
+    const conversation = await openConversationFor(
+      this.prisma,
+      conversationId,
+      userId,
+      client.data?.user?.role,
+    );
 
-    const conversation = await this.prisma.chatSession.findFirst({
-      where: isStaffOrCounselor
-        ? { id: conversationId }
-        : {
-            id: conversationId,
-            OR: [
-              { customerId: userId },
-              { customerUser: { id: userId } },
-              { customerProfile: { userId } },
-              { counselorId: userId },
-              { providerId: userId },
-              { participants: { some: { userId, isActive: true } } },
-            ],
-          },
-      select: { id: true, counselorId: true },
-    });
-
-    if (!conversation) {
-      throw new WsException('Conversation access denied');
-    }
-
-    if (!conversation.counselorId && userRole === 'COUNSELOR' && this.prisma.chatSession?.update) {
-      await this.prisma.chatSession
-        .update({
-          where: { id: conversationId },
-          data: { counselorId: userId, assignedAt: new Date() },
-        })
-        .catch(() => {});
-    }
-
-    if (this.prisma.chatParticipant?.upsert) {
-      await this.prisma.chatParticipant
-        .upsert({
-          where: {
-            sessionId_userId: {
-              sessionId: conversationId,
-              userId,
-            },
-          },
-          update: {
-            isActive: true,
-            leftAt: null,
-          },
-          create: {
-            sessionId: conversationId,
-            userId,
-            isActive: true,
-          },
-        })
-        .catch(() => {});
-    }
+    if (!conversation) throw new WsException(CONVERSATION_ACCESS_DENIED);
 
     return userId;
   }

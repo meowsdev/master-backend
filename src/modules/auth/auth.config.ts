@@ -5,7 +5,7 @@
  * ConfigModule loads `.env` after this file is first imported.
  */
 
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
+import { DAY_MS } from '../../common/time';
 
 export type CookieSameSite = 'lax' | 'strict' | 'none';
 
@@ -30,7 +30,7 @@ export function getAccessExpiresIn(): string {
 }
 
 export function getRefreshLifetimeMs(): number {
-  return readPositiveInt('REFRESH_TOKEN_EXPIRES_IN_DAYS', 365) * DAY_IN_MS;
+  return readPositiveInt('REFRESH_TOKEN_EXPIRES_IN_DAYS', 365) * DAY_MS;
 }
 
 /** Window in which a just-rotated token is still accepted (parallel tabs). */

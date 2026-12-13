@@ -9,19 +9,17 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CreateActiveChatSlotDto,
   UpdateActiveChatSlotDto,
 } from './dto/active-chat-slot.dto';
 import { ActiveChatSlotService } from './active-chat-slot.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Active Chat Slot')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('active-chat-slot')
 export class ActiveChatSlotController {
   constructor(private readonly activeChatSlotService: ActiveChatSlotService) {}

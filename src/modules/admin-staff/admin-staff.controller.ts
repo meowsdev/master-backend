@@ -1,17 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { AdminStaffService } from './admin-staff.service';
 import { CreateStaffDto, UpdateStaffDto } from './dto/admin-staff.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Admin only: a manager or anyone else could otherwise give themselves (or a friend) a higher position. */
 @ApiTags('Admin staff')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@Auth(UserRole.ADMIN)
 @Controller('admin/staff')
 export class AdminStaffController {
   constructor(private readonly staff: AdminStaffService) {}

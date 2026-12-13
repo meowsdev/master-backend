@@ -29,8 +29,10 @@ import {
   OrderQuoteItemDto,
   QuoteItemType,
 } from './dto/create-order-quote.dto';
+import type { Actor } from '../../common/actor';
+import { isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
+import { loadOrderOrThrow } from '../../common/load-order';
 
-type Actor = { id: string; role: UserRole };
 
 /** How many quotes a provider may send for one custom order (each new one replaces the unanswered one). */
 export const maxQuotesPerOrder = () =>
@@ -76,9 +78,7 @@ const ORDER_SELECT = {
   arrivedAt: true,
   completedAt: true,
   bookingDetail: { select: { scheduledDate: true, timeSlot: true } },
-  customer: { select: { userId: true } },
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
+  ...ORDER_PARTY_SELECT,
 } as const;
 
 /** A frozen line of a sent price. Old quotes hold only label and amount. */
@@ -193,13 +193,8 @@ export class OrderQuoteService {
     private readonly notifier: OrderNotifierService,
   ) {}
 
-  private async loadOrder(orderId: string) {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: ORDER_SELECT,
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
+  private loadOrder(orderId: string) {
+    return loadOrderOrThrow(this.prisma, orderId, ORDER_SELECT);
   }
 
   /**
@@ -226,9 +221,7 @@ export class OrderQuoteService {
       isQuotation &&
       (actor.role === UserRole.ADMIN ||
         counselorMay(actor.role, 'canIssueQuotations'));
-    const isWorkingOnOrder =
-      order.provider.userId === actor.id ||
-      order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder && !isAdminOnQuotation)
       throw new ForbiddenException(
         isQuotation

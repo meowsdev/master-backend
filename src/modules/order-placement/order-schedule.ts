@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { dhakaDay } from '../../common/time';
 
 /**
  * Visit windows a customer can pick: two hours each, 8 AM to 8 PM (owner, 2026-12-10). Served by the form endpoint
@@ -49,12 +50,12 @@ const MAX_DAYS_AHEAD = 30;
  * 70 days). Only the deadline path (requireSlot: false) uses it; a Home & Field booking still opens 30 days ahead.
  */
 const MAX_DEADLINE_DAYS_AHEAD = 365;
-const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 
-/** Today's calendar date in Dhaka (UTC+6), as YYYY-MM-DD, whatever the server's timezone. */
-export function dhakaToday(now = new Date()): string {
-  return new Date(now.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
-}
+/**
+ * Today's calendar date in Dhaka (UTC+6), as YYYY-MM-DD, whatever the server's timezone.
+ * Re-exported under its original name because `order-placement.service` imports it from here.
+ */
+export const dhakaToday = dhakaDay;
 
 /**
  * A booking's day, and for a Home & Field order its visit window too.

@@ -1,23 +1,19 @@
 import { OrderStatus, UserRole } from '@prisma/client';
 import { isUnassignedHold } from './order-chat-policy';
-import { Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Req } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatSessionService } from './chat-session.service';
 import { isOrderStaff } from '../auth/role-policy';
 import { buildOrderPeople, isOrderAccepted } from '../orders/order-view';
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** The office roles that can be in an order's chat (the same list the chat's own membership uses). */
 const STAFF_CHAT_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT, UserRole.HR, UserRole.COUNSELOR];
 
-interface AuthenticatedRequest {
-  user: { id: string; role: string };
-}
-
 @ApiTags('Chat')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('chat/orders')
 export class OrderConversationController {
   constructor(

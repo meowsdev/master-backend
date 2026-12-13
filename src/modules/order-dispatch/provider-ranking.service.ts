@@ -31,6 +31,7 @@ import {
   rankProviders,
 } from './ranking-rules';
 import { punctualityStats, TIMING_SELECT } from '../order-timing/timing-rules';
+import { DAY_MS } from '../../common/time';
 
 const SETTINGS_ID = 'default';
 /** How long a provider has to answer an offer (the same setting the dispatcher uses). */
@@ -181,7 +182,7 @@ export class ProviderRankingService {
     walletBalance: unknown;
   }) {
     const since = new Date(
-      Date.now() - REVIEW_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+      Date.now() - REVIEW_WINDOW_DAYS * DAY_MS,
     );
     const [metrics, answered, reminders, activeOrders, reviewCount] =
       await Promise.all([

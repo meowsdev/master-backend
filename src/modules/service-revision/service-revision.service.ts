@@ -29,8 +29,9 @@ import {
   hasOpenRevision,
   revisionDeadline,
 } from './revision-window';
+import type { Actor } from '../../common/actor';
+import { ORDER_PARTY_SELECT } from '../../common/order-party';
 
-type Actor = { id: string; role: UserRole | string };
 
 /** Who may send a completed order back for revision: its customer, or an admin. */
 const canRequestRevision = (
@@ -294,9 +295,7 @@ export class ServiceRevisionService {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       select: {
-        customer: { select: { userId: true } },
-        provider: { select: { userId: true } },
-        technician: { select: { userId: true } },
+        ...ORDER_PARTY_SELECT,
       },
     });
     if (!order) throw new NotFoundException('Order not found');

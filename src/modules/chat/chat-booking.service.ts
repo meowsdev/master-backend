@@ -10,22 +10,28 @@ import { commissionFor, providerCommissionPercent } from '../orders/orders.helpe
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { userDisplayName } from '../../common/contact-privacy';
 
+/**
+ * What the in-chat booking form sends. `ChatService` only forwards this call, so the shape was written out
+ * twice, once in each file; now the facade imports it and the two can never drift.
+ */
+export type InChatBookingInput = {
+  conversationId: string;
+  serviceId: string;
+  providerId?: string;
+  customPrice?: number;
+  addressText?: string;
+  preferredTime?: string;
+  notes?: string;
+  paymentMode?: PaymentMode | string;
+};
+
 @Injectable()
 export class ChatBookingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async createInChatBooking(
     userId: string,
-    data: {
-      conversationId: string;
-      serviceId: string;
-      providerId?: string;
-      customPrice?: number;
-      addressText?: string;
-      preferredTime?: string;
-      notes?: string;
-      paymentMode?: PaymentMode | string;
-    },
+    data: InChatBookingInput,
   ) {
     return this.prisma.$transaction(async (tx) => {
       // 1. Get or create customer profile

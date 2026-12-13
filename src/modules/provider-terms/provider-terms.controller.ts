@@ -9,20 +9,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   AcceptProviderTermsDto,
   PublishProviderTermsDto,
 } from './dto/provider-terms.dto';
 import { ProviderTermsService } from './provider-terms.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Provider terms')
 /**
@@ -41,8 +38,8 @@ export class ProviderTermsPublicController {
   }
 }
 
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller()
 export class ProviderTermsController {
   constructor(private readonly terms: ProviderTermsService) {}

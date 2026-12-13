@@ -8,15 +8,10 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
   DefaultValuePipe,
 } from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { CatalogAdminService } from './catalog-admin.service';
 import { CatalogService } from './catalog.service';
 import {
@@ -30,6 +25,7 @@ import {
   UpdateSubServiceCatalogDto,
   UpdateVariantDto,
 } from './dto/catalog-admin.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Public: the four-level catalog the customer app browses. */
 @ApiTags('Catalog')
@@ -89,10 +85,7 @@ export class CatalogController {
 
 /** Admin / manager: edit categories, options, FAQs and the new overview fields. */
 @ApiTags('Catalog admin')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.MANAGER)
-@CounselorMay('canManageServices')
+@Auth([UserRole.ADMIN, UserRole.MANAGER], 'canManageServices')
 @Controller('catalog/admin')
 export class CatalogAdminController {
   constructor(

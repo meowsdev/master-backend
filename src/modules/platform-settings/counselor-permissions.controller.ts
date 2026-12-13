@@ -1,14 +1,14 @@
 import { Controller, Get, Put, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CounselorPermissionsService } from './counselor-permissions.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Counselor permissions')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller('admin/counselor-permissions')
 export class CounselorPermissionsController {
   constructor(private readonly permissions: CounselorPermissionsService) {}

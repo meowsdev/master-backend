@@ -12,10 +12,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   ApproveExpenseClaimDto,
@@ -23,14 +22,12 @@ import {
   SubmitExpenseClaimDto,
 } from './dto/expense-claim.dto';
 import { OrderExpenseClaimService } from './order-expense-claim.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Expense Claims')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller('orders')
 export class OrderExpenseClaimController {
   constructor(private readonly claims: OrderExpenseClaimService) {}

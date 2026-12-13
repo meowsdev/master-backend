@@ -5,12 +5,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SendMessageDto } from './dto/send-message.dto';
-import { MessageType, PaymentMode, Prisma, UserRole } from '@prisma/client';
+import { MessageType, Prisma, UserRole } from '@prisma/client';
 import { isOrderChatOpen, isUnassignedHold, mustChatInsideAnOrder } from './order-chat-policy';
 import { assertNoPhoneNumber, canSeeContactDetails } from '../../common/contact-privacy';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ChatBookingService } from './chat-booking.service';
+import {
+  ChatBookingService,
+  type InChatBookingInput,
+} from './chat-booking.service';
 import { ChatSessionService } from './chat-session.service';
 import { isVoiceMessageUrl } from '../uploads/voice-message';
 import { isChatImageUrl } from '../uploads/chat-image';
@@ -45,16 +48,7 @@ export class ChatService {
 
   async createInChatBooking(
     userId: string,
-    data: {
-      conversationId: string;
-      serviceId: string;
-      providerId?: string;
-      customPrice?: number;
-      addressText?: string;
-      preferredTime?: string;
-      notes?: string;
-      paymentMode?: PaymentMode | string;
-    },
+    data: InChatBookingInput,
   ) {
     return this.bookingService.createInChatBooking(userId, data);
   }

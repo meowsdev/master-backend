@@ -8,16 +8,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ChatAuditLogService } from './chat-audit-log.service';
 import { CreateChatAuditLogDto } from './dto/chat-audit-log.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Chat Audit Log')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('chat-audit-log')
 export class ChatAuditLogController {
   constructor(private readonly chatAuditLogService: ChatAuditLogService) {}

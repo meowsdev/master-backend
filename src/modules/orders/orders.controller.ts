@@ -9,13 +9,11 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateCustomOrderDto } from './dto/create-custom-order.dto';
 import { SetOrderHoldDto } from './dto/set-order-hold.dto';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
@@ -28,18 +26,12 @@ import {
 } from './dto/update-order-status.dto';
 import { OrderViewInterceptor } from './order-view';
 import { OrdersService } from './orders.service';
-
-interface AuthenticatedRequest {
-  user: {
-    id: string;
-    role: UserRole;
-    name?: string | null;
-  };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
+import { PageQueryDto } from '../../common/pagination';
 
 @ApiTags('Orders')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @UseInterceptors(OrderViewInterceptor)
 @Controller('orders')
 export class OrdersController {
@@ -57,9 +49,13 @@ export class OrdersController {
 
   @Get()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get orders filtered by user role' })
-  findAll(@Req() req: AuthenticatedRequest) {
-    return this.ordersService.findAllForUser(req.user);
+  @ApiOperation({
+    summary: 'Get orders filtered by user role',
+    description:
+      'Send nothing for the full list, as before. Send limit (and cursor = the createdAt of the last order already shown) to read it a page at a time.',
+  })
+  findAll(@Req() req: AuthenticatedRequest, @Query() page: PageQueryDto) {
+    return this.ordersService.findAllForUser(req.user, page);
   }
 
   @Get('provider/:providerId')

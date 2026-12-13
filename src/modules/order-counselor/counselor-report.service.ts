@@ -6,8 +6,8 @@ import {
 import { OrderStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { approvedCostsByOrder } from '../provider-wallet/provider-income';
+import { DHAKA_OFFSET_MS, dhakaMonth, dhakaMonthRange } from '../../common/time';
 
-const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 /** A published review of this many stars or more is positive; this many or fewer is negative; between is neutral. */
 const POSITIVE_MIN_STARS = 4;
 const NEGATIVE_MAX_STARS = 2;
@@ -39,18 +39,8 @@ const ORDER_SELECT = {
 } satisfies Prisma.OrderSelect;
 type ReportOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
-/** "2026-12" for a moment, by the Dhaka calendar. */
-const dhakaMonthKey = (date: Date) =>
-  new Date(date.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 7);
-
-/** The moments a Dhaka calendar month starts and ends. */
-function monthRange(month: string): { gte: Date; lt: Date } {
-  const [year, monthNumber] = month.split('-').map(Number);
-  return {
-    gte: new Date(Date.UTC(year, monthNumber - 1, 1) - DHAKA_OFFSET_MS),
-    lt: new Date(Date.UTC(year, monthNumber, 1) - DHAKA_OFFSET_MS),
-  };
-}
+const dhakaMonthKey = dhakaMonth;
+const monthRange = dhakaMonthRange;
 
 /** "YYYY-MM" keys from this month (Dhaka) back to the start month, newest first; at least this month. */
 function monthsSince(startMonth: string, now: Date): string[] {

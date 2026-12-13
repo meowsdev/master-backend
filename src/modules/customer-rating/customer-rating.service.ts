@@ -14,6 +14,7 @@ import {
   ReviewPublishingService,
   assertReviewOpen,
 } from '../provider-review/review-publishing';
+import { isWorkingPartner } from '../../common/order-party';
 
 @Injectable()
 export class CustomerRatingService {
@@ -39,7 +40,7 @@ export class CustomerRatingService {
     });
     if (!order) throw new NotFoundException('Order not found');
     const isHandler =
-      order.provider.userId === actorId || order.technician?.userId === actorId;
+      isWorkingPartner(order, { id: actorId });
     if (!isHandler)
       throw new ForbiddenException(
         'Only the provider handling this order can rate its customer',

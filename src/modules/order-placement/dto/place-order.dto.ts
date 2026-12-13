@@ -1,9 +1,14 @@
-import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
-import { OrderQuoteItemDto } from '../../order-quote/dto/create-order-quote.dto';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
+import { CreateOrderQuoteDto } from '../../order-quote/dto/create-order-quote.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsInt,
   IsNotEmpty,
@@ -68,26 +73,25 @@ export class QuoteOrderDto {
   answers?: AnswerDto[];
 }
 
-/** Deliberately has no price field: the backend works the price out itself. */
-export class PlaceOrderDto extends QuoteOrderDto {
-  @ApiPropertyOptional({ maxLength: 1000 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  description?: string;
-
-  /** Home & Field: required (the service refuses the order without it). Digital: no place at all. */
-  @ApiPropertyOptional()
+/**
+ * Where and when: the same for a cart order and a custom order.
+ *
+ * The place is optional here for one reason only: a digital order has none (owner, 2026-12-12) — nobody goes
+ * anywhere. Every Home & Field order is still refused without a valid district, upazila and address; that check
+ * moved one step in, to the service (`resolvePlace`), where the order's kind is known.
+ */
+export class OrderPlaceFieldsDto {
+  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
   @IsOptional()
   @IsInt()
   districtId?: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
   @IsOptional()
   @IsInt()
   upazilaId?: number;
 
-  @ApiPropertyOptional({ maxLength: 300 })
+  @ApiPropertyOptional({ maxLength: 300, description: 'Home & Field: required. Digital: left out' })
   @IsOptional()
   @IsString()
   @MaxLength(300)
@@ -99,7 +103,10 @@ export class PlaceOrderDto extends QuoteOrderDto {
   })
   scheduledDate!: string;
 
-  /** The visit window. A digital order has none: its date is the delivery deadline. */
+  /**
+   * The visit window. A digital order has none (docs/digital-service.md): its scheduledDate is the delivery
+   * deadline. A Home & Field order without one is still refused, by assertValidSchedule, with the same message.
+   */
   @ApiPropertyOptional({ example: '09:00 AM - 11:00 AM' })
   @IsOptional()
   @IsString()
@@ -111,6 +118,23 @@ export class PlaceOrderDto extends QuoteOrderDto {
   @ArrayMaxSize(5)
   @IsString({ each: true })
   imageUrls?: string[];
+}
+
+/**
+ * Deliberately has no price field: the backend works the price out itself.
+ *
+ * The place-and-time half is `OrderPlaceFieldsDto`, the same class the cart and custom orders use: those seven
+ * fields were written out twice in this file, with the same rules in both copies. Only `description` is its own.
+ */
+export class PlaceOrderDto extends IntersectionType(
+  QuoteOrderDto,
+  OrderPlaceFieldsDto,
+) {
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
 }
 
 /** The admin's New order form asks who a number is before the order is placed. */
@@ -312,53 +336,6 @@ export class QuoteCartDto {
   answers?: AnswerDto[];
 }
 
-/**
- * Where and when: the same for a cart order and a custom order.
- *
- * The place is optional here for one reason only: a digital order has none (owner, 2026-12-12) — nobody goes
- * anywhere. Every Home & Field order is still refused without a valid district, upazila and address; that check
- * moved one step in, to the service (`resolvePlace`), where the order's kind is known.
- */
-export class OrderPlaceFieldsDto {
-  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
-  @IsOptional()
-  @IsInt()
-  districtId?: number;
-
-  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
-  @IsOptional()
-  @IsInt()
-  upazilaId?: number;
-
-  @ApiPropertyOptional({ maxLength: 300, description: 'Home & Field: required. Digital: left out' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(300)
-  addressDetail?: string;
-
-  @ApiProperty({ example: '2026-11-20' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
-    message: 'scheduledDate must be YYYY-MM-DD',
-  })
-  scheduledDate!: string;
-
-  /**
-   * The visit window. A digital order has none (docs/digital-service.md): its scheduledDate is the delivery
-   * deadline. A Home & Field order without one is still refused, by assertValidSchedule, with the same message.
-   */
-  @ApiPropertyOptional({ example: '09:00 AM - 11:00 AM' })
-  @IsOptional()
-  @IsString()
-  timeSlot?: string;
-
-  @ApiPropertyOptional({ type: [String] })
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(5)
-  @IsString({ each: true })
-  imageUrls?: string[];
-}
-
 /** Deliberately has no price field: the backend works the price out itself. */
 export class PlaceCartOrderDto extends OrderPlaceFieldsDto {
   @ApiProperty({ format: 'uuid' })
@@ -425,24 +402,13 @@ export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
  * the customer to accept in the order chat. The same customer, service and place as a custom order, but no fixed
  * price: the order's price is the quotation the customer accepts.
  */
-export class QuotationOrderDto extends OmitType(AdminCustomOrderDto, [
-  'price',
-  'unassignedStatus',
-  'unassignedReason',
-  'followUpDate',
-  'followUpSlot',
-] as const) {
-  @ApiProperty({ type: [OrderQuoteItemDto] })
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(40)
-  @ValidateNested({ each: true })
-  @Type(() => OrderQuoteItemDto)
-  items!: OrderQuoteItemDto[];
-
-  @ApiPropertyOptional({ maxLength: 500 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  note?: string;
-}
+export class QuotationOrderDto extends IntersectionType(
+  OmitType(AdminCustomOrderDto, [
+    'price',
+    'unassignedStatus',
+    'unassignedReason',
+    'followUpDate',
+    'followUpSlot',
+  ] as const),
+  PickType(CreateOrderQuoteDto, ['items', 'note'] as const),
+) {}

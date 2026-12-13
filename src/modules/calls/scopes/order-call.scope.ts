@@ -16,6 +16,7 @@ import {
 } from '../../chat/message-sender';
 import { CallScopeAccess, CallScopeResolver, CallUser } from '../call.types';
 import { CallLog, callLogPreview, callLogText } from '../call-log';
+import { ORDER_PARTY_SELECT } from '../../../common/order-party';
 
 /** Mesh WebRTC: every person sends to every other, so a group call stays small. */
 const ORDER_CALL_MAX = 6;
@@ -53,9 +54,7 @@ export class OrderCallScope implements CallScopeResolver {
           unservedAt: true,
           customerId: true,
           revisions: { select: { revisionStatus: true } },
-          customer: { select: { userId: true } },
-          provider: { select: { userId: true } },
-          technician: { select: { userId: true } },
+          ...ORDER_PARTY_SELECT,
           service: {
             select: {
               name: true,

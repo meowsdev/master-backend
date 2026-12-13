@@ -9,19 +9,17 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CreateOrderPaymentTipDto,
   UpdateOrderPaymentTipDto,
 } from './dto/order-payment-tip.dto';
 import { OrderPaymentTipService } from './order-payment-tip.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Payment And Tip')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('order-payment-tip')
 export class OrderPaymentTipController {
   constructor(

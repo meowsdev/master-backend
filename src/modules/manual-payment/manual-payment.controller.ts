@@ -10,25 +10,18 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsString } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   ReviewManualPaymentDto,
   SubmitManualPaymentDto,
 } from './dto/manual-payment.dto';
 import { ManualPaymentService } from './manual-payment.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 export class BkashNumberDto {
   @ApiProperty({ example: '01844909222' })
@@ -38,8 +31,7 @@ export class BkashNumberDto {
 
 /** Anyone signed in: send a bKash "send money" proof and see where it stands. */
 @ApiTags('Manual payments')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('manual-payments')
 export class ManualPaymentController {
   constructor(private readonly payments: ManualPaymentService) {}
@@ -86,10 +78,7 @@ export class ManualPaymentController {
 
 /** Office staff: check the bKash account, then approve or reject. */
 @ApiTags('Manual payments')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canManageDues', 'canChangeOrderStatus')
+@Auth([UserRole.ADMIN], 'canManageDues', 'canChangeOrderStatus')
 @Controller('admin/manual-payments')
 export class AdminManualPaymentController {
   constructor(private readonly payments: ManualPaymentService) {}

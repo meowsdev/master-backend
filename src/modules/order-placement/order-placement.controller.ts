@@ -7,14 +7,10 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
-} from '@nestjs/common';
+  } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { assertNotOfficeStaff } from './office-staff';
 import {
   AdminCustomOrderDto,
@@ -29,10 +25,8 @@ import {
   QuoteOrderDto,
 } from './dto/place-order.dto';
 import { OrderPlacementService } from './order-placement.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order placement')
 @Controller('order-placement')
@@ -66,8 +60,7 @@ export class OrderPlacementController {
   }
 
   @Post('cart')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth('JWT-auth')
+  @Auth()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Place a cart as one order; the price is computed on the server',
@@ -78,8 +71,7 @@ export class OrderPlacementController {
   }
 
   @Post('custom')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth('JWT-auth')
+  @Auth()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -94,8 +86,7 @@ export class OrderPlacementController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth('JWT-auth')
+  @Auth()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Place an order; the price is computed on the server',
@@ -107,9 +98,7 @@ export class OrderPlacementController {
 
   @CounselorMay('canCreateOrders')
   @Get('admin/customer')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER])
   @ApiOperation({
     summary:
       "ADMIN: who this number is, with the customer's name and last place, to fill the New order form",
@@ -120,9 +109,7 @@ export class OrderPlacementController {
 
   @CounselorMay('canCreateOrders')
   @Post('admin/custom')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -140,9 +127,7 @@ export class OrderPlacementController {
 
   @CounselorMay('canIssueQuotations')
   @Post('admin/quotation')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.ADMIN])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -160,9 +145,7 @@ export class OrderPlacementController {
 
   @CounselorMay('canCreateOrders')
   @Post('admin/cart')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -180,9 +163,7 @@ export class OrderPlacementController {
 
   @CounselorMay('canCreateOrders')
   @Post('admin')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'ADMIN: place an order for a customer by phone number',
@@ -204,9 +185,7 @@ export class OrderPlacementController {
    */
   // A technician uses it too: the order is their provider's, with the technician on it (originFor).
   @Post('provider/custom')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER, UserRole.TECHNICIAN)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.PROVIDER, UserRole.TECHNICIAN])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -224,9 +203,7 @@ export class OrderPlacementController {
 
   // A technician uses it too, like provider/custom: the order is their provider's, with the technician on it.
   @Post('provider/quotation')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER, UserRole.TECHNICIAN)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.PROVIDER, UserRole.TECHNICIAN])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -243,9 +220,7 @@ export class OrderPlacementController {
   }
 
   @Post('provider/cart')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.PROVIDER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'PROVIDER: own order of a cart for a customer by phone number',
@@ -261,9 +236,7 @@ export class OrderPlacementController {
   }
 
   @Post('provider')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROVIDER)
-  @ApiBearerAuth('JWT-auth')
+  @Auth([UserRole.PROVIDER])
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'PROVIDER: own order for a customer by phone number',

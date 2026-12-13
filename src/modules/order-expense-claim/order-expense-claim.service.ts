@@ -27,12 +27,14 @@ import {
   SubmitExpenseClaimDto,
 } from './dto/expense-claim.dto';
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from '../orders/auto-approver';
+import type { Actor } from '../../common/actor';
+import { isWorkingPartner } from '../../common/order-party';
+import { loadOrderOrThrow } from '../../common/load-order';
 
 /** Who reviews job costs as the company: ADMIN, or a counselor while the admin allows it (counselor-permissions.ts). */
 const reviewsCosts = (role: string) =>
   role === UserRole.ADMIN || counselorMay(role, 'canReviewExpenses');
 
-type Actor = { id: string; role: UserRole | string };
 
 /** One step of a claim's journey, kept on the claim (`history`) so everyone sees who changed what. */
 type ClaimStep = {
@@ -194,13 +196,8 @@ export class OrderExpenseClaimService {
     @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
-  private async loadOrder(orderId: string) {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: ORDER_SELECT,
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
+  private loadOrder(orderId: string) {
+    return loadOrderOrThrow(this.prisma, orderId, ORDER_SELECT);
   }
 
   /** Costs already approved on this order, all claims added up. */
@@ -267,9 +264,7 @@ export class OrderExpenseClaimService {
   /** For the app: whether the "send costs" button should show, and the costs approved so far. */
   async status(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
-    const isWorkingOnOrder =
-      order.provider.userId === actor.id ||
-      order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder && !isOrderStaff(actor.role))
       throw new ForbiddenException('You are not part of this order');
     const [block, approvedCosts] = await Promise.all([
@@ -500,9 +495,7 @@ export class OrderExpenseClaimService {
     if (reviewsCosts(actor.role))
       return this.addByAdmin(orderId, { items: dto.items }, actor);
     const order = await this.loadOrder(orderId);
-    const isWorkingOnOrder =
-      order.provider.userId === actor.id ||
-      order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
         'Only the provider or technician of this order can send its costs',
@@ -700,9 +693,7 @@ export class OrderExpenseClaimService {
   /** The order's provider and technician, and staff. The customer never sees the provider's costs. */
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
-    const isWorkingOnOrder =
-      order.provider.userId === actor.id ||
-      order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder && !isOrderStaff(actor.role))
       throw new ForbiddenException('You are not part of this order');
     return this.prisma.orderExpenseClaim.findMany({

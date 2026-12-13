@@ -9,19 +9,17 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CounselorAuditLogService } from './counselor-audit-log.service';
 import {
   CreateCounselorAuditLogDto,
   UpdateCounselorAuditLogDto,
 } from './dto/counselor-audit-log.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Counselor Audit Log')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('counselor-audit-log')
 export class CounselorAuditLogController {
   constructor(

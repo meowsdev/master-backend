@@ -8,16 +8,12 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsISO8601, IsOptional } from 'class-validator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { NotificationsService } from './notifications.service';
-
-interface AuthenticatedRequest {
-  user: { id: string };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 export class NotificationsPageDto {
   /** Older than this moment (the createdAt of the last one shown). */
@@ -28,8 +24,7 @@ export class NotificationsPageDto {
 
 /** The bell: a person's own news. Everyone sees only their own; there is nothing to write back. */
 @ApiTags('Notifications')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}

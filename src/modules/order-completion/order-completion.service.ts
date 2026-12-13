@@ -50,8 +50,10 @@ import {
 import { ExpenseItemDto } from '../order-expense-claim/dto/expense-claim.dto';
 import { OrderDeliveryService } from '../order-delivery/order-delivery.service';
 import { assertDigitalCompletion } from './digital-completion';
+import type { Actor } from '../../common/actor';
+import { isWorkingPartner } from '../../common/order-party';
+import { loadOrderOrThrow } from '../../common/load-order';
 
-type Actor = { id: string; role: UserRole };
 /** A Work Complete as the admin approves it: the bill, the cash tip and the parts / costs. */
 export type CompletionFigures = {
   bill: number;
@@ -118,13 +120,8 @@ export class OrderCompletionService {
     return result;
   }
 
-  private async loadOrder(orderId: string) {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: ORDER_SELECT,
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
+  private loadOrder(orderId: string) {
+    return loadOrderOrThrow(this.prisma, orderId, ORDER_SELECT);
   }
 
   /** Digital orders follow their own completion rules; a Home & Field order answers false and is untouched. */
@@ -248,9 +245,7 @@ export class OrderCompletionService {
     order: Awaited<ReturnType<OrderCompletionService['loadOrder']>>,
     actor: Actor,
   ) {
-    const isWorkingOnOrder =
-      order.provider.userId === actor.id ||
-      order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
         'Only the provider handling this order can complete it',
@@ -486,9 +481,7 @@ export class OrderCompletionService {
   ) {
     const order = await this.loadOrder(orderId);
 
-    const isWorkingOnOrder =
-      order.provider.userId === actor.id ||
-      order.technician?.userId === actor.id;
+    const isWorkingOnOrder = isWorkingPartner(order, actor);
     if (!isWorkingOnOrder)
       throw new ForbiddenException(
         'Only the provider handling this order can finish its revision',

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { createSweep } from '../../common/sweep';
 import { OrdersService } from './orders.service';
 import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-claim.service';
 
@@ -11,6 +12,7 @@ import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-c
 @Injectable()
 export class OrderAutoApproveScheduler {
   private readonly logger = new Logger(OrderAutoApproveScheduler.name);
+  private readonly sweep = createSweep(this.logger, 'Auto-approved request(s) and cost claim(s)');
 
   constructor(
     private readonly orders: OrdersService,
@@ -19,13 +21,10 @@ export class OrderAutoApproveScheduler {
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async tick(): Promise<void> {
-    try {
+    await this.sweep(async () => {
       const requests = await this.orders.autoApproveDueRequests();
       const costs = await this.claims.autoApproveDue();
-      if (requests + costs > 0) this.logger.log(`Auto-approved ${requests} request(s) and ${costs} cost claim(s)`);
-    } catch (error) {
-      // A database hiccup waits for the next tick; it never stops the app.
-      this.logger.error('Auto-approval failed', error instanceof Error ? error.stack : String(error));
-    }
+      return requests + costs;
+    });
   }
 }

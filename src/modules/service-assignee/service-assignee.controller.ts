@@ -10,26 +10,19 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CreateServiceAssigneeDto,
   SyncMySkillsDto,
   UpdateServiceAssigneeDto,
 } from './dto/service-assignee.dto';
 import { ServiceAssigneeService } from './service-assignee.service';
-
-interface AuthenticatedRequest {
-  user: {
-    id: string;
-  };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Service Assignee')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('service-assignee')
 export class ServiceAssigneeController {
   constructor(

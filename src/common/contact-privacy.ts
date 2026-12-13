@@ -3,11 +3,19 @@ import { counselorMay } from '../modules/auth/counselor-permissions';
 import { UserRole } from '@prisma/client';
 
 /** Platform staff may see contact details; customers, providers and technicians never see each other's. */
-const STAFF_ROLES: string[] = [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT, UserRole.HR, UserRole.COUNSELOR];
-export const canSeeContactDetails = (role?: string | null) => Boolean(role && STAFF_ROLES.includes(role));
+const STAFF_ROLES: string[] = [
+  UserRole.ADMIN,
+  UserRole.MANAGER,
+  UserRole.SUPPORT,
+  UserRole.HR,
+  UserRole.COUNSELOR,
+];
+export const canSeeContactDetails = (role?: string | null) =>
+  Boolean(role && STAFF_ROLES.includes(role));
 
 /** Only an admin sees other people's full phone numbers; everyone else sees them masked ("017****4585"). */
-export const canSeeFullPhoneNumbers = (role?: string | null) => role === UserRole.ADMIN || counselorMay(role, 'canSeePhoneNumbers');
+export const canSeeFullPhoneNumbers = (role?: string | null) =>
+  role === UserRole.ADMIN || counselorMay(role, 'canSeePhoneNumbers');
 
 /**
  * "+8801712344585" -> "017****4585": the local number's first three digits, four stars, the last four.
@@ -16,12 +24,17 @@ export const canSeeFullPhoneNumbers = (role?: string | null) => role === UserRol
 export function maskPhoneNumber(phone: string): string {
   let digits = phone.replace(/\D/g, '');
   if (digits.startsWith('88') && digits.length > 11) digits = digits.slice(2);
-  if (digits.length < 8) return '*'.repeat(Math.max(0, digits.length - 4)) + digits.slice(-4);
+  if (digits.length < 8)
+    return '*'.repeat(Math.max(0, digits.length - 4)) + digits.slice(-4);
   return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
 }
 
 /** How a person is named in a group chat, like WhatsApp: name, else @username, else the masked number. */
-export function userDisplayName(user: { name?: string | null; username?: string | null; mobileNumber?: string | null }): string {
+export function userDisplayName(user: {
+  name?: string | null;
+  username?: string | null;
+  mobileNumber?: string | null;
+}): string {
   if (user.name?.trim()) return user.name.trim();
   if (user.username?.trim()) return `@${user.username.trim()}`;
   if (user.mobileNumber) return maskPhoneNumber(user.mobileNumber);
@@ -29,7 +42,9 @@ export function userDisplayName(user: { name?: string | null; username?: string 
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
+  typeof value === 'object' &&
+  value !== null &&
+  Object.getPrototypeOf(value) === Object.prototype;
 
 /**
  * Hides other people's contact details in a response; the viewer's own stay as they are.
@@ -39,14 +54,22 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
  * An object belongs to the viewer when its `id` is theirs (a User row). Plain objects and arrays are
  * walked; dates and Decimal values are left alone.
  */
-export function protectContactDetails<T>(value: T, viewerId: string | null, canSeeEmails = false): T {
-  if (Array.isArray(value)) return value.map((item) => protectContactDetails(item, viewerId, canSeeEmails)) as T;
+export function protectContactDetails<T>(
+  value: T,
+  viewerId: string | null,
+  canSeeEmails = false,
+): T {
+  if (Array.isArray(value))
+    return value.map((item) =>
+      protectContactDetails(item, viewerId, canSeeEmails),
+    ) as T;
   if (!isPlainObject(value)) return value;
 
   const isViewersOwn = viewerId !== null && value.id === viewerId;
   if (isViewersOwn) {
     const own: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value)) own[key] = protectContactDetails(child, viewerId, canSeeEmails);
+    for (const [key, child] of Object.entries(value))
+      own[key] = protectContactDetails(child, viewerId, canSeeEmails);
     return own as T;
   }
 
@@ -64,7 +87,8 @@ export function protectContactDetails<T>(value: T, viewerId: string | null, canS
 }
 
 /** Bengali digits become ASCII so "০১৭১১১১১১১১" is caught like "01711111111". */
-const toAsciiDigits = (text: string) => text.replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
+const toAsciiDigits = (text: string) =>
+  text.replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
 
 const SEPARATOR = '[\\s\\-.()]*';
 
@@ -89,6 +113,8 @@ export function containsPhoneNumber(text: string): boolean {
 /** Throws unless the text is free of phone numbers. Used wherever one side writes text the other reads. */
 export function assertNoPhoneNumber(text: string | null | undefined) {
   if (text && containsPhoneNumber(text)) {
-    throw new BadRequestException('Sharing phone numbers is not allowed. Please keep the conversation in the app.');
+    throw new BadRequestException(
+      'Sharing phone numbers is not allowed. Please keep the conversation in the app.',
+    );
   }
 }

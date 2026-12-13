@@ -862,6 +862,9 @@ model Order {
   @@index([counselorId])
   @@index([followUpAt])
   @@index([unservedAt])
+  // The dispatch sweep runs every 10 seconds looking for PENDING, not-held orders; without this it scans
+  // the whole table 8,640 times a day. Also covers every "orders by status" list.
+  @@index([orderStatus, isOnHold])
 }
 
 /// Every change of an order's counselor: who it went to, from whom, why and by whom.
@@ -1338,6 +1341,9 @@ model OrderOffer {
   @@unique([orderId, providerId])
   @@index([orderId, status])
   @@index([providerId, status])
+  // The same 10-second sweep first expires offers by (status, expiresAt); the two indexes above start with
+  // orderId / providerId, so neither could serve it.
+  @@index([status, expiresAt])
 }
 
 /// The one direct chat between the platform staff (admin, manager, support) and a provider or a customer.

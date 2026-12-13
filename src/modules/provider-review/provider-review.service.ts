@@ -21,6 +21,7 @@ import {
   assertReviewOpen,
   recomputeProviderRating,
 } from './review-publishing';
+import { assertCustomerExists } from '../../common/load-profile';
 
 @Injectable()
 export class ProviderReviewService {
@@ -331,10 +332,7 @@ export class ProviderReviewService {
     if (!provider) throw new BadRequestException('Provider profile not found');
   }
 
-  private async assertCustomer(customerId: string) {
-    const customer = await this.prisma.customerProfile.findUnique({
-      where: { id: customerId },
-    });
-    if (!customer) throw new BadRequestException('Customer profile not found');
+  private assertCustomer(customerId: string) {
+    return assertCustomerExists(this.prisma, customerId);
   }
 }

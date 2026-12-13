@@ -9,24 +9,19 @@ import {
   Post,
   Req,
   UploadedFiles,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import {
-  ApiBearerAuth,
   ApiConsumes,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { memoryStorage } from 'multer';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { UploadedMedia, WelcomeBannerService } from './welcome-banner.service';
 import { WELCOME_MEDIA_MAX_BYTES } from './welcome-media';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Anyone, guests too: the welcome banner's slides, newest first (at most 5). */
 @ApiTags('Welcome banner')
@@ -43,10 +38,7 @@ export class WelcomeBannerController {
 
 /** Admin only: add and delete the welcome banner's slides. */
 @ApiTags('Welcome banner')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canManageWelcomeBanner')
+@Auth([UserRole.ADMIN], 'canManageWelcomeBanner')
 @Controller('admin/welcome-banners')
 export class AdminWelcomeBannerController {
   constructor(private readonly banners: WelcomeBannerService) {}

@@ -1,20 +1,16 @@
-import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Req } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   PlatformOrderCommissionDto,
   ProviderOrderChargeDto,
 } from './dto/provider-order-charge.dto';
 import { PlatformSettingsService } from './platform-settings.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Platform settings')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@Auth(UserRole.ADMIN)
 @Controller('admin/platform-settings')
 export class PlatformSettingsController {
   constructor(private readonly settings: PlatformSettingsService) {}

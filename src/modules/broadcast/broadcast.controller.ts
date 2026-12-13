@@ -7,14 +7,9 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { BroadcastService } from './broadcast.service';
 import {
   AUDIENCE_ROLES,
@@ -24,13 +19,11 @@ import {
   VERIFICATIONS,
   Verification,
 } from './dto/broadcast.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Admin only: offers and notices to many customers, providers and technicians at once. */
 @ApiTags('Broadcasts')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canSendBroadcasts')
+@Auth([UserRole.ADMIN], 'canSendBroadcasts')
 @Controller('broadcasts')
 export class BroadcastController {
   constructor(private readonly broadcasts: BroadcastService) {}

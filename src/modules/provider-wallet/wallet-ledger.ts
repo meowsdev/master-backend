@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { DAY_MS } from '../../common/time';
 
 /**
  * The provider's wallet in one number (ProviderProfile.walletBalance):
@@ -52,7 +53,7 @@ export async function creditOnlineMoney(
       providerId: input.providerId,
       orderId: input.orderId,
       amount: net,
-      availableAt: new Date(now.getTime() + clearanceDays() * 24 * 60 * 60 * 1000),
+      availableAt: new Date(now.getTime() + clearanceDays() * DAY_MS),
     },
   });
 }
@@ -101,7 +102,6 @@ export async function clearanceSchedule(
   return steps;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const taka = (amount: number) => `৳${Math.round(amount).toLocaleString('en-IN')}`;
 const bnDigits = (value: number) => value.toLocaleString('bn-BD');
 

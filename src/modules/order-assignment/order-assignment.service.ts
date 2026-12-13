@@ -26,6 +26,7 @@ import { AssignmentMode } from './dto/assign-order.dto';
 import { assertValidSchedule } from '../order-placement/order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
+import { providerBlockedReason } from '../../common/provider-eligibility';
 
 interface ProviderRow {
   id: string;
@@ -341,18 +342,7 @@ export class OrderAssignmentService {
     customerUserId: string,
     isCustomService = false,
   ): string | null {
-    if (provider.user.id === customerUserId)
-      return 'This is the customer themselves';
-    if (provider.user.status !== UserStatus.ACTIVE)
-      return provider.user.status === UserStatus.BANNED
-        ? 'Banned'
-        : 'Blocked or inactive';
-    if (provider.user.isRestricted) return 'Restricted from new orders';
-    if (provider.isBlockedForNegative) return 'Wallet is negative';
-    if (!provider.isAvailable) return 'Not available for orders';
-    if (!isCustomService && provider.user.serviceAssignments.length === 0)
-      return 'Does not offer this service';
-    return null;
+    return providerBlockedReason(provider, customerUserId, isCustomService);
   }
 
   private async loadOrder(

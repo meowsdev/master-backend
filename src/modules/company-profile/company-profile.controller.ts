@@ -8,20 +8,16 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { CompanyProfileService } from './company-profile.service';
 import { UpdateCompanyProfileDto } from './dto/update-company-profile.dto';
 import {
   CreateCompanyReviewDto,
   UpdateCompanyReviewDto,
 } from './dto/company-review.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /**
  * The company's public face, open to guests too: the profile (the app's logo) and its store reviews, which a visitor
@@ -52,10 +48,7 @@ export class CompanyProfileController {
 }
 
 @ApiTags('Company profile')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canEditCompanyProfile')
+@Auth([UserRole.ADMIN], 'canEditCompanyProfile')
 @Controller('admin/company-profile')
 export class AdminCompanyProfileController {
   constructor(private readonly profile: CompanyProfileService) {}

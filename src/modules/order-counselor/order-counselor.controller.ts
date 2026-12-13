@@ -12,10 +12,9 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   HandoverOrderDto,
@@ -23,6 +22,7 @@ import {
 } from './dto/order-counselor.dto';
 import { OrderCounselorService } from './order-counselor.service';
 import { CounselorReportService } from './counselor-report.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 type AuthenticatedRequest = { user: { id: string; role: UserRole } };
 
@@ -35,8 +35,8 @@ const ORDER_STAFF = [
 ];
 
 @ApiTags('Order counselors')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller()
 export class OrderCounselorController {
   constructor(

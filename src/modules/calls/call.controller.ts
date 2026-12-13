@@ -1,18 +1,14 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Controller, Get, Query, Req } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CallService } from './call.service';
 import { CallScopeDto } from './dto/call.dto';
 import { iceServersFor } from './ice-servers';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: string; name?: string | null };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /** REST side of calls: what a page needs before it opens the socket call (docs/calls.md). */
 @ApiTags('Calls')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('calls')
 export class CallController {
   constructor(private readonly calls: CallService) {}

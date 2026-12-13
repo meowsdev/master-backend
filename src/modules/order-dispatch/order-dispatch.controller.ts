@@ -6,16 +6,14 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrderDispatchService } from './order-dispatch.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Dispatch')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('orders')
 export class OrderDispatchController {
   constructor(private readonly dispatch: OrderDispatchService) {}

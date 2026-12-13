@@ -19,6 +19,7 @@ import {
   nextEvaluationDate,
   targetsProblem,
 } from './level-rules';
+import { DAY_MS } from '../../common/time';
 
 /** A finished order rated below this many stars does not count as a success. */
 const SUCCESS_MIN_STARS = 4;
@@ -71,7 +72,7 @@ export class ProviderLevelingService {
 
   /** The six numbers of one provider (see level-rules.ts for what each means). */
   async metricsFor(provider: { id: string; rating: unknown }, now = new Date()): Promise<LevelMetrics> {
-    const since = new Date(now.getTime() - REVIEW_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const since = new Date(now.getTime() - REVIEW_WINDOW_DAYS * DAY_MS);
 
     const [ended, offers, reviews, completed] = await Promise.all([
       // Orders that ended with this provider inside the window: completed, cancelled after they took it, or legally

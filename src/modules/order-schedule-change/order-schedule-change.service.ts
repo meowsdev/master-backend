@@ -21,6 +21,9 @@ import {
 } from '../order-placement/order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
 import { RequestScheduleChangeDto } from './dto/schedule-change.dto';
+import { assertOnOrder, sideOfOrder, type OrderSide, ORDER_PARTY_SELECT } from '../../common/order-party';
+import { DAY_MS } from '../../common/time';
+import { loadOrderOrThrow } from '../../common/load-order';
 
 interface Actor {
   id: string;
@@ -35,7 +38,7 @@ export const SCHEDULE_AUTO_APPROVE_MS = 3 * 60 * 60 * 1000;
  * A digital order moves its delivery deadline, not a visit hour, and the customer is given longer to think about
  * it: three days, then the new deadline stands (owner, 2026-12-12). Staff can approve it at any time.
  */
-export const DEADLINE_AUTO_APPROVE_MS = 3 * 24 * 60 * 60 * 1000;
+export const DEADLINE_AUTO_APPROVE_MS = 3 * DAY_MS;
 
 /** Whose approval a change waits for. */
 export type ApproverSide = 'CUSTOMER' | 'PROVIDER';
@@ -54,9 +57,7 @@ const ORDER_SELECT = {
   arrivedAt: true,
   providerId: true,
   counselorId: true,
-  customer: { select: { userId: true } },
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
+  ...ORDER_PARTY_SELECT,
   bookingDetail: { select: { scheduledDate: true, timeSlot: true } },
 } as const;
 
@@ -98,7 +99,7 @@ export class OrderScheduleChangeService {
   /** One order's schedule changes, newest first: for its customer, provider, technician and staff. */
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
-    this.assertOnOrder(order, actor);
+    assertOnOrder(order, actor);
     const rows = await this.prisma.orderScheduleChange.findMany({
       where: { orderId },
       orderBy: { createdAt: 'desc' },
@@ -385,33 +386,13 @@ export class OrderScheduleChangeService {
     });
   }
 
-  private async loadOrder(orderId: string): Promise<LoadedOrder> {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: ORDER_SELECT,
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
+  private loadOrder(orderId: string): Promise<LoadedOrder> {
+    return loadOrderOrThrow(this.prisma, orderId, ORDER_SELECT);
   }
 
   /** Which side of the order this person is on, or null when they are not part of it. */
-  private sideOf(
-    order: LoadedOrder,
-    actor: Actor,
-  ): 'CUSTOMER' | 'PROVIDER' | 'STAFF' | null {
-    if (isOrderStaff(actor.role)) return 'STAFF';
-    if (order.customer?.userId === actor.id) return 'CUSTOMER';
-    if (
-      order.provider?.userId === actor.id ||
-      order.technician?.userId === actor.id
-    )
-      return 'PROVIDER';
-    return null;
-  }
-
-  private assertOnOrder(order: LoadedOrder, actor: Actor) {
-    if (!this.sideOf(order, actor))
-      throw new ForbiddenException('You are not part of this order');
+  private sideOf(order: LoadedOrder, actor: Actor): OrderSide {
+    return sideOfOrder(order, actor);
   }
 
   /** The side whose approval it waits for, or any staff. */

@@ -1,5 +1,9 @@
 import { OrderStatus, Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
+import {
+  assertCustomerExists,
+  assertServiceAvailable,
+} from '../../common/load-profile';
 
 export const ORDER_RELATIONS_INCLUDE = {
   // The "created by" tag every role sees: the name only, never the creator's number. The id, photo and role are
@@ -217,26 +221,12 @@ export async function assertProvider(prisma: any, providerId: string) {
   }
 }
 
-export async function assertCustomer(prisma: any, customerId: string) {
-  const customer = await prisma.customerProfile.findUnique({
-    where: { id: customerId },
-    select: { id: true },
-  });
-
-  if (!customer) {
-    throw new BadRequestException('Customer profile not found');
-  }
+export function assertCustomer(prisma: any, customerId: string) {
+  return assertCustomerExists(prisma, customerId);
 }
 
-export async function assertService(prisma: any, serviceId: string) {
-  const service = await prisma.service.findFirst({
-    where: { id: serviceId, isActive: true, isDeleted: false },
-    select: { id: true },
-  });
-
-  if (!service) {
-    throw new BadRequestException('Service is unavailable');
-  }
+export function assertService(prisma: any, serviceId: string) {
+  return assertServiceAvailable(prisma, serviceId);
 }
 
 export async function assertTechnician(prisma: any, technicianId?: string) {

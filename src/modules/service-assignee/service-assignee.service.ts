@@ -9,6 +9,7 @@ import {
   CreateServiceAssigneeDto,
   UpdateServiceAssigneeDto,
 } from './dto/service-assignee.dto';
+import { assertServiceAvailable } from '../../common/load-profile';
 
 const ASSIGNABLE_ROLES: UserRole[] = [
   UserRole.PROVIDER,
@@ -219,14 +220,7 @@ export class ServiceAssigneeService {
     }
   }
 
-  private async assertActiveService(serviceId: string) {
-    const service = await this.prisma.service.findFirst({
-      where: { id: serviceId, isActive: true, isDeleted: false },
-      select: { id: true },
-    });
-
-    if (!service) {
-      throw new BadRequestException('Service is unavailable');
-    }
+  private assertActiveService(serviceId: string) {
+    return assertServiceAvailable(this.prisma, serviceId);
   }
 }

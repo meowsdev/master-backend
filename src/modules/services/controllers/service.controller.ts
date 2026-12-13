@@ -9,28 +9,21 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateServiceDto, UpdateServiceDto } from '../dto/service.dto';
 import { DiscoverProvidersQueryDto } from '../dto/discover-providers.dto';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../../auth/guards/roles.guard';
-import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
+import { Auth } from '../../auth/decorators/auth.decorator';
 
 @ApiTags('Service')
 @Controller('service')
 export class ServiceController {
   constructor(private readonly service: ServicesService) {}
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Create service (ADMIN, MANAGER only)' })
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @CounselorMay('canManageServices')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER], 'canManageServices')
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   createService(@Body() data: CreateServiceDto) {
@@ -74,22 +67,16 @@ export class ServiceController {
     return this.service.getSingleService(id);
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Update service (ADMIN, MANAGER only)' })
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @CounselorMay('canManageServices')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER], 'canManageServices')
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   updateSingleService(@Param('id') id: string, @Body() data: UpdateServiceDto) {
     return this.service.updateSingleService(id, data);
   }
 
-  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Delete service (ADMIN, MANAGER only)' })
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @CounselorMay('canManageServices')
+  @Auth([UserRole.ADMIN, UserRole.MANAGER], 'canManageServices')
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   deleteSingleService(@Param('id') id: string) {

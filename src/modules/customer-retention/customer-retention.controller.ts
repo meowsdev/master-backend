@@ -9,19 +9,17 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CreateCustomerRetentionDto,
   UpdateCustomerRetentionDto,
 } from './dto/customer-retention.dto';
 import { CustomerRetentionService } from './customer-retention.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Customer Retention')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('customer-retention')
 export class CustomerRetentionController {
   constructor(

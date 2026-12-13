@@ -14,6 +14,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { DAY_MS } from '../../../common/time';
 
 export const REVIEW_SOURCES = ['PLAY_STORE', 'APP_STORE'] as const;
 export type ReviewSource = (typeof REVIEW_SOURCES)[number];
@@ -57,7 +58,7 @@ export class CreateCompanyReviewDto {
   /** When it was posted on the store; not in the future. */
   @Type(() => Date)
   @IsDate()
-  @MaxDate(() => new Date(Date.now() + 24 * 60 * 60 * 1000), {
+  @MaxDate(() => new Date(Date.now() + DAY_MS), {
     message: 'Review date cannot be in the future',
   })
   reviewedAt!: Date;

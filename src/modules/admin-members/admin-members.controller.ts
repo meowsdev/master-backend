@@ -10,14 +10,11 @@ import {
   Post,
   Put,
   Req,
-  UseGuards,
-} from '@nestjs/common';
+  } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { AdminMembersService } from './admin-members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { ModerateMemberDto } from './dto/moderate-member.dto';
@@ -27,11 +24,10 @@ import {
 } from './dto/set-commission.dto';
 import { AdminProviderProfileDto, AdminProviderSkillsDto } from './dto/permanent-provider.dto';
 import { SetServiceAreasDto } from '../provider-service-areas/dto/set-service-areas.dto';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Admin members')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.MANAGER)
+@Auth([UserRole.ADMIN, UserRole.MANAGER])
 @Controller('admin/members')
 export class AdminMembersController {
   constructor(private readonly members: AdminMembersService) {}

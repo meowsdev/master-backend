@@ -21,6 +21,8 @@ import { OrderCompletionService } from '../order-completion/order-completion.ser
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { isOrderStaff } from '../auth/role-policy';
 import { AddOrderDeliveryDto, MAX_DELIVERY_LINK } from './dto/order-delivery.dto';
+import { assertOnOrder, isOrderCustomer, isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
+import { loadOrderOrThrow } from '../../common/load-order';
 
 interface Actor {
   id: string;
@@ -36,9 +38,7 @@ const ORDER_SELECT = {
   // Set once the order was settled: after that a revision is the warranty one, finished with "Revision Done".
   completedAt: true,
   revisions: { select: { id: true, revisionStatus: true } },
-  customer: { select: { userId: true } },
-  provider: { select: { userId: true } },
-  technician: { select: { userId: true } },
+  ...ORDER_PARTY_SELECT,
 } as const;
 
 type LoadedOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
@@ -81,7 +81,7 @@ export class OrderDeliveryService {
   /** One order's deliveries, newest first, already masked for whoever asks. */
   async list(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
-    this.assertOnOrder(order, actor);
+    assertOnOrder(order, actor);
     const rows = await this.prisma.orderDelivery.findMany({
       where: { orderId },
       orderBy: { createdAt: 'desc' },
@@ -141,10 +141,7 @@ export class OrderDeliveryService {
   private async askForPayment(order: LoadedOrder, actor: Actor) {
     if (!this.completion) return;
     if (order.orderStatus !== OrderStatus.IN_PROGRESS) return;
-    const isWorker =
-      order.provider?.userId === actor.id ||
-      order.technician?.userId === actor.id;
-    if (!isWorker) return;
+    if (!isWorkingPartner(order, actor)) return;
     // Already paid for once: this is the 7-day warranty, which the provider closes with "Revision Done".
     if (order.completedAt) return;
     try {
@@ -217,11 +214,7 @@ export class OrderDeliveryService {
   }
 
   private async loadOrder(orderId: string): Promise<LoadedOrder> {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: ORDER_SELECT,
-    });
-    if (!order) throw new NotFoundException('Order not found');
+    const order = await loadOrderOrThrow(this.prisma, orderId, ORDER_SELECT);
     if (order.serviceKind !== ServiceKind.DIGITAL)
       throw new BadRequestException(
         'Only a digital order is delivered as a link',
@@ -232,24 +225,11 @@ export class OrderDeliveryService {
   private isLockedFor(order: LoadedOrder, actor: Actor) {
     if (isDeliveryPaid(order)) return false;
     // Everyone working on the order, and staff, see their own work; only the customer waits for the payment.
-    return order.customer?.userId === actor.id && !isOrderStaff(actor.role);
+    return isOrderCustomer(order, actor) && !isOrderStaff(actor.role);
   }
 
   private mayAdd(order: LoadedOrder, actor: Actor) {
-    if (isOrderStaff(actor.role)) return true;
-    return (
-      order.provider?.userId === actor.id ||
-      order.technician?.userId === actor.id
-    );
-  }
-
-  private assertOnOrder(order: LoadedOrder, actor: Actor) {
-    const isOnOrder =
-      order.customer?.userId === actor.id ||
-      order.provider?.userId === actor.id ||
-      order.technician?.userId === actor.id;
-    if (!isOnOrder && !isOrderStaff(actor.role))
-      throw new ForbiddenException('You are not part of this order');
+    return isOrderStaff(actor.role) || isWorkingPartner(order, actor);
   }
 }
 

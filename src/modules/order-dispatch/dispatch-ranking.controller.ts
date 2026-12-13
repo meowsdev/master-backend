@@ -7,14 +7,9 @@ import {
   Post,
   Put,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   PreviewDispatchDto,
   UpdateDispatchSettingsDto,
@@ -22,12 +17,10 @@ import {
 import { OrderDispatchService } from './order-dispatch.service';
 import { ProviderRankingService } from './provider-ranking.service';
 import { RANKING_PRESETS } from './ranking-rules';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Dispatch ranking')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@CounselorMay('canManageLevels')
+@Auth([UserRole.ADMIN], 'canManageLevels')
 @Controller('admin/dispatch-ranking')
 export class DispatchRankingController {
   constructor(

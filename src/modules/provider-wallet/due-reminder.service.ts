@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { effectiveCommissionRate, readPlatformOrderCommission } from '../orders/orders.helpers';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
+import { DAY_MS } from '../../common/time';
 
 /** Days between two automatic reminders to the same provider. */
 export const reminderIntervalDays = () => Number(process.env.DUE_REMINDER_INTERVAL_DAYS) || 3;
@@ -114,7 +115,7 @@ export class DueReminderService {
   /** The daily run (DueReminderScheduler, 10 AM): everyone still owing who was not reminded within the interval. */
   async remindDueAutomatically(now = new Date()) {
     if (!autoRemindersOn()) return { sent: 0, skipped: 0 };
-    const since = new Date(now.getTime() - reminderIntervalDays() * 24 * 60 * 60 * 1000);
+    const since = new Date(now.getTime() - reminderIntervalDays() * DAY_MS);
     const due = await this.prisma.providerProfile.findMany({
       where: { walletBalance: { lt: 0 }, dueReminders: { none: { createdAt: { gt: since } } } },
       select: { id: true },

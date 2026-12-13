@@ -8,24 +8,17 @@ import {
   ParseUUIDPipe,
   Put,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { CounselorMay } from '../auth/counselor-permissions';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { SetOrderTechnicianDto } from './dto/set-order-technician.dto';
 import { OrderTechnicianService } from './order-technician.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 type AuthenticatedRequest = { user: { id: string; role: UserRole } };
 
 @ApiTags('Order technician')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.PROVIDER, UserRole.ADMIN)
-@CounselorMay('canManageTechnicians')
+@Auth([UserRole.PROVIDER, UserRole.ADMIN], 'canManageTechnicians')
 @Controller('orders/:orderId/technician')
 export class OrderTechnicianController {
   constructor(private readonly technicians: OrderTechnicianService) {}

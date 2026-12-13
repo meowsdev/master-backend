@@ -4,15 +4,13 @@ import {
   Param,
   ParseUUIDPipe,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PublicProfileService } from './public-profile.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Public profile')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('public-profile')
 export class PublicProfileController {
   constructor(private readonly profiles: PublicProfileService) {}

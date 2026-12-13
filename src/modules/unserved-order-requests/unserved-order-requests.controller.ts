@@ -7,27 +7,22 @@ import {
   Patch,
   Query,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { ORDER_STAFF_ROLES } from '../auth/role-policy';
 import {
   UnservedOrderRequestListQueryDto,
   UpdateUnservedOrderRequestDto,
 } from './dto/update-unserved-order-request.dto';
 import { UnservedOrderRequestsService } from './unserved-order-requests.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 type AuthenticatedRequest = Request & { user: { id: string } };
 
 /** Staff: orders no provider could take (area not covered), to follow up with the customer. */
 @ApiTags('Unserved order requests')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...ORDER_STAFF_ROLES)
+@Auth(...ORDER_STAFF_ROLES)
 @Controller('admin/unserved-order-requests')
 export class UnservedOrderRequestsController {
   constructor(private readonly requests: UnservedOrderRequestsService) {}

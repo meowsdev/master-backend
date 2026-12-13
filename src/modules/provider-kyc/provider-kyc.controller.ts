@@ -17,7 +17,6 @@ import {
 import { CounselorMay } from '../auth/counselor-permissions';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
-  ApiBearerAuth,
   ApiConsumes,
   ApiOperation,
   ApiTags,
@@ -29,7 +28,6 @@ import { mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   AdminVerifyProviderKycDto,
@@ -42,18 +40,16 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { KYC_FILE_DIR, KYC_FILE_EXTENSIONS } from './kyc-rules';
 import { ProviderKycService } from './provider-kyc.service';
-
-interface AuthenticatedRequest {
-  user: { id: string; role: UserRole };
-}
+import type { AuthenticatedRequest } from '../../common/actor';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 /*
  * Every route names who may use it. (Before, two routes only checked that someone was logged in: any user could
  * read another provider's KYC or approve their own.)
  */
 @ApiTags('Provider KYC')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Auth()
+@UseGuards(RolesGuard)
 @Controller('provider-kyc')
 export class ProviderKycController {
   constructor(private readonly kyc: ProviderKycService) {}

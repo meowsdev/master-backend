@@ -7,17 +7,15 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
-  UseGuards,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+  } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PayAdvanceDto } from './dto/pay-advance.dto';
 import { OrderAdvancePaymentService } from './order-advance-payment.service';
+import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Order Advance Payment')
-@ApiBearerAuth('JWT-auth')
-@UseGuards(JwtAuthGuard)
+@Auth()
 @Controller('orders')
 export class OrderAdvancePaymentController {
   constructor(private readonly advance: OrderAdvancePaymentService) {}
