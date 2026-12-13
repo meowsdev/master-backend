@@ -81,7 +81,7 @@ export class ManualPaymentService {
     const number = bkashNumber.trim();
     if (!/^01\d{9}$/.test(number)) {
       throw new BadRequestException(
-        'বিকাশ নাম্বারটি ১১ ডিজিটের হতে হবে (01 দিয়ে শুরু)',
+        'The bKash number must be 11 digits (starting with 01)',
       );
     }
     await this.prisma.platformSetting.upsert({
@@ -110,7 +110,7 @@ export class ManualPaymentService {
     });
     if (alreadyWaiting > 0) {
       throw new ConflictException(
-        'আপনার একটি পেমেন্ট এখনো যাচাই হচ্ছে। সেটির উত্তরের জন্য অপেক্ষা করুন।',
+        'One of your payments is still being checked. Please wait for its answer.',
       );
     }
 
@@ -120,7 +120,7 @@ export class ManualPaymentService {
     });
     if (duplicate) {
       throw new ConflictException(
-        'এই ট্রানজ্যাকশন আইডি আগেই ব্যবহার করা হয়েছে।',
+        'This transaction ID has already been used.',
       );
     }
 
@@ -143,7 +143,7 @@ export class ManualPaymentService {
     return created;
   }
 
-  /** What this person has sent and where it stands, newest first (the app shows "যাচাই হচ্ছে"). */
+  /** What this person has sent and where it stands, newest first (the app shows "Being checked"). */
   mine(userId: string, orderId?: string) {
     return this.prisma.manualPayment.findMany({
       where: { payerId: userId, ...(orderId ? { orderId } : {}) },
@@ -177,10 +177,10 @@ export class ManualPaymentService {
         Number(partner.walletBalance) < 0
           ? -Number(partner.walletBalance)
           : 0;
-      if (due <= 0) throw new BadRequestException('আপনার কোনো ডিউ নেই।');
+      if (due <= 0) throw new BadRequestException('You have no due.');
       if (dto.amount > due)
         throw new BadRequestException(
-          `ডিউ ${taka(due)}, এর বেশি পাঠানো যাবে না।`,
+          `The due is ${taka(due)}, you cannot send more than that.`,
         );
       return;
     }
@@ -221,7 +221,7 @@ export class ManualPaymentService {
           'This order is not waiting for an online payment',
         );
       if (dto.amount !== due)
-        throw new BadRequestException(`বিল ${taka(due)} পুরোটাই পাঠাতে হবে।`);
+        throw new BadRequestException(`The bill of ${taka(due)} has to be sent in full.`);
       return;
     }
 
@@ -232,7 +232,7 @@ export class ManualPaymentService {
     }
     if (dto.amount > due)
       throw new BadRequestException(
-        `বাকি ${taka(due)}, এর বেশি পাঠানো যাবে না।`,
+        `${taka(due)} is left, you cannot send more than that.`,
       );
   }
 
@@ -394,8 +394,8 @@ export class ManualPaymentService {
     void this.tell(
       payment.payerId,
       payment.orderId,
-      'পেমেন্ট গ্রহণ করা হয়েছে',
-      `${taka(Number(payment.amount) + Number(payment.tipAmount))} পাওয়া গেছে (TrxID ${payment.transactionId})।`,
+      'Payment accepted',
+      `${taka(Number(payment.amount) + Number(payment.tipAmount))} received (TrxID ${payment.transactionId}).`,
     );
     void this.alerts?.manualPaymentAnswered(id);
     return { id, status: MANUAL_PAYMENT_STATUS.APPROVED };
@@ -412,10 +412,10 @@ export class ManualPaymentService {
     void this.tell(
       payment.payerId,
       payment.orderId,
-      'পেমেন্ট গ্রহণ করা যায়নি',
+      'Payment could not be accepted',
       reviewNote?.trim()
-        ? `কারণ: ${reviewNote.trim()}`
-        : 'এই ট্রানজ্যাকশনের টাকা পাওয়া যায়নি। অফিসে যোগাযোগ করুন।',
+        ? `Reason: ${reviewNote.trim()}`
+        : 'No money was found for this transaction. Please contact the office.',
     );
     void this.alerts?.manualPaymentAnswered(id);
     return { id, status: MANUAL_PAYMENT_STATUS.REJECTED };
@@ -443,7 +443,7 @@ export class ManualPaymentService {
     });
     if (!payment) throw new NotFoundException('Payment not found');
     if (payment.status !== MANUAL_PAYMENT_STATUS.PENDING)
-      throw new ConflictException('এই পেমেন্টের উত্তর আগেই দেওয়া হয়েছে।');
+      throw new ConflictException('This payment has already been answered.');
 
     const claimed = await this.prisma.manualPayment.updateMany({
       where: { id, status: MANUAL_PAYMENT_STATUS.PENDING },
@@ -455,7 +455,7 @@ export class ManualPaymentService {
       },
     });
     if (claimed.count === 0)
-      throw new ConflictException('এই পেমেন্টের উত্তর আগেই দেওয়া হয়েছে।');
+      throw new ConflictException('This payment has already been answered.');
     return payment;
   }
 

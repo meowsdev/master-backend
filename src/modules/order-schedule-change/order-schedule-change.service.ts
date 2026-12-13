@@ -66,7 +66,7 @@ type LoadedOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 const dayOf = (date: string) => new Date(`${date}T00:00:00.000Z`);
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
-/** "2026-12-14" + "03:00 PM - 04:00 PM" → "14 ডিসেম্বর, 03:00 PM - 04:00 PM", for a notification line. */
+/** "2026-12-14" + "03:00 PM - 04:00 PM" → "14 December, 03:00 PM - 04:00 PM", for a notification line. */
 const scheduleText = (date: string, slot: string) =>
   `${new Date(`${date}T00:00:00.000Z`).toLocaleDateString('bn-BD-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' })}${slot ? `, ${slot}` : ''}`;
 
@@ -130,7 +130,7 @@ export class OrderScheduleChangeService {
       fromDate: isoDay(row.fromDate),
       toDate: isoDay(row.toDate),
       isMine: requestedById === actor.id,
-      // Whether this viewer is the one it waits for: the chat shows them হ্যাঁ / না, everyone else just the line.
+      // Whether this viewer is the one it waits for: the chat shows them Yes / No, everyone else just the line.
       canAnswer:
         row.state === OrderStatusRequestState.PENDING &&
         this.mayAnswer(order, actor, row.approverSide as ApproverSide | null),
@@ -246,8 +246,8 @@ export class OrderScheduleChangeService {
       await this.applySchedule(orderId, dto.scheduledDate, timeSlot);
       void this.notifier.notifyOrder(orderId, {
         to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
-        text: `${isDigital ? 'ডেডলাইন' : 'শিডিউল'} বদলানো হয়েছে: ${scheduleText(dto.scheduledDate, timeSlot)}`,
-        body: dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}` : null,
+        text: `${isDigital ? 'Deadline' : 'Schedule'} changed: ${scheduleText(dto.scheduledDate, timeSlot)}`,
+        body: dto.reason?.trim() ? `Reason: ${dto.reason.trim()}` : null,
         exceptUserId: actor.id,
       });
       return created;
@@ -258,8 +258,8 @@ export class OrderScheduleChangeService {
         approverSide === 'PARTNER'
           ? ['PARTNER', 'SPECIALIST', 'COUNSELOR']
           : ['CLIENT', 'COUNSELOR'],
-      text: `${isDigital ? 'ডেডলাইন' : 'শিডিউল'} বদলের অনুরোধ: ${scheduleText(dto.scheduledDate, timeSlot)}`,
-      body: `${dto.reason?.trim() ? `কারণ: ${dto.reason.trim()}। ` : ''}${isDigital ? '৩ দিনের' : '৩ ঘণ্টার'} মধ্যে উত্তর না দিলে নতুন ${isDigital ? 'ডেডলাইনটিই' : 'সময়টিই'} চালু হয়ে যাবে।`,
+      text: `${isDigital ? 'Deadline' : 'Schedule'} change request: ${scheduleText(dto.scheduledDate, timeSlot)}`,
+      body: `${dto.reason?.trim() ? `Reason: ${dto.reason.trim()}. ` : ''}If nobody answers within ${isDigital ? '3 days' : '3 hours'}, the new ${isDigital ? 'deadline' : 'time'} takes effect on its own.`,
       exceptUserId: actor.id,
     });
     return created;
@@ -346,10 +346,10 @@ export class OrderScheduleChangeService {
           : OrderStatusRequestState.REJECTED,
         isAutoApproved: Boolean(by.isAuto) && isApproved,
         decidedById: by.decidedById ?? null,
-        decidedByName: by.decidedByName ?? (by.isAuto ? 'নিজে থেকেই' : null),
+        decidedByName: by.decidedByName ?? (by.isAuto ? 'automatically' : null),
         decisionNote:
           by.note ??
-          (approve && !canApply ? 'অর্ডারটি আর এই সময়ে বদলানো যায় না' : null),
+          (approve && !canApply ? 'The order can no longer be moved to this time' : null),
         decidedAt: new Date(),
       },
     });
@@ -364,13 +364,13 @@ export class OrderScheduleChangeService {
     void this.notifier.notifyOrder(change.orderId, {
       to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: isApproved
-        ? `নতুন শিডিউল ঠিক হয়েছে: ${scheduleText(newDate, change.toSlot)}`
-        : 'শিডিউল বদলের অনুরোধ গ্রহণ করা হয়নি',
+        ? `New schedule set: ${scheduleText(newDate, change.toSlot)}`
+        : 'The schedule change request was not accepted',
       body: isApproved
         ? by.isAuto
-          ? `কেউ উত্তর না দেওয়ায় ${order.serviceKind === ServiceKind.DIGITAL ? '৩ দিন' : '৩ ঘণ্টা'} পরে নিজে থেকেই চালু হয়েছে।`
+          ? `Nobody answered, so it took effect on its own after ${order.serviceKind === ServiceKind.DIGITAL ? '3 days' : '3 hours'}.`
           : null
-        : by.note || 'আগের সময়টিই থাকছে।',
+        : by.note || 'The earlier time stays.',
       exceptUserId: by.actorId ?? null,
     });
     return this.prisma.orderScheduleChange.findUnique({

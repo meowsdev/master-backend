@@ -150,8 +150,8 @@ const form = {
   acceptTerms: true as const,
   termsVersion: '1',
   emergencyContacts: [
-    { name: 'Karim', relation: 'বাবা', phone: '01811111111' },
-    { name: 'Salma', relation: 'মা', phone: '01922222222' },
+    { name: 'Karim', relation: 'Father', phone: '01811111111' },
+    { name: 'Salma', relation: 'Mother', phone: '01922222222' },
   ],
 };
 
@@ -168,8 +168,8 @@ describe('sending the verification', () => {
         fullName: 'Rahim Uddin',
         nidFrontUrl: key(USER, 1),
         emergencyContacts: [
-          { name: 'Karim', relation: 'বাবা', phone: '+8801811111111' },
-          { name: 'Salma', relation: 'মা', phone: '+8801922222222' },
+          { name: 'Karim', relation: 'Father', phone: '+8801811111111' },
+          { name: 'Salma', relation: 'Mother', phone: '+8801922222222' },
         ],
       }),
     );
@@ -205,7 +205,7 @@ describe('sending the verification', () => {
 
   it("refuses the partner's own number or the same number twice as emergency contacts", async () => {
     const own = [
-      { name: 'Me', relation: 'নিজে', phone: '01700000000' },
+      { name: 'Me', relation: 'Self', phone: '01700000000' },
       form.emergencyContacts[0],
     ];
     await expect(

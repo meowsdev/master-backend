@@ -117,7 +117,7 @@ export class NotificationsService {
     return { unreadCount: await this.unreadCount(userId) };
   }
 
-  /** The "সব পড়া হয়েছে" button. */
+  /** The "Mark all read" button. */
   async markAllRead(userId: string) {
     await this.prisma.notification.updateMany({
       where: { userId, readAt: null },

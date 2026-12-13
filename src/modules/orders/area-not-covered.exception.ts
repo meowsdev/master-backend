@@ -4,7 +4,7 @@ import { BadRequestException } from '@nestjs/common';
 export const AREA_NOT_COVERED = 'AREA_NOT_COVERED';
 
 const MESSAGE =
-  'আপনার এলাকায় এখনো এই সার্ভিসের কোনো পার্টনার নেই, তাই অর্ডারটি এখন নেওয়া যাচ্ছে না। আপনার request আমরা রেখে দিয়েছি, খুব তাড়াতাড়ি আপনার এলাকা কভার করে আপনাকে জানাব।';
+  'There is no partner for this service in your area yet, so the order cannot be taken right now. We have kept your request and will cover your area and let you know very soon.';
 
 /**
  * No partner covers the order's area for its service. Still a 400 (as before), so older apps keep showing the

@@ -384,10 +384,10 @@ export class OrderExpenseClaimService {
       void this.alerts?.expenseClaimCreated(claim.id);
     void this.notifier?.notifyOrder(orderId, {
       to: isSpecialist ? ['PARTNER'] : ['COUNSELOR'],
-      text: `খরচের হিসাব পাঠানো হয়েছে ৳${sumOf(items)}`,
+      text: `Expense list sent ৳${sumOf(items)}`,
       body: isSpecialist
-        ? 'স্পেশালিস্টের খরচ আপনার অনুমোদনের অপেক্ষায়।'
-        : 'অ্যাডমিনের অনুমোদনের অপেক্ষায়।',
+        ? 'The specialist’s costs are waiting for your approval.'
+        : 'Waiting for an admin’s approval.',
       exceptUserId: actor.id,
     });
     return claim;
@@ -594,8 +594,8 @@ export class OrderExpenseClaimService {
     void this.alerts?.expenseClaimCreated(claimId);
     void this.notifier?.notifyOrder(claim.orderId, {
       to: ['SPECIALIST', 'COUNSELOR'],
-      text: `খরচের হিসাব অ্যাডমিনের কাছে পাঠানো হয়েছে ৳${total}`,
-      body: 'পার্টনার খরচ অনুমোদন করেছেন।',
+      text: `Expense list sent to the admin ৳${total}`,
+      body: 'The partner approved the costs.',
       exceptUserId: actor.id,
     });
     return moved;
@@ -643,10 +643,10 @@ export class OrderExpenseClaimService {
     );
     void this.notifier?.notifyOrder(claim.orderId, {
       to: ['SPECIALIST'],
-      text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
+      text: 'Expense list sent back',
       body: note?.trim()
-        ? `পার্টনারের নোট: ${note.trim()}`
-        : 'ঠিক করে আবার পাঠান।',
+        ? `Partner’s note: ${note.trim()}`
+        : 'Fix it and send it again.',
       exceptUserId: actor.id,
     });
     return returned;
@@ -683,8 +683,8 @@ export class OrderExpenseClaimService {
     );
     void this.notifier?.notifyOrder(claim.orderId, {
       to: ['PARTNER'],
-      text: `খরচের হিসাব আবার পাঠানো হয়েছে ৳${total}`,
-      body: 'স্পেশালিস্ট খরচ ঠিক করে পাঠিয়েছেন।',
+      text: `Expense list sent again ৳${total}`,
+      body: 'The specialist fixed the costs and sent them.',
       exceptUserId: actor.id,
     });
     return resent;
@@ -799,10 +799,10 @@ export class OrderExpenseClaimService {
     void this.alerts?.answered('EXPENSE', claimId, order.id);
     void this.notifier?.notifyOrder(order.id, {
       to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: `খরচ অনুমোদিত ৳${approvedTotal}`,
+      text: `Costs approved ৳${approvedTotal}`,
       body: dto.note?.trim()
-        ? `অ্যাডমিনের নোট: ${dto.note.trim()}`
-        : 'কমিশন নতুন করে হিসাব করা হয়েছে।',
+        ? `Admin’s note: ${dto.note.trim()}`
+        : 'The commission has been recalculated.',
       exceptUserId: actor.id || null,
     });
     return approved;
@@ -844,10 +844,10 @@ export class OrderExpenseClaimService {
     void this.alerts?.answered('EXPENSE', claimId, order.id);
     void this.notifier?.notifyOrder(order.id, {
       to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
+      text: 'Expense list sent back',
       body: dto.note?.trim()
-        ? `অ্যাডমিনের নোট: ${dto.note.trim()}`
-        : 'খরচ ঠিক করে আবার পাঠান।',
+        ? `Admin’s note: ${dto.note.trim()}`
+        : 'Fix the costs and send them again.',
       exceptUserId: actor.id,
     });
     return returned;

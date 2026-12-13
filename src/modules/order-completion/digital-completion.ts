@@ -15,11 +15,11 @@ export function assertDigitalCompletion(dto: {
 }): void {
   if (dto.paymentMode !== 'ONLINE')
     throw new BadRequestException(
-      'ডিজিটাল সার্ভিসের পেমেন্ট সম্পূর্ণ অনলাইনে হয়: অনলাইন পেমেন্ট বেছে নিন',
+      'A digital service is paid fully online: choose online payment',
     );
   if (dto.expenses?.some((item) => item.amount > 0))
     throw new BadRequestException(
-      'ডিজিটাল কাজে বাড়তি খরচ (পার্টস) যোগ করা যায় না',
+      'Extra costs (parts) cannot be added to a digital job',
     );
   assertDeliveryLink(dto.deliveryLink);
 }

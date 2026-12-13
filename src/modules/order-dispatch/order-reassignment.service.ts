@@ -34,7 +34,7 @@ const reassignOfferMinutes = () =>
   Number(process.env.ADMIN_OFFER_MINUTES) || 15;
 const RUNNING: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
 /** Written on the old partner's / specialist's waiting requests when the order leaves them. */
-const CLOSED_NOTE = 'পার্টনার বদল হয়েছে, এই অনুরোধ আর প্রযোজ্য নয়।';
+const CLOSED_NOTE = 'The partner was changed, so this request no longer applies.';
 
 const ORDER_SELECT = {
   id: true,
@@ -220,8 +220,8 @@ export class OrderReassignmentService {
 
     if (result.kind === 'OFFER') {
       void this.notifier?.notifyUsers(orderId, [result.toUserId], {
-        text: 'চলমান একটি অর্ডার নেওয়ার অফার',
-        body: 'সময় শেষ হওয়ার আগে গ্রহণ করুন।',
+        text: 'An offer to take over a running order',
+        body: 'Accept it before the time runs out.',
       });
       this.publish(result.toUserId, 'orderOffer', {
         orderId,
@@ -476,7 +476,7 @@ export class OrderReassignmentService {
         toStatus: order.orderStatus,
         wasOnHold: false,
         isOnHold: false,
-        reason: `পার্টনার বদল: ${who}\nকারণ: ${reason}`.slice(0, 500),
+        reason: `Partner changed: ${who}\nReason: ${reason}`.slice(0, 500),
       },
     });
   }
@@ -487,17 +487,17 @@ export class OrderReassignmentService {
       (id): id is string => Boolean(id),
     );
     void this.notifier?.notifyUsers(order.id, leaving, {
-      text: 'অর্ডারটি আর আপনার নেই',
-      body: 'অর্ডারটি অন্য পার্টনারকে দেওয়া হয়েছে।',
+      text: 'This order is no longer yours',
+      body: 'The order has been given to another partner.',
     });
     void this.notifier?.notifyUsers(order.id, [newPartnerUserId], {
-      text: 'চলমান একটি অর্ডার আপনাকে দেওয়া হয়েছে',
-      body: 'দ্রুত ক্লায়েন্টের সাথে যোগাযোগ করুন।',
+      text: 'A running order has been given to you',
+      body: 'Contact the client as soon as you can.',
     });
     void this.notifier?.notifyOrder(order.id, {
       to: ['CLIENT', 'COUNSELOR'],
-      text: 'অর্ডারটি নতুন পার্টনারকে দেওয়া হয়েছে',
-      body: 'নতুন পার্টনার কাজটি শেষ করবেন।',
+      text: 'The order has been given to a new partner',
+      body: 'The new partner will finish the work.',
     });
     try {
       const session = await this.prisma.chatSession.findUnique({

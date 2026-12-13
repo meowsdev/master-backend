@@ -61,7 +61,7 @@ export class SubmitManualPaymentDto {
   @ApiProperty({ example: '01712345678' })
   @IsString()
   @Matches(/^01\d{9}$/, {
-    message: 'যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটি ১১ ডিজিটের হতে হবে (01...)',
+    message: 'The number you sent the money from must be 11 digits (01...)',
   })
   senderNumber!: string;
 
@@ -79,7 +79,7 @@ export class SubmitManualPaymentDto {
   @MaxLength(500)
   screenshotUrl!: string;
 
-  @ApiPropertyOptional({ example: 'বিকাশ অ্যাপ থেকে পাঠিয়েছি' })
+  @ApiPropertyOptional({ example: 'Sent from the bKash app' })
   @IsOptional()
   @IsString()
   @MaxLength(300)
@@ -88,7 +88,7 @@ export class SubmitManualPaymentDto {
 
 export class ReviewManualPaymentDto {
   /** Why it was rejected; told to the payer. Not needed when approving. */
-  @ApiPropertyOptional({ example: 'এই TrxID-তে কোনো টাকা আসেনি' })
+  @ApiPropertyOptional({ example: 'No money arrived for this TrxID' })
   @IsOptional()
   @IsString()
   @MaxLength(300)

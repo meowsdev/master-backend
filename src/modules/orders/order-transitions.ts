@@ -85,6 +85,6 @@ export function holdProblem(order: {
   isPricePending?: boolean | null;
 }): string | null {
   return order.serviceKind === ServiceKind.DIGITAL && !order.isPricePending
-    ? 'ডিজিটাল কাজের দাম ঠিক হয়ে গেছে: অর্ডারটি আর হোল্ড করা যাবে না — শেষ করুন অথবা বাতিল করুন'
+    ? 'The price of this digital job is settled: the order can no longer be put on hold — finish it or cancel it'
     : null;
 }

@@ -139,7 +139,7 @@ export class PublicProfileService {
         : Promise.resolve([]),
     ]);
 
-    // The level clients see on a partner's profile ("টপ রেটেড পার্টনার" and so on).
+    // The level clients see on a partner's profile ("Top Rated Partner" and so on).
     const level = target.role === UserRole.PARTNER ? (target.partnerProfile?.level ?? null) : null;
     return { ...base, stats, services, areas, level };
   }

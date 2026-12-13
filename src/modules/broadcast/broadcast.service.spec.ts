@@ -45,7 +45,7 @@ function build(
   const stored = {
     id: 'b1',
     createdById: 'admin',
-    message: 'অফার!',
+    message: 'Offer!',
     audienceRole: 'CLIENT',
     verification: 'ALL',
     pickMode: 'ALL',
@@ -219,7 +219,7 @@ describe('BroadcastService', () => {
   it('sends a NOTIFICATION broadcast to the bell, not the Support chat', async () => {
     const { service, prisma, tx, notifications } = build(undefined, {
       channel: 'NOTIFICATION',
-      title: 'এই সপ্তাহে ২০% ছাড়',
+      title: '20% off this week',
       viaSms: false,
     });
     await expect(service.sendDue()).resolves.toBe(1);
@@ -228,8 +228,8 @@ describe('BroadcastService', () => {
     expect(notifications.notify).toHaveBeenCalledWith({
       userId: 'c2',
       type: 'INFO',
-      title: 'এই সপ্তাহে ২০% ছাড়',
-      body: 'অফার!',
+      title: '20% off this week',
+      body: 'Offer!',
     });
     expect(prisma.broadcast.update).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -242,7 +242,7 @@ describe('BroadcastService', () => {
   it('skips people who already have that notification when a half-sent one resumes', async () => {
     const { service, prisma, notifications } = build(undefined, {
       channel: 'NOTIFICATION',
-      title: 'এই সপ্তাহে ২০% ছাড়',
+      title: '20% off this week',
     });
     prisma.notification.findMany.mockResolvedValue([{ userId: 'c2' }]);
     await service.sendDue();

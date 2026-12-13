@@ -22,7 +22,7 @@ import { supportIdentityOf } from '../../company-profile/company-showcase';
  * - support lock: while one staff member handles the thread, a member's call rings only them (the web also hides
  *   the call button from other staff; not refused here, since resolve also runs when answering and joining);
  * - members never learn which staff member they talk to: staff are shown as the Support identity an admin set in
- *   Settings > সাপোর্ট (its picture and head), exactly as the support chat's header and chat list show it; nothing
+ *   Settings > Support (its picture and head), exactly as the support chat's header and chat list show it; nothing
  *   set there falls back to the company profile, and then to the word "Support".
  */
 @Injectable()

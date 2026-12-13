@@ -84,7 +84,7 @@ export class OrderCallScope implements CallScopeResolver {
     }
     if (!isOrderChatOpen(order)) {
       throw new BadRequestException(
-        'কল শুধু চলমান অর্ডারে করা যায় (চ্যাট খোলা থাকলে)',
+        'A call is only possible on a running order (while the chat is open)',
       );
     }
 

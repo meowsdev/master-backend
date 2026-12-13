@@ -74,7 +74,7 @@ const stateOf = (order: ReportOrder): CounselorOrderState => {
 };
 
 /*
- * A counselor's "আয়-ব্যয়ের হিসাব" (owner, 2026-12-08). A counselor has no wallet and withdraws nothing: their "income"
+ * A counselor's income and expense report (owner, 2026-12-08). A counselor has no wallet and withdraws nothing: their "income"
  * is the platform's commission their orders brought (the order's adminCommission, already after the partner's
  * approved parts / costs). Only money that came in counts: completed orders and cancelled ones the client paid for;
  * running priced orders show what they should bring. Also their orders by state, what they themselves held, cancelled

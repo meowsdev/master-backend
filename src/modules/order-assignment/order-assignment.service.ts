@@ -281,8 +281,8 @@ export class OrderAssignmentService {
     });
     void this.notifier?.notifyOrder(orderId, {
       to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: 'অর্ডারটি পার্টনারকে দেওয়া হয়েছে',
-      body: 'নির্ধারিত সময়ে কাজ শুরু হবে।',
+      text: 'The order has been given to a partner',
+      body: 'Work starts at the scheduled time.',
       exceptUserId: actor.id,
     });
     return {
@@ -308,8 +308,8 @@ export class OrderAssignmentService {
       );
     void this.notifier?.notifyOrder(orderId, {
       to: ['COUNSELOR'],
-      text: 'ফলো-আপের সময় ঠিক করা হয়েছে',
-      body: `পরের যোগাযোগ: ${date} (${slot})`,
+      text: 'Follow-up time set',
+      body: `Next contact: ${date} (${slot})`,
     });
     return { orderId, followUpAt };
   }

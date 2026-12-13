@@ -134,7 +134,7 @@ describe('asking for a new visit time', () => {
       {
         scheduledDate: NEXT_DAY,
         timeSlot: NEW_SLOT,
-        reason: ' বাসায় থাকব না ',
+        reason: ' I will not be at home ',
       },
       CLIENT,
     );
@@ -143,7 +143,7 @@ describe('asking for a new visit time', () => {
       state: 'PENDING',
       approverSide: 'PARTNER',
       toSlot: NEW_SLOT,
-      reason: 'বাসায় থাকব না',
+      reason: 'I will not be at home',
     });
     expect((data.autoApproveAt as Date).getTime()).toBeGreaterThan(
       Date.now() + SCHEDULE_AUTO_APPROVE_MS - 60_000,
@@ -155,7 +155,7 @@ describe('asking for a new visit time', () => {
       'SPECIALIST',
       'COUNSELOR',
     ]);
-    expect(noticeOf(notifier)[0].body).toContain('৩ ঘণ্টা');
+    expect(noticeOf(notifier)[0].body).toContain('3 hours');
   });
 
   it("the partner's and the specialist's change waits for the client", async () => {
@@ -301,19 +301,19 @@ describe('answering a waiting change', () => {
         timeSlot: NEW_SLOT,
       },
     });
-    expect(noticeOf(notifier)[0].text).toContain('নতুন শিডিউল ঠিক হয়েছে');
+    expect(noticeOf(notifier)[0].text).toContain('New schedule set');
   });
 
   it('a turned-down change leaves the visit time as it was', async () => {
     const { service, prisma, notifier } = build({}, {});
-    await service.respond('sc1', false, 'ওই সময়ে পারব না', PARTNER);
+    await service.respond('sc1', false, 'I cannot make that time', PARTNER);
     expect(answeredWith(prisma)).toMatchObject({
       state: 'REJECTED',
-      decisionNote: 'ওই সময়ে পারব না',
+      decisionNote: 'I cannot make that time',
     });
     expect(prisma.orderBookingDetail.updateMany).not.toHaveBeenCalled();
     expect(noticeOf(notifier)[0].text).toBe(
-      'শিডিউল বদলের অনুরোধ গ্রহণ করা হয়নি',
+      'The schedule change request was not accepted',
     );
   });
 
@@ -350,10 +350,10 @@ describe('the three-hour clock', () => {
     expect(answeredWith(prisma)).toMatchObject({
       state: 'APPROVED',
       isAutoApproved: true,
-      decidedByName: 'নিজে থেকেই',
+      decidedByName: 'automatically',
     });
     expect(prisma.orderBookingDetail.updateMany).toHaveBeenCalled();
-    expect(noticeOf(notifier)[0].body).toContain('৩ ঘণ্টা');
+    expect(noticeOf(notifier)[0].body).toContain('3 hours');
   });
 
   it('turns down what can no longer be applied, instead of rewriting a finished visit', async () => {
@@ -384,7 +384,7 @@ describe('a digital order: moving the delivery deadline', () => {
     const before = Date.now();
     await service.request(
       'o1',
-      { scheduledDate: NEXT_DAY, reason: 'আরও কিছু কাজ বাকি' },
+      { scheduledDate: NEXT_DAY, reason: 'some work is still left' },
       PARTNER,
     );
     const data = createdWith(prisma);
@@ -397,7 +397,7 @@ describe('a digital order: moving the delivery deadline', () => {
     expect(waitMs).toBeGreaterThan(DEADLINE_AUTO_APPROVE_MS - 5000);
     expect(waitMs).toBeLessThan(DEADLINE_AUTO_APPROVE_MS + 5000);
     expect(waitMs).toBeGreaterThan(SCHEDULE_AUTO_APPROVE_MS);
-    expect(noticeOf(notifier)[0].body).toContain('৩ দিনের');
+    expect(noticeOf(notifier)[0].body).toContain('3 days');
   });
 
   it('an admin moves it at once, and the order carries the new deadline', async () => {

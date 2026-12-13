@@ -133,7 +133,7 @@ describe('AdminRequestAlertsService', () => {
           action: 'CREATED',
           id: 'r1',
           orderId: 'o1',
-          text: 'কাজ শেষ · #AB12CD · Rahim',
+          text: 'Work Complete · #AB12CD · Rahim',
         },
       ],
       [
@@ -144,7 +144,7 @@ describe('AdminRequestAlertsService', () => {
           action: 'CREATED',
           id: 'r1',
           orderId: 'o1',
-          text: 'কাজ শেষ · #AB12CD · Rahim',
+          text: 'Work Complete · #AB12CD · Rahim',
         },
       ],
     ]);
@@ -165,7 +165,7 @@ describe('AdminRequestAlertsService', () => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher
         data: expect.objectContaining({
           senderId: 'a1',
-          text: 'আপনার ৳6,698 উইথড্র পাঠানো হয়েছে।\nTrxID: TRX9',
+          text: 'Your ৳6,698 withdrawal has been sent.\nTrxID: TRX9',
         }),
       }),
     );
@@ -186,15 +186,15 @@ describe('AdminRequestAlertsService', () => {
       toStatus: null,
       onHold: true,
       state: 'REJECTED',
-      decisionNote: 'ক্লায়েন্ট রাজি নয়',
+      decisionNote: 'the client did not agree',
       order: { referenceCode: 'AB12CD' },
     });
     await service.statusRequestDecided('r1');
     expect(notifications.notify).toHaveBeenCalledWith({
       userId: 'p1',
       type: 'STATUS_REQUEST',
-      title: 'অর্ডার #AB12CD: আপনার "Hold" অনুরোধ বাতিল করা হয়েছে।',
-      body: 'কারণ: ক্লায়েন্ট রাজি নয়',
+      title: 'Order #AB12CD: your "Hold" request was rejected.',
+      body: 'Reason: the client did not agree',
       orderId: 'o1',
     });
     // Nothing is written into the member's Support chat any more (owner, 2026-12-10).
@@ -216,7 +216,7 @@ describe('AdminRequestAlertsService', () => {
       expect.objectContaining({
         userId: 'a1',
         type: 'STATUS_REQUEST',
-        title: 'নতুন রিকোয়েস্ট: কাজ শেষ · #AB12CD · Provaider',
+        title: 'New request: Work Complete · #AB12CD · Provaider',
         orderId: 'o1',
       }),
     );

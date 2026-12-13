@@ -110,7 +110,7 @@ describe('OrderTimingService.markArrived', () => {
     });
     expect(tx.orderStatusLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        reason: 'পৌঁছেছেন, কাজ শুরু',
+        reason: 'Arrived, work started',
         changedByName: 'Karim',
       }),
     });
@@ -137,7 +137,7 @@ describe('OrderTimingService.requestExtension', () => {
   const ask = {
     kind: TimeExtensionKind.ARRIVAL,
     minutes: 120,
-    reason: 'রাস্তায় জ্যাম',
+    reason: 'Traffic jam on the road',
   };
 
   it('sends a request that is accepted on its own if the client does not answer', async () => {

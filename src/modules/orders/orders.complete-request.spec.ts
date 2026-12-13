@@ -20,7 +20,7 @@ const REQUEST = {
   orderId: 'o1',
   toStatus: 'COMPLETED',
   onHold: false,
-  reason: 'ফ্যান ঠিক করা হয়েছে',
+  reason: 'The fan has been fixed',
   clientPaid: true,
   clientPaidAmount: 3000,
   billAmount: 3000,
@@ -99,7 +99,7 @@ describe('approving a cash Work Complete', () => {
       billAmount: 2800,
       tipAmount: 0,
       expenses: [],
-      note: 'ক্লায়েন্ট ফোনে বলেছেন',
+      note: 'the client said so on the phone',
     });
     expect(arg(completion.settleApprovedCompletion, 1)).toEqual({
       bill: 2800,
@@ -107,7 +107,7 @@ describe('approving a cash Work Complete', () => {
       expenses: [],
     });
     expect(arg(prisma.orderStatusLog.create).data.reason).toBe(
-      `${REQUEST.reason}\nAdmin: বদলেছেন: বিল ৳3000 → ৳2800, টিপস ৳100 → ৳0, খরচ ৳400 → ৳0 · ক্লায়েন্ট ফোনে বলেছেন`,
+      `${REQUEST.reason}\nAdmin: Changed: Bill ৳3000 → ৳2800, Tip ৳100 → ৳0, Costs ৳400 → ৳0 · the client said so on the phone`,
     );
   });
 

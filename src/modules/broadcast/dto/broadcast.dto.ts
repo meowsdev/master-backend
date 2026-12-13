@@ -23,7 +23,7 @@ export const AUDIENCE_ROLES = [
   'COUNSELOR',
   /** Every office account: admin, manager, support, HR and counselor. */
   'STAFF',
-  /** Clients, partners and specialists (what "সবাই" has always meant here). */
+  /** Clients, partners and specialists (what "everyone" has always meant here). */
   'ALL',
   /** Every account of every role, office staff included. */
   'EVERYONE',

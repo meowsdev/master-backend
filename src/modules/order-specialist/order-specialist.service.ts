@@ -175,19 +175,19 @@ export class OrderSpecialistService {
         this.events.publishToUser(previousUserId, 'jobUnassigned', payload);
       if (nextUserId)
         void this.notifier?.notifyUsers(orderId, [nextUserId], {
-          text: 'কাজটি আপনাকে দেওয়া হয়েছে',
-          body: 'নির্ধারিত সময়ে পৌঁছান।',
+          text: 'This job has been given to you',
+          body: 'Arrive at the scheduled time.',
         });
       if (previousUserId)
         void this.notifier?.notifyUsers(orderId, [previousUserId], {
-          text: 'কাজটি আর আপনার নেই',
-          body: 'অন্য একজনকে দেওয়া হয়েছে।',
+          text: 'This job is no longer yours',
+          body: 'It has been given to someone else.',
         });
       void this.notifier?.notifyOrder(orderId, {
         to: ['CLIENT', 'COUNSELOR'],
         text: nextId
-          ? 'স্পেশালিস্ট ঠিক করা হয়েছে'
-          : 'স্পেশালিস্ট সরানো হয়েছে',
+          ? 'A specialist has been assigned'
+          : 'The specialist was removed',
       });
     } catch (error) {
       this.logger.warn(

@@ -13,7 +13,7 @@ export class AddOrderDeliveryDto {
   link!: string;
 
   /** What was delivered, in the partner's own words. */
-  @ApiPropertyOptional({ example: 'লোগোর সোর্স ফাইল ও PNG দেওয়া হয়েছে।' })
+  @ApiPropertyOptional({ example: 'The logo source files and the PNG have been delivered.' })
   @IsOptional()
   @IsString()
   @MaxLength(500)

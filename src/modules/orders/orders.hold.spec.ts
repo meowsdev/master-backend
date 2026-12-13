@@ -26,9 +26,9 @@ describe('holding and resuming an order', () => {
       { id: 'm', role: 'MANAGER' },
     ]) {
       const { service, prisma } = build();
-      await service.setHold('o1', { onHold: true, reason: '  পার্টস দেরি  ' }, user as never);
+      await service.setHold('o1', { onHold: true, reason: '  parts delayed  ' }, user as never);
       const { data } = prisma.order.update.mock.calls[0][0];
-      expect(data).toMatchObject({ isOnHold: true, holdReason: 'পার্টস দেরি' });
+      expect(data).toMatchObject({ isOnHold: true, holdReason: 'parts delayed' });
       expect(data.heldAt).toBeInstanceOf(Date);
       // Only the hold fields: the status is never touched.
       expect(data).not.toHaveProperty('orderStatus');

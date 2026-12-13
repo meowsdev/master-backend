@@ -75,7 +75,7 @@ export class OrderNotifierService {
       if (notice.exceptUserId) userIds.delete(notice.exceptUserId);
       for (const skip of notice.skipUserIds ?? [])
         if (skip) userIds.delete(skip);
-      const title = `অর্ডার #${order.referenceCode}: ${notice.text}`;
+      const title = `Order #${order.referenceCode}: ${notice.text}`;
       for (const userId of userIds)
         await this.notifications.notify({
           userId,
@@ -118,7 +118,7 @@ export class OrderNotifierService {
         await this.notifications.notify({
           userId,
           type: notice.type ?? 'ORDER',
-          title: `অর্ডার #${order.referenceCode}: ${notice.text}`,
+          title: `Order #${order.referenceCode}: ${notice.text}`,
           body: notice.body ?? null,
           orderId,
         });

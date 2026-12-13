@@ -135,8 +135,8 @@ describe('SupportChatService', () => {
   });
 
   it('shows what kind of file a message is in previews', () => {
-    expect(supportMessagePreview({ text: '', type: 'AUDIO' })).toBe('🎤 ভয়েস মেসেজ');
-    expect(supportMessagePreview({ text: '', type: 'IMAGE' })).toBe('📷 ছবি');
+    expect(supportMessagePreview({ text: '', type: 'AUDIO' })).toBe('🎤 Voice message');
+    expect(supportMessagePreview({ text: '', type: 'IMAGE' })).toBe('📷 Photo');
     expect(supportMessagePreview({ text: 'a.pdf', type: 'FILE' })).toBe('📄 a.pdf');
     expect(supportMessagePreview({ text: 'hello', type: 'TEXT' })).toBe('hello');
   });

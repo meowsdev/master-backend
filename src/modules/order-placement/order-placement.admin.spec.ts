@@ -155,9 +155,9 @@ describe('OrderPlacementService.placeCustomOrderForClient (a service not in the 
     const { service, orders, prisma } = buildCustom();
     const { price: _price, scheduledDate: _d, timeSlot: _t, ...noPrice } = customDto;
     const followUpDate = customDto.scheduledDate;
-    await service.placeCustomOrderForClient({ ...noPrice, scheduledDate: '', timeSlot: '', unassignedStatus: 'HOLD', unassignedReason: ' Partner পরে ', followUpDate, followUpSlot: '09:00 AM - 11:00 AM' }, adminOrigin);
+    await service.placeCustomOrderForClient({ ...noPrice, scheduledDate: '', timeSlot: '', unassignedStatus: 'HOLD', unassignedReason: ' Partner later ', followUpDate, followUpSlot: '09:00 AM - 11:00 AM' }, adminOrigin);
     const options = orders.create.mock.calls[0][3];
-    expect(options.unassigned).toEqual({ status: 'HOLD', reason: 'Partner পরে', followUpAt: new Date(`${followUpDate}T03:00:00.000Z`) });
+    expect(options.unassigned).toEqual({ status: 'HOLD', reason: 'Partner later', followUpAt: new Date(`${followUpDate}T03:00:00.000Z`) });
     expect(prisma.orderBookingDetail.create).toHaveBeenCalledWith({ data: expect.objectContaining({ scheduledDate: new Date(`${followUpDate}T00:00:00.000Z`), timeSlot: '09:00 AM - 11:00 AM' }) });
   });
 
@@ -174,10 +174,10 @@ describe('OrderPlacementService.placeCustomOrderForClient (a service not in the 
 
     Object.assign(prisma.user, { findUnique: jest.fn().mockResolvedValue({ role: 'COUNSELOR', name: 'Rahim' }) });
     Object.assign(prisma, { orderStatusLog: { create: jest.fn() } });
-    await service.placeCustomOrderForClient({ ...customDto, unassignedStatus: 'CANCELLED', unassignedReason: 'দাম বেশি' }, adminOrigin);
-    expect(orders.create.mock.calls[0][3].unassigned).toEqual({ status: 'CANCELLED', reason: 'দাম বেশি', followUpAt: undefined });
+    await service.placeCustomOrderForClient({ ...customDto, unassignedStatus: 'CANCELLED', unassignedReason: 'price too high' }, adminOrigin);
+    expect(orders.create.mock.calls[0][3].unassigned).toEqual({ status: 'CANCELLED', reason: 'price too high', followUpAt: undefined });
     expect((prisma as unknown as { orderStatusLog: { create: jest.Mock } }).orderStatusLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ orderId: 'o1', fromStatus: 'PENDING', toStatus: 'CANCELLED', changedByRole: 'COUNSELOR', reason: 'দাম বেশি' }),
+      data: expect.objectContaining({ orderId: 'o1', fromStatus: 'PENDING', toStatus: 'CANCELLED', changedByRole: 'COUNSELOR', reason: 'price too high' }),
     });
   });
 

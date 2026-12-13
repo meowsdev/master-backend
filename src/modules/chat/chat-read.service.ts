@@ -40,11 +40,11 @@ interface NotifiableMessage {
 }
 
 const PREVIEW_BY_TYPE: Partial<Record<MessageType, string>> = {
-  [MessageType.AUDIO]: '🎤 ভয়েস মেসেজ',
-  [MessageType.IMAGE]: '📷 ছবি',
-  [MessageType.VIDEO]: '🎬 ভিডিও',
-  [MessageType.FILE]: '📎 ফাইল',
-  [MessageType.OFFER]: 'নতুন অফার',
+  [MessageType.AUDIO]: '🎤 Voice message',
+  [MessageType.IMAGE]: '📷 Photo',
+  [MessageType.VIDEO]: '🎬 Video',
+  [MessageType.FILE]: '📎 File',
+  [MessageType.OFFER]: 'New offer',
 };
 
 /*

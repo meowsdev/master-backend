@@ -618,7 +618,7 @@ export class OrderDispatchService {
       void this.notifier?.notifyUsers(
         orderId,
         partners.map(({ userId }) => userId),
-        { text: 'নতুন অর্ডারের অফার', body: 'সময় শেষ হওয়ার আগে গ্রহণ করুন।' },
+        { text: 'New order offer', body: 'Accept it before the time runs out.' },
       );
       for (const { userId } of partners) {
         this.events.publishToUser(userId, 'orderOffer', {
@@ -650,13 +650,13 @@ export class OrderDispatchService {
       ]);
       if (partner) {
         void this.notifier?.notifyUsers(orderId, [partner.userId], {
-          text: 'নতুন অর্ডার আপনাকে দেওয়া হয়েছে',
-          body: 'নির্ধারিত সময়ে কাজ শুরু করুন।',
+          text: 'A new order has been given to you',
+          body: 'Start the work at the scheduled time.',
         });
         void this.notifier?.notifyOrder(orderId, {
           to: ['CLIENT', 'COUNSELOR'],
-          text: 'পার্টনার ঠিক হয়েছে',
-          body: 'নির্ধারিত সময়ে কাজ শুরু হবে।',
+          text: 'A partner has been arranged',
+          body: 'Work starts at the scheduled time.',
         });
       }
       if (partner)

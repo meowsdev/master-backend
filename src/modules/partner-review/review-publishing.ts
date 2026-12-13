@@ -167,8 +167,8 @@ export class ReviewPublishingService {
         if (published)
           void this.notifier?.notifyOrder(orderId, {
             to: ORDER_EVERYONE,
-            text: 'রিভিউ প্রকাশিত হয়েছে',
-            body: 'দুই পক্ষই এখন রিভিউ দেখতে পারবেন।',
+            text: 'The reviews are published',
+            body: 'Both sides can see the reviews now.',
           });
         return published;
       });

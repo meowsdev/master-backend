@@ -26,7 +26,7 @@ describe('due reminder messages', () => {
   });
 
   it("adds the due after staff's own words", () => {
-    expect(customDueMessage('  দয়া করে আজকের মধ্যে দিন। ', 1300)).toBe('দয়া করে আজকের মধ্যে দিন।\n\nআপনার বকেয়া: ৳1,300');
+    expect(customDueMessage('  Please pay it today. ', 1300)).toBe('Please pay it today.\n\nYour due: ৳1,300');
   });
 });
 

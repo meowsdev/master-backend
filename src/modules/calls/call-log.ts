@@ -67,12 +67,12 @@ export function formatCallDuration(totalSec: number) {
  * the people who missed the call).
  */
 export function callLogPreview(log: CallLog, wasIn = false) {
-  const media = log.media === 'VIDEO' ? 'ভিডিও কল' : 'ভয়েস কল';
+  const media = log.media === 'VIDEO' ? 'video call' : 'voice call';
   if (log.outcome === 'COMPLETED') {
     const length = formatCallDuration(log.durationSec);
     return wasIn
       ? `📞 ${media} · ${length}`
-      : `📞 মিসড ${log.mode === 'GROUP' ? 'গ্রুপ ' : ''}${media} · ${length}`;
+      : `📞 Missed ${log.mode === 'GROUP' ? 'group ' : ''}${media} · ${length}`;
   }
-  return `📞 মিসড ${media}`;
+  return `📞 Missed ${media}`;
 }

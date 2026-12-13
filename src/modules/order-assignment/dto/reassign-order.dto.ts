@@ -15,7 +15,7 @@ export class ReassignOrderDto {
   @IsIn(ASSIGNMENT_MODES)
   mode!: AssignmentMode;
 
-  @ApiProperty({ example: 'পার্টনার ৩ ঘণ্টা লেট, ফোন ধরছেন না' })
+  @ApiProperty({ example: 'The partner is 3 hours late and not answering the phone' })
   @IsString()
   @MinLength(3)
   @MaxLength(300)

@@ -123,7 +123,7 @@ export class ServicesService {
       data: {
         ...data,
         slug,
-        variants: { create: { name: 'Standard', nameBn: 'স্ট্যান্ডার্ড', price: data.basePrice, priceUnit: data.priceUnit, durationMin: data.durationMin } },
+        variants: { create: { name: 'Standard', nameBn: 'Standard', price: data.basePrice, priceUnit: data.priceUnit, durationMin: data.durationMin } },
       },
     });
   }
@@ -275,7 +275,7 @@ export class ServicesService {
       radiusKm = 25,
       search,
     } = query;
-    // ১. পার্টনারদের ডাটাবেজ থেকে নিয়ে আসা
+    // 1. Load the partners from the database
     const partners = await this.prisma.partnerProfile.findMany({
       where: {
         isBlockedForNegative: false,
@@ -305,11 +305,11 @@ export class ServicesService {
         },
       },
     });
-    // ২. যদি GPS লোকেশন দেওয়া থাকে, Haversine দিয়ে দূরত্ব হিসাব ও ফিল্টার করা
+    // 2. If a GPS location was given, measure the distance with Haversine and filter on it
     let results = partners.map((partner) => {
       let distanceKm: number | null = null;
       if (latitude !== undefined && longitude !== undefined) {
-        // পার্টনারের ডিফল্ট বা প্রথম এড্রেসের কো-অর্ডিনেট নেওয়া
+        // Take the coordinates of the partner's default address, or their first one
         const partnerAddress =
           partner.user.addresses.find((a) => a.isDefault) ||
           partner.user.addresses[0];
@@ -327,22 +327,22 @@ export class ServicesService {
         distanceKm: distanceKm !== null ? Number(distanceKm.toFixed(1)) : null,
       };
     });
-    // ৩. রেডিয়াস ফিল্টারিং (যদি ক্লায়েন্ট লোকেশন দিয়ে থাকে এবং দূরত্ব রেডিয়াসের বাইরে হয়)
+    // 3. Radius filtering (when the client gave a location and the distance falls outside the radius)
     if (latitude !== undefined && longitude !== undefined && radiusKm) {
       results = results.filter(
         (p) => p.distanceKm === null || p.distanceKm <= radiusKm,
       );
     }
-    // ৪. PRD নিয়ম অনুযায়ী সাজানো: Rating (Highest first) ➔ Online status (Active first) ➔ Distance (Closest first)
+    // 4. Ordered by the PRD rule: Rating (highest first) ➝ Online status (active first) ➝ Distance (closest first)
     results.sort((a, b) => {
-      // অনলাইন স্ট্যাটাস প্রায়োরিটি
+      // Online status comes first
       if (a.isAvailable !== b.isAvailable) {
         return a.isAvailable ? -1 : 1;
       }
-      // রেটিং অনুযায়ী সর্ট
+      // Sort by rating
       const ratingDiff = Number(b.rating) - Number(a.rating);
       if (ratingDiff !== 0) return ratingDiff;
-      // দূরত্ব অনুযায়ী সর্ট
+      // Sort by distance
       if (a.distanceKm !== null && b.distanceKm !== null) {
         return a.distanceKm - b.distanceKm;
       }
@@ -350,14 +350,14 @@ export class ServicesService {
     });
     return results;
   }
-  // Haversine ম্যাথমেটিক্যাল ফর্মুলা
+  // The Haversine formula
   private calculateHaversineDistance(
     lat1: number,
     lon1: number,
     lat2: number,
     lon2: number,
   ): number {
-    const R = 6371; // পৃথিবীর ব্যাসার্ধ (কিলোমিটারে)
+    const R = 6371; // the Earth's radius, in kilometres
     const dLat = ((lat2 - lat1) * Math.PI) / 180;
     const dLon = ((lon2 - lon1) * Math.PI) / 180;
     const a =

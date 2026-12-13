@@ -26,7 +26,7 @@ export async function ensureCategoryCustomService(
       categoryId,
       slug: CUSTOM_SUB_SERVICE_SLUG,
       name: 'Custom request',
-      nameBn: 'কাস্টম রিকোয়েস্ট',
+      nameBn: 'Custom Request',
       description:
         'Describe the problem; the partner visits and sends a price.',
       isCustom: true,

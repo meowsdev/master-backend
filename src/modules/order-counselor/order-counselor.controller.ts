@@ -45,7 +45,7 @@ export class OrderCounselorController {
   @Roles(UserRole.COUNSELOR)
   @ApiOperation({
     summary:
-      "The signed-in counselor's আয়-ব্যয়ের হিসাব: commission their orders brought, orders by state, their actions, reviews (month = YYYY-MM, or all time)",
+      "The signed-in counselor's income and expense report: commission their orders brought, orders by state, their actions, reviews (month = YYYY-MM, or all time)",
   })
   myReport(@Req() req: AuthenticatedRequest, @Query('month') month?: string) {
     return this.reports.report(req.user.id, month || undefined);
@@ -54,7 +54,7 @@ export class OrderCounselorController {
   @Get('admin/order-counselors/:userId/report')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
-    summary: "Admin: one counselor's আয়-ব্যয়ের হিসাব, order by order",
+    summary: "Admin: one counselor's income and expense report, order by order",
   })
   counselorReport(
     @Param('userId', new ParseUUIDPipe()) userId: string,

@@ -110,7 +110,7 @@ describe('OrderQuoteService', () => {
     };
     await expect(
       setup(order(visit)).service.send('o1', { items }, partner),
-    ).rejects.toThrow('পৌঁছেছি');
+    ).rejects.toThrow('Arrived');
     await expect(
       setup(order({ ...visit, arrivedAt: new Date() })).service.send(
         'o1',

@@ -113,8 +113,8 @@ export class PartnerReviewService {
     await this.publishing.publishIfBoth(data.orderId);
     void this.notifier?.notifyOrder(data.orderId, {
       to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: 'ক্লায়েন্ট রিভিউ দিয়েছেন',
-      body: 'দুই পক্ষ রিভিউ দিলে, বা ৭২ ঘণ্টা পরে, রিভিউ দেখা যাবে।',
+      text: 'The client left a review',
+      body: 'The reviews become visible once both sides have given one, or after 72 hours.',
     });
     return review;
   }

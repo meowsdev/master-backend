@@ -216,8 +216,8 @@ export class OrderAdvancePaymentService {
     });
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
-      text: `ক্লায়েন্ট ৳${payAmount} পেমেন্ট করেছেন`,
-      body: remaining > 0 ? `বাকি ৳${remaining}` : 'পুরো বিল পরিশোধ হয়েছে।',
+      text: `The client paid ৳${payAmount}`,
+      body: remaining > 0 ? `৳${remaining} left` : 'The whole bill is paid.',
       ...(exceptUserId ? { exceptUserId } : {}),
     });
     return paid;

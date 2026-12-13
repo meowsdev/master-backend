@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { PartnerReviewService } from './partner-review.service';
 
-const reviewRow = { orderId: 'o-1', clientRating: 4, reviewComment: 'ভালো কাজ', createdAt: new Date('2026-11-01'), order: { referenceCode: 'A94K2B' }, client: { user: { name: 'Rahim', username: null } } };
+const reviewRow = { orderId: 'o-1', clientRating: 4, reviewComment: 'Good work', createdAt: new Date('2026-11-01'), order: { referenceCode: 'A94K2B' }, client: { user: { name: 'Rahim', username: null } } };
 const ratingRow = { orderId: 'o-2', rating: 5, comment: null, createdAt: new Date('2026-11-02'), order: { referenceCode: 'B12C3D', partner: { companyName: 'Ali Care', user: { name: 'Ali', username: null } } } };
 
 function build() {
@@ -50,7 +50,7 @@ describe('PartnerReviewService.receivedBy', () => {
     const result = await service.receivedBy({ id: 'u-p', role: 'PARTNER' });
     expect(prisma.partnerReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { partnerId: 'pp-1', publishedAt: { not: null } } }));
     expect(result.rating).toBe(4.8);
-    expect(result.reviews[0]).toMatchObject({ rating: 4, comment: 'ভালো কাজ', fromName: 'Rahim' });
+    expect(result.reviews[0]).toMatchObject({ rating: 4, comment: 'Good work', fromName: 'Rahim' });
     // The same income as the earnings page: o1 1000-200-400+50 = 450, o2 1800, o3 (paid cancel, no tip) 270.
     expect(result).toMatchObject({ completedOrders: 2, totalAmount: 2520 });
   });

@@ -100,8 +100,8 @@ describe('cleanShowcase: what an admin saves for the Support drawer', () => {
   it('keeps the Custom card wording within its limits and only a #RRGGBB colour', () => {
     const result = cleanShowcase({
       customCard: {
-        title: `  ${'ক'.repeat(70)}  `,
-        subtitle: 'ভিজিট ফ্রি',
+        title: `  ${'A'.repeat(70)}  `,
+        subtitle: 'Free visit',
         color: '#fffbe7',
         iconUrl: 'https://cdn.example.com/custom.png',
       },
@@ -114,7 +114,7 @@ describe('cleanShowcase: what an admin saves for the Support drawer', () => {
         .customCard.iconUrl,
     ).toBeNull();
     expect(result.customCard.title).toHaveLength(60);
-    expect(result.customCard.subtitle).toBe('ভিজিট ফ্রি');
+    expect(result.customCard.subtitle).toBe('Free visit');
     expect(result.customCard.color).toBe('#FFFBE7');
     expect(
       cleanShowcase({ customCard: { color: 'red; background:url(x)' } })

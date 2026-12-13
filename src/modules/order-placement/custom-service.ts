@@ -27,7 +27,7 @@ export async function ensureCustomService(client: Client): Promise<string> {
   const service =
     existing ??
     (await client.service.create({
-      data: { categoryId: category.id, name: 'Custom service', nameBn: 'কাস্টম সার্ভিস', slug: CUSTOM_SERVICE_SLUG, isActive: false, basePrice: 0 },
+      data: { categoryId: category.id, name: 'Custom service', nameBn: 'Custom service', slug: CUSTOM_SERVICE_SLUG, isActive: false, basePrice: 0 },
       select: { id: true },
     }));
 

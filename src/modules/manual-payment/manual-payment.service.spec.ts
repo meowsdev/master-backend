@@ -120,7 +120,7 @@ describe('ManualPaymentService', () => {
     const { service } = build();
     await expect(
       service.submit({ ...PROOF, amount: 1000 }, CLIENT),
-    ).rejects.toThrow('পুরোটাই');
+    ).rejects.toThrow('in full');
   });
 
   it('completes the order only when the office approves it', async () => {
@@ -196,13 +196,13 @@ describe('ManualPaymentService', () => {
       tipAmount: 0,
       transactionId: 'T3',
     });
-    await service.reject('mp1', 'টাকা আসেনি', ADMIN);
+    await service.reject('mp1', 'the money did not arrive', ADMIN);
     expect(wallet.confirmManualDue).not.toHaveBeenCalled();
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'p1',
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher
-        body: expect.stringContaining('টাকা আসেনি'),
+        body: expect.stringContaining('the money did not arrive'),
       }),
     );
   });
@@ -214,7 +214,7 @@ describe('ManualPaymentService', () => {
         { ...PROOF, purpose: 'PARTNER_DUE', orderId: undefined, amount: 2000 },
         { id: 'p1', role: 'PARTNER' },
       ),
-    ).rejects.toThrow('এর বেশি পাঠানো যাবে না');
+    ).rejects.toThrow('you cannot send more than that');
   });
 });
 
@@ -235,7 +235,7 @@ describe('payment receipts', () => {
       },
       orderStatusRequest: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'sr1', toStatus: 'COMPLETED', billAmount: 2000, tipAmount: 0, clientPaidAmount: 2000, decidedById: 'staff-2', decidedByName: 'পুরনো নাম', decidedAt },
+          { id: 'sr1', toStatus: 'COMPLETED', billAmount: 2000, tipAmount: 0, clientPaidAmount: 2000, decidedById: 'staff-2', decidedByName: 'old name', decidedAt },
         ]),
       },
       user: {

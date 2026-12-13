@@ -135,7 +135,7 @@ export class CallService implements OnModuleDestroy {
 
     const ringing = new Set(access.ringUserIds.filter((id) => id !== user.id));
     if (ringing.size === 0)
-      throw new BadRequestException('কল করার মতো কেউ নেই');
+      throw new BadRequestException('There is nobody to call');
 
     const call: ActiveCall = {
       id: randomUUID(),
@@ -220,8 +220,8 @@ export class CallService implements OnModuleDestroy {
     if (call.participants.size >= call.maxParticipants) {
       throw new ConflictException(
         call.mode === 'DIRECT'
-          ? 'অন্য কেউ এই কলটি ধরেছেন'
-          : 'কলে আর জায়গা নেই',
+          ? 'Someone else answered this call'
+          : 'There is no more room in the call',
       );
     }
 
@@ -591,12 +591,12 @@ export class CallService implements OnModuleDestroy {
 
   private assertSocketFree(socketId: string) {
     if (this.callBySocket.has(socketId))
-      throw new ConflictException('আপনি এখন অন্য একটি কলে আছেন');
+      throw new ConflictException('You are already on another call');
   }
 
   private getCall(callId: string) {
     const call = this.calls.get(callId);
-    if (!call) throw new NotFoundException('কলটি আর চলছে না');
+    if (!call) throw new NotFoundException('That call is no longer running');
     return call;
   }
 

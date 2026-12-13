@@ -30,7 +30,7 @@ export class RequestTimeExtensionDto {
   @Max(MAX_EXTENSION_MIN)
   minutes!: number;
 
-  @ApiProperty({ example: 'রাস্তায় জ্যাম', maxLength: 300 })
+  @ApiProperty({ example: 'Traffic jam on the road', maxLength: 300 })
   @IsString()
   @MinLength(3)
   @MaxLength(300)

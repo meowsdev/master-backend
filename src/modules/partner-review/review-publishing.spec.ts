@@ -132,10 +132,10 @@ describe('publishing blind reviews', () => {
 describe("an order's reviews, as each viewer gets them", () => {
   const unpublishedReview = {
     clientRating: 2,
-    reviewComment: 'দেরি করেছে',
+    reviewComment: 'Was late',
     publishedAt: null,
   };
-  const unpublishedRating = { rating: 3, comment: 'ঝামেলা', publishedAt: null };
+  const unpublishedRating = { rating: 3, comment: 'Troublesome', publishedAt: null };
   const order = {
     referenceCode: 'A1B2C3',
     orderStatus: 'COMPLETED',

@@ -263,7 +263,7 @@ export class PartnerLevelingService {
 
   /**
    * Staff: every partner who has a level (see levelingWhere), with the level they hold, for the Levels tab.
-   * isKycApproved false = working from before KYC, inside the grace period ("KYC বাকি").
+   * isKycApproved false = working from before KYC, inside the grace period ("KYC pending").
    */
   async listPartners() {
     const partners = await this.prisma.partnerProfile.findMany({

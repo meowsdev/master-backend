@@ -28,7 +28,7 @@ describe('OrderNotifierService', () => {
     const { service, notifications } = setup();
     await service.notifyOrder('o1', {
       to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: 'কাজ শুরু হয়েছে',
+      text: 'Work started',
     });
     expect(
       titlesOf(notifications)
@@ -41,7 +41,7 @@ describe('OrderNotifierService', () => {
       'specialist-user',
     ]);
     expect(titlesOf(notifications)[0].title).toBe(
-      'অর্ডার #SUP-1001: কাজ শুরু হয়েছে',
+      'Order #SUP-1001: Work started',
     );
   });
 
@@ -49,7 +49,7 @@ describe('OrderNotifierService', () => {
     const { service, notifications } = setup();
     await service.notifyOrder('o1', {
       to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: 'অর্ডার বাতিল হয়েছে',
+      text: 'Order cancelled',
       exceptUserId: 'partner-user',
       skipUserIds: ['counselor-user', null],
     });
@@ -86,20 +86,20 @@ describe('OrderNotifierService', () => {
   it('notifyUsers reaches people who are not on the order yet', async () => {
     const { service, notifications } = setup();
     await service.notifyUsers('o1', ['p2-user', 'p2-user', null, 'p3-user'], {
-      text: 'নতুন অর্ডারের অফার',
+      text: 'New order offer',
     });
     expect(titlesOf(notifications).map((input) => input.userId)).toEqual([
       'p2-user',
       'p3-user',
     ]);
     expect(titlesOf(notifications)[0].title).toBe(
-      'অর্ডার #SUP-1001: নতুন অর্ডারের অফার',
+      'Order #SUP-1001: New order offer',
     );
   });
 
   it('notifyOthers leaves the actor out', async () => {
     const { service, notifications } = setup();
-    await service.notifyOthers('o1', 'দাম বদলেছে', 'client-user');
+    await service.notifyOthers('o1', 'The price changed', 'client-user');
     expect(titlesOf(notifications).map((input) => input.userId)).not.toContain(
       'client-user',
     );

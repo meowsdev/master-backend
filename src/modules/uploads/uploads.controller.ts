@@ -41,7 +41,7 @@ export class UploadsController {
     FileInterceptor('image', diskUpload({ directory: PAYMENT_PROOF_DIR })),
   )
   uploadPaymentProof(@UploadedFile() file: { filename: string } | undefined, @Req() req: Request) {
-    if (!file) throw new BadRequestException('পেমেন্টের স্ক্রিনশটটি দিন');
+    if (!file) throw new BadRequestException('Attach the payment screenshot');
     return { url: publicUrl(req, `/uploads/payment-proofs/${file.filename}`) };
   }
 

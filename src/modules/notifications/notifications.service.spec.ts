@@ -23,7 +23,7 @@ describe('NotificationsService', () => {
     await service.notify({
       userId: 'u1',
       type: 'STATUS_REQUEST',
-      title: 'অর্ডার #AB12CD: আপনার "Hold" অনুরোধ অনুমোদন করা হয়েছে।',
+      title: 'Order #AB12CD: your "Hold" request was approved.',
       body: '  ',
       orderId: 'o1',
     });
@@ -32,7 +32,7 @@ describe('NotificationsService', () => {
         data: {
           userId: 'u1',
           type: 'STATUS_REQUEST',
-          title: 'অর্ডার #AB12CD: আপনার "Hold" অনুরোধ অনুমোদন করা হয়েছে।',
+          title: 'Order #AB12CD: your "Hold" request was approved.',
           // Only spaces: kept as nothing, so the list shows one clean line.
           body: null,
           orderId: 'o1',

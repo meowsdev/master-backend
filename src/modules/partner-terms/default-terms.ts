@@ -8,53 +8,53 @@ export interface TermsSection {
   points: string[];
 }
 
-export const DEFAULT_TERMS_TITLE = 'সার্ভিস পার্টনারের শর্তাবলি ও দায়বদ্ধতা';
+export const DEFAULT_TERMS_TITLE = 'Service Partner Terms and Responsibilities';
 
 export const DEFAULT_TERMS_SECTIONS: TermsSection[] = [
   {
-    heading: '১. আপনার পরিচয় ও সম্পর্ক',
+    heading: '1. Who you are and your relationship with us',
     points: [
-      'আপনি এই প্ল্যাটফর্মে একজন স্বাধীন সার্ভিস পার্টনার হিসেবে যোগ দিচ্ছেন। আপনি প্ল্যাটফর্মের কর্মচারী নন।',
-      'যাচাইয়ের জন্য দেওয়া সব তথ্য (নাম, NID, ঠিকানা, ছবি, জরুরি যোগাযোগ) সত্য ও আপনার নিজের। ভুল বা অন্যের তথ্য দিলে অ্যাকাউন্ট সাথে সাথে বাতিল হবে।',
+      'You are joining this platform as an independent service partner. You are not an employee of the platform.',
+      'Every detail you give for verification (name, NID, address, photo, emergency contact) is true and your own. Giving false details, or someone else’s, cancels the account at once.',
     ],
   },
   {
-    heading: '২. আচরণ: শূন্য সহনশীলতা',
+    heading: '2. Conduct: zero tolerance',
     points: [
-      'ক্লায়েন্ট, তার পরিবার, প্ল্যাটফর্মের কর্মী বা অন্য কারো সাথে কোনো ধরনের সহিংসতা, হুমকি, গালিগালাজ, হয়রানি (যৌন হয়রানি সহ), চুরি, প্রতারণা বা অসৎ আচরণ সম্পূর্ণ নিষিদ্ধ।',
-      'এমন কোনো ঘটনায় প্ল্যাটফর্ম কোনো দায় নেবে না। আপনার অ্যাকাউন্ট স্থায়ীভাবে বন্ধ হবে, এবং প্রয়োজনে আপনার তথ্য পুলিশ ও আইন প্রয়োগকারী সংস্থার কাছে দেওয়া হবে।',
-      'ক্লায়েন্টের বাসা, জিনিসপত্র ও ব্যক্তিগত বিষয়ের প্রতি সম্মান রাখবেন। কাজের বাইরে কোনো কিছু ধরবেন না বা নেবেন না।',
+      'Violence, threats, abusive language, harassment (including sexual harassment), theft, fraud or any dishonest behaviour towards a client, their family, platform staff or anyone else is completely forbidden.',
+      'The platform takes no responsibility for such an incident. Your account will be closed permanently, and if needed your details will be handed to the police and law-enforcement agencies.',
+      'Respect the client’s home, belongings and privacy. Do not touch or take anything outside the work itself.',
     ],
   },
   {
-    heading: '৩. কাজের দায়ভার',
+    heading: '3. Responsibility for the work',
     points: [
-      'আপনার করা প্রতিটি কাজের মান, নিরাপত্তা এবং কাজের সময় হওয়া যেকোনো ক্ষতি, দুর্ঘটনা বা লোকসানের সম্পূর্ণ দায়ভার আপনার নিজের। প্ল্যাটফর্ম এর জন্য দায়ী থাকবে না।',
-      'আপনার কাজের কারণে ক্লায়েন্টের কোনো ক্ষতি হলে তার ক্ষতিপূরণ আপনাকেই দিতে হবে।',
-      'আপনার টিমের স্পেশালিস্টের কাজ ও আচরণের দায়ও আপনার।',
-      'নিজের ও অন্যের নিরাপত্তার জন্য প্রয়োজনীয় সতর্কতা ও সরঞ্জাম আপনি নিজে নিশ্চিত করবেন।',
+      'The quality and safety of every job you do, and any damage, accident or loss that happens during the work, are entirely your own responsibility. The platform is not liable for them.',
+      'If your work causes the client any loss, you have to compensate it yourself.',
+      'You are also responsible for the work and conduct of the specialists on your team.',
+      'You yourself arrange the precautions and equipment needed for your safety and that of others.',
     ],
   },
   {
-    heading: '৪. প্ল্যাটফর্মের নিয়ম',
+    heading: '4. Platform rules',
     points: [
-      'অর্ডার, পেমেন্ট ও যোগাযোগ প্ল্যাটফর্মের মাধ্যমেই করবেন। ক্লায়েন্টকে প্ল্যাটফর্মের বাইরে নিয়ে কাজ করবেন না।',
-      'প্ল্যাটফর্মের কমিশন ও বকেয়া (Due) সময়মতো পরিশোধ করবেন। বকেয়া থাকলে নতুন কাজ নেওয়া বন্ধ থাকতে পারে।',
-      'ক্লায়েন্টের ফোন নম্বর, ঠিকানা ও ব্যক্তিগত তথ্য শুধু কাজের জন্য ব্যবহার করবেন, কারো সাথে শেয়ার করবেন না।',
+      'Keep orders, payments and communication inside the platform. Do not take a client outside the platform to work with them.',
+      'Pay the platform’s commission and your dues on time. While a due is unpaid, taking new work can be stopped.',
+      'Use a client’s phone number, address and personal details only for the work, and share them with no one.',
     ],
   },
   {
-    heading: '৫. আপনার তথ্য ও যোগাযোগ',
+    heading: '5. Your details and contact',
     points: [
-      'আপনাকে পাওয়া না গেলে বা কোনো ঘটনা ঘটলে প্ল্যাটফর্ম আপনার দেওয়া জরুরি নম্বরে যোগাযোগ করতে পারবে।',
-      'আইনগত প্রয়োজনে আপনার যাচাইয়ের তথ্য আইন প্রয়োগকারী সংস্থাকে দেওয়া হতে পারে।',
+      'If you cannot be reached, or an incident happens, the platform may contact the emergency number you gave.',
+      'Where the law requires it, your verification details may be given to law-enforcement agencies.',
     ],
   },
   {
-    heading: '৬. পরিবর্তন ও বাতিল',
+    heading: '6. Changes and cancellation',
     points: [
-      'নিয়ম ভাঙলে প্ল্যাটফর্ম কোনো নোটিশ ছাড়াই আপনার অ্যাকাউন্ট সাময়িক বা স্থায়ীভাবে বন্ধ করতে পারবে।',
-      'প্ল্যাটফর্ম এই শর্তাবলি সময়ে সময়ে বদলাতে পারে; বদলালে আপনাকে আবার মেনে নিতে বলা হতে পারে।',
+      'If you break the rules, the platform may suspend or permanently close your account without notice.',
+      'The platform may change these terms from time to time; if it does, you may be asked to accept them again.',
     ],
   },
 ];

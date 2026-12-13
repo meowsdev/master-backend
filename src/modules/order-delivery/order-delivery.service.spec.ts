@@ -26,7 +26,7 @@ function makeService(order: Record<string, unknown> | null) {
     {
       id: 'delivery-1',
       link: 'https://drive.google.com/file/d/abc123/view',
-      note: 'সোর্স ফাইল',
+      note: 'Source files',
       createdAt: new Date('2026-12-12T10:00:00.000Z'),
       createdById: PARTNER.id,
     },
@@ -54,7 +54,7 @@ describe('OrderDeliveryService: the client waits for the payment', () => {
     expect(result.isLocked).toBe(true);
     expect(result.items[0].link).toBeNull();
     // The delivery itself is still visible: the note, the time and that it arrived.
-    expect(result.items[0].note).toBe('সোর্স ফাইল');
+    expect(result.items[0].note).toBe('Source files');
     expect(result.canAdd).toBe(false);
   });
 

@@ -71,7 +71,7 @@ export class WelcomeBannerService {
       const watchUrl = parseYouTubeUrl(youtubeUrl);
       if (!watchUrl)
         throw new BadRequestException(
-          'ঠিক YouTube লিংক দিন (youtube.com/watch?v=... বা youtu.be/...)।',
+          'Give a valid YouTube link (youtube.com/watch?v=... or youtu.be/...).',
         );
       await this.guardCount();
       return this.prisma.welcomeBanner.create({
@@ -85,33 +85,33 @@ export class WelcomeBannerService {
       });
     }
     if (!file?.buffer?.length)
-      throw new BadRequestException('একটা ছবি, ভিডিও বা অডিও বেছে নিন।');
+      throw new BadRequestException('Choose an image, a video or an audio file.');
     const media = detectWelcomeMedia(file.buffer, file.mimetype);
     if (!media)
       throw new BadRequestException(
-        'শুধু JPG/PNG/WebP ছবি বা MP3/M4A/OGG/WAV অডিও দেওয়া যাবে।',
+        'Only a JPG/PNG/WebP image or an MP3/M4A/OGG/WAV audio file can be given.',
       );
     // Video is no longer uploaded (owner, 2026-12-10): a video slide is a YouTube link.
     if (media.kind === 'VIDEO')
       throw new BadRequestException(
-        'ভিডিও আপলোড করা যায় না; YouTube লিংক দিন।',
+        'A video cannot be uploaded; give a YouTube link.',
       );
     if (file.size > WELCOME_MEDIA_MAX_BYTES[media.kind]) {
       throw new BadRequestException(
-        `ফাইলটা বড়: সর্বোচ্চ ${WELCOME_MEDIA_MAX_BYTES[media.kind] / (1024 * 1024)} MB।`,
+        `The file is too big: at most ${WELCOME_MEDIA_MAX_BYTES[media.kind] / (1024 * 1024)} MB.`,
       );
     }
     let coverMedia: ReturnType<typeof detectWelcomeMedia> = null;
     if (cover?.buffer?.length) {
       if (media.kind !== 'AUDIO')
-        throw new BadRequestException('কভার ছবি শুধু অডিওর জন্য।');
+        throw new BadRequestException('A cover image is only for audio.');
       coverMedia = detectWelcomeMedia(cover.buffer, cover.mimetype);
       if (
         coverMedia?.kind !== 'IMAGE' ||
         cover.size > WELCOME_MEDIA_MAX_BYTES.IMAGE
       )
         throw new BadRequestException(
-          'কভার হবে 5 MB-এর মধ্যে একটা JPG/PNG/WebP ছবি।',
+          'The cover has to be a JPG/PNG/WebP image under 5 MB.',
         );
     }
     await this.guardCount();
@@ -151,7 +151,7 @@ export class WelcomeBannerService {
     const count = await this.prisma.welcomeBanner.count();
     if (count >= WELCOME_BANNER_MAX)
       throw new BadRequestException(
-        `সর্বোচ্চ ${WELCOME_BANNER_MAX}টা রাখা যায়। নতুন দিতে একটা পুরোনো মুছুন।`,
+        `At most ${WELCOME_BANNER_MAX} can be kept. Delete an old one to add a new one.`,
       );
   }
 

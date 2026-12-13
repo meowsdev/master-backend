@@ -266,7 +266,7 @@ describe('notifications along the chain', () => {
     const { service, notifier } = build();
     await service.addAtClose('o1', items, SPECIALIST);
     expect(noticeOf(notifier)[0]).toMatchObject({ to: ['PARTNER'] });
-    expect(noticeOf(notifier)[0].text).toContain('খরচের হিসাব পাঠানো হয়েছে');
+    expect(noticeOf(notifier)[0].text).toContain('Expense list sent');
   });
 
   it('tells the specialist when the partner accepts and sends them on', async () => {
@@ -277,12 +277,12 @@ describe('notifications along the chain', () => {
 
   it('tells the specialist when the partner sends the costs back', async () => {
     const { service, notifier } = build();
-    await service.partnerReturn('c1', 'দাম বেশি লেখা হয়েছে', PARTNER);
+    await service.partnerReturn('c1', 'the price is written too high', PARTNER);
     expect(noticeOf(notifier)[0]).toMatchObject({
       to: ['SPECIALIST'],
-      text: 'খরচের হিসাব ফেরত পাঠানো হয়েছে',
+      text: 'Expense list sent back',
     });
-    expect(noticeOf(notifier)[0].body).toContain('দাম বেশি লেখা হয়েছে');
+    expect(noticeOf(notifier)[0].body).toContain('the price is written too high');
   });
 
   it('tells the partner when the specialist sends them again', async () => {
@@ -293,7 +293,7 @@ describe('notifications along the chain', () => {
 
   it('tells the partner and the specialist when the admin answers', async () => {
     const { service, notifier } = build({ status: 'PENDING' });
-    await service.reject('c1', { note: 'খরচ কমান' }, ADMIN);
+    await service.reject('c1', { note: 'Lower the costs' }, ADMIN);
     expect(noticeOf(notifier)[0].to).toEqual([
       'PARTNER',
       'SPECIALIST',

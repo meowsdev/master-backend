@@ -128,7 +128,7 @@ export class ServiceRevisionService {
     });
     void this.notifier?.notifyOrder(order.id, {
       to: ORDER_EVERYONE,
-      text: 'রিভিশনের অনুরোধ এসেছে',
+      text: 'A revision has been requested',
       body: data.issueDescription.trim().slice(0, 200),
       exceptUserId: actor.id,
     });
@@ -181,7 +181,7 @@ export class ServiceRevisionService {
     }
     void this.notifier?.notifyOrder(order.id, {
       to: ORDER_EVERYONE,
-      text: 'কাজটি রিভিশনে পাঠানো হয়েছে',
+      text: 'The job has been sent back for revision',
       body: data.issueDescription.trim().slice(0, 200),
       exceptUserId: actor.id,
     });

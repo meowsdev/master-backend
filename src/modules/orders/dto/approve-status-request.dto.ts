@@ -80,7 +80,7 @@ export class ApproveStatusRequestDto {
   flagWrongInfo?: boolean;
 
   @ApiPropertyOptional({
-    example: 'ক্লায়েন্ট ফোনে জানিয়েছেন ৳3000 দিয়েছেন',
+    example: 'The client said on the phone that they paid ৳3000',
     description: "The admin's note, shown in the status history.",
   })
   @IsOptional()

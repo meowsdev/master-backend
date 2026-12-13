@@ -130,14 +130,14 @@ describe('held online money (revision period)', () => {
 
   it('explains a refusal: how much now, and the rest after how many days', () => {
     expect(heldWithdrawalMessage({ asked: 2000, walletBalance: 2000, available: 500, schedule: [{ amount: 1500, availableAt: inDays(3) }], now: NOW })).toBe(
-      'এখন সর্বোচ্চ ৳500 তুলতে পারবেন। বাকি ৳1,500 আরও ৩ দিন পর তুলতে পারবেন, কারণ ওই টাকার কাজের রিভিশন পিরিয়ড এখনো শেষ হয়নি।',
+      'You can withdraw at most ৳500 now. You can withdraw the remaining ৳1,500 in 3 more days, because the revision period for that money has not ended yet.',
     );
-    expect(heldWithdrawalMessage({ asked: 9000, walletBalance: 2000, available: 500, schedule: [], now: NOW })).toBe('আপনার ব্যালেন্স ৳2,000, এর বেশি তোলা যাবে না।');
+    expect(heldWithdrawalMessage({ asked: 9000, walletBalance: 2000, available: 500, schedule: [], now: NOW })).toBe('Your balance is ৳2,000, you cannot withdraw more than that.');
   });
 
   it('refuses a withdrawal of held money with that explanation', async () => {
     const { service } = build({ balance: 2000, clearing: 1500, held: 0, credits: [{ amount: 1500, availableAt: new Date(Date.now() + 2.5 * 24 * 60 * 60 * 1000) }] });
-    await expect(service.request('u1', { ...bkash, amount: 2000 })).rejects.toThrow('এখন সর্বোচ্চ ৳500 তুলতে পারবেন। বাকি ৳1,500 আরও ৩ দিন পর');
+    await expect(service.request('u1', { ...bkash, amount: 2000 })).rejects.toThrow('You can withdraw at most ৳500 now. You can withdraw the remaining ৳1,500 in 3 more days');
   });
 
   it('shows the whole balance, held money included', async () => {

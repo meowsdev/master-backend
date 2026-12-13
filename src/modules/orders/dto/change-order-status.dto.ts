@@ -19,7 +19,7 @@ export class ChangeOrderStatusDto {
   @IsBoolean()
   onHold?: boolean;
 
-  @ApiProperty({ example: 'ক্লায়েন্ট বাসায় নেই, পরে আসতে বলেছেন' })
+  @ApiProperty({ example: 'The client is not at home, asked us to come later' })
   @IsString()
   @MinLength(3)
   @MaxLength(500)

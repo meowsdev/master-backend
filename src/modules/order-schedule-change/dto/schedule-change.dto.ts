@@ -29,7 +29,7 @@ export class RequestScheduleChangeDto {
   timeSlot?: string;
 
   @ApiPropertyOptional({
-    example: 'ওই সময়ে বাসায় থাকব না',
+    example: 'I will not be at home at that time',
     description: 'Why the time is changing',
   })
   @IsOptional()
@@ -47,7 +47,7 @@ export class RespondScheduleChangeDto {
   approve!: boolean;
 
   @ApiPropertyOptional({
-    example: 'ওই সময়ে আমি ফ্রি নেই',
+    example: 'I am not free at that time',
     description: 'A note, kept with the answer',
   })
   @IsOptional()

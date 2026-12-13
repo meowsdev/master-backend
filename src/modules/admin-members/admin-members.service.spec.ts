@@ -345,7 +345,7 @@ describe('AdminMembersService.getDetails for a specialist', () => {
         {
           orderId: 'o-1',
           clientRating: 5,
-          reviewComment: 'ভালো কাজ',
+          reviewComment: 'Good work',
           createdAt: new Date('2026-11-01'),
           order: { referenceCode: 'A94K2B' },
           client: { user: { name: 'Rahim', username: null } },
@@ -363,7 +363,7 @@ describe('AdminMembersService.getDetails for a specialist', () => {
         orderId: 'o-1',
         referenceCode: 'A94K2B',
         rating: 5,
-        comment: 'ভালো কাজ',
+        comment: 'Good work',
         createdAt: new Date('2026-11-01'),
         fromName: 'Rahim',
       },

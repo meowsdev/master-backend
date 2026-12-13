@@ -93,8 +93,8 @@ export class ClientRatingService {
       await this.publishing.publishIfBoth(orderId);
       void this.notifier?.notifyOrder(orderId, {
         to: ['CLIENT'],
-        text: 'আপনাকে রেটিং দেওয়া হয়েছে',
-        body: 'দুই পক্ষ রিভিউ দিলে, বা ৭২ ঘণ্টা পরে, রিভিউ দেখা যাবে।',
+        text: 'You have been rated',
+        body: 'The reviews become visible once both sides have given one, or after 72 hours.',
       });
       return created;
     } catch (error) {

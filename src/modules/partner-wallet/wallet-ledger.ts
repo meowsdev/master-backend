@@ -103,23 +103,23 @@ export async function clearanceSchedule(
 }
 
 const taka = (amount: number) => `৳${Math.round(amount).toLocaleString('en-IN')}`;
-const bnDigits = (value: number) => value.toLocaleString('bn-BD');
 
-/** "আরও ৩ দিন পর" / "আজই" for a step, counted in whole days from now. */
+/** "in 3 more days" / "today" for a step, counted in whole days from now. */
 export function daysLeftText(availableAt: Date, now = new Date()): string {
   const days = Math.ceil((availableAt.getTime() - now.getTime()) / DAY_MS);
-  return days <= 0 ? 'আজই' : `আরও ${bnDigits(days)} দিন পর`;
+  return days <= 0 ? 'today' : `in ${days} more day${days === 1 ? '' : 's'}`;
 }
 
 /**
- * Why a withdrawal of `asked` is refused while part of the balance is still held, e.g. "এখন সর্বোচ্চ ৳500 তুলতে
- * পারবেন। বাকি ৳1500 আরও ৩ দিন পর তুলতে পারবেন, কারণ ওই টাকার কাজের রিভিশন পিরিয়ড এখনো শেষ হয়নি।"
+ * Why a withdrawal of `asked` is refused while part of the balance is still held, e.g. "You can withdraw at most
+ * ৳500 now. You can withdraw the remaining ৳1,500 in 3 more days, because the revision period for that money has
+ * not ended yet."
  */
 export function heldWithdrawalMessage(input: { asked: number; walletBalance: number; available: number; schedule: ClearanceStep[]; now?: Date }): string {
   const now = input.now ?? new Date();
   const balance = Math.max(0, input.walletBalance);
-  if (input.asked > balance) return `আপনার ব্যালেন্স ${taka(balance)}, এর বেশি তোলা যাবে না।`;
-  const nowPart = input.available > 0 ? `এখন সর্বোচ্চ ${taka(input.available)} তুলতে পারবেন।` : 'এখন কোনো টাকা তোলা যাবে না।';
+  if (input.asked > balance) return `Your balance is ${taka(balance)}, you cannot withdraw more than that.`;
+  const nowPart = input.available > 0 ? `You can withdraw at most ${taka(input.available)} now.` : 'No money can be withdrawn right now.';
   // Steps on the same day read as one.
   const byDay = new Map<string, number>();
   for (const step of input.schedule) {
@@ -130,7 +130,7 @@ export function heldWithdrawalMessage(input: { asked: number; walletBalance: num
   if (held <= 0) return nowPart;
   const when =
     byDay.size === 1
-      ? `বাকি ${taka(held)} ${[...byDay.keys()][0]} তুলতে পারবেন`
-      : `বাকি ${taka(held)}: ${[...byDay.entries()].map(([label, amount]) => `${taka(amount)} ${label}`).join(', ')} তুলতে পারবেন`;
-  return `${nowPart} ${when}, কারণ ওই টাকার কাজের রিভিশন পিরিয়ড এখনো শেষ হয়নি।`;
+      ? `You can withdraw the remaining ${taka(held)} ${[...byDay.keys()][0]}`
+      : `You can withdraw the remaining ${taka(held)} as ${[...byDay.entries()].map(([label, amount]) => `${taka(amount)} ${label}`).join(', ')}`;
+  return `${nowPart} ${when}, because the revision period for that money has not ended yet.`;
 }

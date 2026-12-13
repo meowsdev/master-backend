@@ -47,7 +47,7 @@ export class CompleteOrderDto {
 
   /** What was done, in the partner's / specialist's words; shown in the order's status history. Optional for older apps. */
   @ApiPropertyOptional({
-    example: 'কম্প্রেসার ক্যাপাসিটর বদলানো হয়েছে, এসি ঠান্ডা হচ্ছে।',
+    example: 'The compressor capacitor was replaced, the AC is cooling.',
   })
   @IsOptional()
   @IsString()
@@ -55,7 +55,7 @@ export class CompleteOrderDto {
   @MaxLength(500)
   note?: string;
 
-  /** Parts / costs spent on the job ("বাড়তি খরচ"). Optional; they go to an admin for approval. */
+  /** Parts / costs spent on the job ("extra costs"). Optional; they go to an admin for approval. */
   @ApiPropertyOptional({ type: [ExpenseItemDto] })
   @IsOptional()
   @IsArray()
@@ -76,7 +76,7 @@ export class CompleteOrderDto {
   deliveryLink?: string;
 
   /** What was delivered, if it differs from the completion note. */
-  @ApiPropertyOptional({ example: 'সোর্স ফাইল ও PNG দেওয়া হয়েছে।' })
+  @ApiPropertyOptional({ example: 'The source files and the PNG have been delivered.' })
   @IsOptional()
   @IsString()
   @MaxLength(500)

@@ -59,14 +59,14 @@ import {
 
 /** What each status is called in the bell (owner, 2026-12-10: every action reaches the people on the order). */
 const STATUS_NOTICE: Partial<Record<OrderStatus, string>> = {
-  [OrderStatus.PENDING]: 'অর্ডারটি আবার অপেক্ষায় আছে',
-  [OrderStatus.ACCEPTED]: 'অর্ডারটি গ্রহণ করা হয়েছে',
-  [OrderStatus.IN_PROGRESS]: 'কাজ শুরু হয়েছে',
-  [OrderStatus.COMPLETED]: 'অর্ডার সম্পন্ন হয়েছে',
-  [OrderStatus.CANCELLED]: 'অর্ডার বাতিল হয়েছে',
+  [OrderStatus.PENDING]: 'Order is waiting again',
+  [OrderStatus.ACCEPTED]: 'Order accepted',
+  [OrderStatus.IN_PROGRESS]: 'Work started',
+  [OrderStatus.COMPLETED]: 'Order completed',
+  [OrderStatus.CANCELLED]: 'Order cancelled',
 };
 const statusNotice = (status: OrderStatus) =>
-  STATUS_NOTICE[status] ?? 'অর্ডারের স্ট্যাটাস বদলেছে';
+  STATUS_NOTICE[status] ?? 'Order status changed';
 
 /** The order's own workers: a follow-up they set is theirs to keep. */
 const WORKER_ROLES: UserRole[] = [UserRole.PARTNER, UserRole.SPECIALIST];
@@ -348,7 +348,7 @@ export class OrdersService {
             ? {
                 isOnHold: true,
                 holdReason:
-                  'এই এলাকায় এখনো পার্টনার নেই। সাপোর্টে কথা বলুন: পার্টনার ঠিক হলে কাজ শুরু হবে',
+                  'No partner in this area yet. Talk to support: work starts once a partner is arranged',
                 heldAt: new Date(),
                 unservedAt: new Date(),
               }
@@ -384,13 +384,13 @@ export class OrdersService {
     );
     void this.notifier?.notifyOrder(createdOrder.id, {
       to: ORDER_EVERYONE,
-      text: 'নতুন অর্ডার তৈরি হয়েছে',
+      text: 'New order created',
       body: isUnserved
-        ? 'এই এলাকায় এখনো পার্টনার নেই: সাপোর্ট দেখছে।'
+        ? 'No partner in this area yet: support is on it.'
         : unassigned?.status === 'HOLD'
-          ? 'অর্ডারটি হোল্ডে আছে: পার্টনার ঠিক হলে কাজ শুরু হবে।'
+          ? 'Order is on hold: work starts once a partner is arranged.'
           : createdOrder.orderStatus === OrderStatus.PENDING
-            ? 'পার্টনার গ্রহণ করলে কাজ শুরু হবে।'
+            ? 'Work starts once a partner accepts.'
             : null,
       exceptUserId: options.origin?.createdById ?? user?.id ?? null,
     });
@@ -803,7 +803,7 @@ export class OrdersService {
     if (isPriceEdited) {
       void this.notifier?.notifyOrder(id, {
         to: ORDER_EVERYONE,
-        text: `অর্ডারের দাম বদলানো হয়েছে ৳${prices.totalPrice ?? originalPrice + additionalPrice}`,
+        text: `Order price changed to ৳${prices.totalPrice ?? originalPrice + additionalPrice}`,
         exceptUserId: user.id,
       });
     }
@@ -847,7 +847,7 @@ export class OrdersService {
       Number(order.dueAmount) > 0
     ) {
       throw new ConflictException(
-        `এই অর্ডারের ৳${Number(order.dueAmount)} এখনো বাকি, তাই Complete করা যাবে না। আগে পেমেন্ট নিন (ক্লায়েন্টের Pay Now), অথবা পার্টনারের "কাজ শেষ" অনুরোধটি অনুমোদন করুন — তাতে অর্ডারটি নিজে থেকেই সম্পন্ন হবে।`,
+        `৳${Number(order.dueAmount)} is still due on this order, so it cannot be completed. Take the payment first (the client's Pay Now), or approve the partner's "Work Complete" request — that completes the order on its own.`,
       );
     }
 
@@ -1041,8 +1041,8 @@ export class OrdersService {
       });
       void this.notifier?.notifyOrder(id, {
         to: ORDER_EVERYONE,
-        text: 'পার্টনার অর্ডারটি নিয়েছেন',
-        body: 'নির্ধারিত সময়ে কাজ শুরু হবে।',
+        text: 'The partner took the order',
+        body: 'Work starts at the scheduled time.',
         exceptUserId: user.id,
       });
       return claimedOrder;
@@ -1207,8 +1207,8 @@ export class OrdersService {
     });
     void this.notifier?.notifyOrder(order.id, {
       to: ORDER_EVERYONE,
-      text: 'ফলো-আপের সময় ঠিক করা হয়েছে',
-      body: `পরের যোগাযোগ: ${followUp.date} (${followUp.slot})`,
+      text: 'Follow-up time set',
+      body: `Next contact: ${followUp.date} (${followUp.slot})`,
       exceptUserId: user.id,
     });
     return moved;
@@ -1457,8 +1457,8 @@ export class OrdersService {
     const notice =
       'onHold' in change
         ? change.onHold
-          ? 'অর্ডার হোল্ড করা হয়েছে'
-          : 'অর্ডার আবার চালু হয়েছে'
+          ? 'Order put on hold'
+          : 'Order resumed'
         : statusNotice(change.status);
     void this.notifier?.notifyOrder(order.id, {
       to: ORDER_EVERYONE,
@@ -1519,11 +1519,11 @@ export class OrdersService {
           : ['COUNSELOR'],
       text:
         'onHold' in change
-          ? 'হোল্ডের অনুরোধ পাঠানো হয়েছে'
+          ? 'Hold request sent'
           : user.role === UserRole.CLIENT
-            ? 'ক্লায়েন্ট অর্ডার বাতিলের অনুরোধ করেছেন'
-            : 'অর্ডার বাতিলের অনুরোধ পাঠানো হয়েছে',
-      body: `কারণ: ${reason.slice(0, 200)}`,
+            ? 'The client asked to cancel the order'
+            : 'Cancel request sent',
+      body: `Reason: ${reason.slice(0, 200)}`,
       exceptUserId: user.id,
     });
     return this.findOne(order.id);
@@ -1687,7 +1687,7 @@ export class OrdersService {
     const isFlagged = edits.flagWrongInfo === true;
     const adminLine = [
       this.completionChanges(sent, final),
-      isFlagged ? 'ভুল তথ্য: সতর্ক করা হয়েছে' : '',
+      isFlagged ? 'Wrong information: a warning was sent' : '',
       edits.note?.trim(),
     ]
       .filter(Boolean)
@@ -1772,12 +1772,12 @@ export class OrdersService {
         .join(', ');
     const changes: string[] = [];
     if (sent.bill !== final.bill)
-      changes.push(`বিল ৳${sent.bill} → ৳${final.bill}`);
+      changes.push(`Bill ৳${sent.bill} → ৳${final.bill}`);
     if (sent.tip !== final.tip)
-      changes.push(`টিপস ৳${sent.tip} → ৳${final.tip}`);
+      changes.push(`Tip ৳${sent.tip} → ৳${final.tip}`);
     if (costsText(sent) !== costsText(final))
-      changes.push(`খরচ ৳${costsTotal(sent)} → ৳${costsTotal(final)}`);
-    return changes.length > 0 ? `বদলেছেন: ${changes.join(', ')}` : '';
+      changes.push(`Costs ৳${costsTotal(sent)} → ৳${costsTotal(final)}`);
+    return changes.length > 0 ? `Changed: ${changes.join(', ')}` : '';
   }
 
   /**
@@ -1795,8 +1795,8 @@ export class OrdersService {
         select: { referenceCode: true },
       });
       const text =
-        `সতর্কতা: অর্ডার ${order?.referenceCode ?? ''}-এর Work Complete-এ আপনার দেওয়া তথ্য (বিল, টিপস বা খরচ) ঠিক ছিল না। ` +
-        'Admin ক্লায়েন্টের সাথে কথা বলে হিসাব ঠিক করেছেন। সবসময় সঠিক তথ্য দিন; বারবার ভুল তথ্য দিলে আপনার বিরুদ্ধে ব্যবস্থা নেওয়া হবে।';
+        `Warning: the information you gave (bill, tip or costs) on the Work Complete of order ${order?.referenceCode ?? ''} was not correct. ` +
+        'An admin spoke to the client and fixed the amounts. Always give correct information; repeated wrong information will be acted on.';
       await this.prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: userId },
@@ -1830,15 +1830,15 @@ export class OrdersService {
     }
   }
 
-  /** What the admin corrected, for the status history: "টাকা ৳2000 → ৳3000 · খরচ ৳200 → ৳500". Empty when nothing. */
+  /** What the admin corrected, for the status history: "Payment ৳2000 → ৳3000 · Costs ৳200 → ৳500". Empty when nothing. */
   private answerChanges(sent: CloseAnswer | null, final: CloseAnswer | null) {
     if (!final) return '';
     const paid = (answer: CloseAnswer | null) =>
       answer === null
-        ? 'বলা হয়নি'
+        ? 'Not said'
         : answer.clientPaid
           ? `৳${answer.paidAmount}`
-          : 'দেননি';
+          : 'Did not pay';
     const costs = (answer: CloseAnswer | null) =>
       (answer?.expenses ?? []).reduce(
         (sum, item) => sum + Number(item.amount),
@@ -1847,13 +1847,13 @@ export class OrdersService {
     const costsText = (answer: CloseAnswer | null) =>
       (answer?.expenses ?? [])
         .map((item) => `${item.label} ৳${Number(item.amount)}`)
-        .join(', ') || 'নেই';
+        .join(', ') || 'None';
     const changes: string[] = [];
     if (paid(sent) !== paid(final))
-      changes.push(`টাকা ${paid(sent)} → ${paid(final)}`);
+      changes.push(`Payment ${paid(sent)} → ${paid(final)}`);
     if (costsText(sent) !== costsText(final))
-      changes.push(`খরচ ৳${costs(sent)} → ৳${costs(final)}`);
-    return changes.length > 0 ? `বদলেছেন: ${changes.join(', ')}` : '';
+      changes.push(`Costs ৳${costs(sent)} → ৳${costs(final)}`);
+    return changes.length > 0 ? `Changed: ${changes.join(', ')}` : '';
   }
 
   /**
@@ -2036,8 +2036,8 @@ export class OrdersService {
     });
     void this.notifier?.notifyOrder(id, {
       to: ORDER_EVERYONE,
-      text: 'ক্লায়েন্ট দাম মেনে নিয়েছেন, কাজ শুরু',
-      body: `মোট ৳${Number(accepted.totalPrice)}`,
+      text: 'The client accepted the price, work starts',
+      body: `Total ৳${Number(accepted.totalPrice)}`,
     });
     return accepted;
   }

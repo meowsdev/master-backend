@@ -15,14 +15,14 @@ const taka = (amount: number) => `৳${Math.round(amount).toLocaleString('en-IN'
 
 export function defaultDueMessage(due: number): string {
   return (
-    `আপনার প্ল্যাটফর্ম বকেয়া (Due) ${taka(due)}। ক্যাশে নেওয়া কাজের কমিশন বাবদ এই টাকা প্ল্যাটফর্মের পাওনা। ` +
-    'অ্যাপের উপরে "Pay Now" চেপে বিকাশ, নগদ বা কার্ডে পরিশোধ করুন। বকেয়া পরিশোধ না হওয়া পর্যন্ত নতুন অর্ডার নিতে পারবেন না।'
+    `Your platform due is ${taka(due)}. The platform is owed this as commission on the jobs you took in cash. ` +
+    'Tap "Pay Now" at the top of the app and pay with bKash, Nagad or a card. Until the due is paid you cannot take new orders.'
   );
 }
 
 /** Staff may write their own words; the amount is always added so the partner sees exactly what they owe. */
 export function customDueMessage(text: string, due: number): string {
-  return `${text.trim()}\n\nআপনার বকেয়া: ${taka(due)}`;
+  return `${text.trim()}\n\nYour due: ${taka(due)}`;
 }
 
 /**

@@ -70,7 +70,7 @@ export class AdminWelcomeBannerController {
           done(
             isAllowed
               ? null
-              : new BadRequestException('শুধু ছবি বা অডিও দেওয়া যাবে।'),
+              : new BadRequestException('Only an image or an audio file can be given.'),
             isAllowed,
           );
         },

@@ -236,10 +236,10 @@ export class OrderQuoteService {
     if (!canPriceNow)
       throw new BadRequestException('Accept the order before sending a price');
     // The partner / specialist prices the job after seeing it: on a timed order with a visit time, they press
-    // "পৌঁছেছি, কাজ শুরু" at the client's place first. Admins (on a quotation) and untimed orders are not held.
+    // "Arrived, start work" at the client's place first. Admins (on a quotation) and untimed orders are not held.
     if (isWorkingOnOrder && mustArriveBeforePricing(order))
       throw new BadRequestException(
-        'আগে ক্লায়েন্টের বাসায় পৌঁছে "পৌঁছেছি, কাজ শুরু" চাপুন, তারপর দাম পাঠান',
+        'Reach the client’s home first and tap "Arrived, start work", then send the price',
       );
 
     const limit = isQuotation ? maxQuotationPrices() : maxQuotesPerOrder();
@@ -282,8 +282,8 @@ export class OrderQuoteService {
     // The client has to Accept it before the work starts.
     await this.notifier.notifyOrder(orderId, {
       to: ['CLIENT', 'COUNSELOR'],
-      text: `দাম পাঠানো হয়েছে ৳${totalAmount}`,
-      body: 'Accept করলে কাজ শুরু হবে।',
+      text: `Price sent ৳${totalAmount}`,
+      body: 'Work starts once it is accepted.',
       exceptUserId: actor.id,
     });
     return created;
@@ -358,8 +358,8 @@ export class OrderQuoteService {
       to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text:
         decision === 'ACCEPTED'
-          ? `ক্লায়েন্ট দাম ৳${Number(quote.totalAmount)} Accept করেছেন`
-          : `ক্লায়েন্ট দাম ৳${Number(quote.totalAmount)} Reject করেছেন, অর্ডার বাতিল`,
+          ? `The client accepted the ৳${Number(quote.totalAmount)} price`
+          : `The client rejected the ৳${Number(quote.totalAmount)} price, the order is cancelled`,
     });
     return answered;
   }

@@ -16,7 +16,7 @@ import {
 
 /** Fields shared by create and update: what the public service page shows, plus how the service is counted. */
 export class ServiceDisplayFieldsDto {
-  @ApiPropertyOptional({ example: 'এসি রিপেয়ার এন্ড সার্ভিস' })
+  @ApiPropertyOptional({ example: 'AC Repair and Service' })
   @IsOptional()
   @IsString()
   @MaxLength(150)
@@ -31,7 +31,7 @@ export class ServiceDisplayFieldsDto {
 
   @ApiPropertyOptional({
     type: [String],
-    example: ['বেসিক সার্ভিসিং', 'মাস্টার সার্ভিসিং'],
+    example: ['Basic Servicing', 'Master Servicing'],
   })
   @IsOptional()
   @IsArray()

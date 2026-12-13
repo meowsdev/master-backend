@@ -19,9 +19,9 @@ const baseDto = {
   clientPhone: '+8801712345678',
   mainServiceName: 'Software',
   subServiceName: 'Custom',
-  description: '- লগইন পেজ\n- শপিং কার্ট',
+  description: '- Login page\n- Shopping cart',
   scheduledDate: inDays(60),
-  items: [{ label: 'ডিজিটাল কাজ', amount: 50000 }],
+  items: [{ label: 'Digital work', amount: 50000 }],
 } as unknown as QuotationOrderDto;
 
 function build(kind: 'HOME' | 'DIGITAL') {
@@ -50,7 +50,7 @@ describe('placeQuotationOrder: a digital quotation has no place and no visit win
     // No district / upazila is asked for, so none is checked.
     expect(locations.isValidLocation).not.toHaveBeenCalled();
     expect(prisma.$transaction).toHaveBeenCalled();
-    expect(created[0]).toEqual(expect.objectContaining({ districtId: 0, upazilaId: 0, addressDetail: 'অনলাইন', timeSlot: '' }));
+    expect(created[0]).toEqual(expect.objectContaining({ districtId: 0, upazilaId: 0, addressDetail: 'Online', timeSlot: '' }));
   });
 });
 
@@ -59,7 +59,7 @@ describe('placeCustomOrderForClient: a digital order has no place either', () =>
     clientPhone: '+8801712345678',
     mainServiceName: 'Software',
     subServiceName: 'Custom',
-    description: 'একটা ই-কমার্স সাইট',
+    description: 'An e-commerce site',
     categoryId: 'cat-1',
     scheduledDate: inDays(30),
   } as never;
@@ -68,7 +68,7 @@ describe('placeCustomOrderForClient: a digital order has no place either', () =>
     const { service, locations, created } = build('DIGITAL');
     await service.placeCustomOrderForClient(customDto, origin);
     expect(locations.isValidLocation).not.toHaveBeenCalled();
-    expect(created[0]).toEqual(expect.objectContaining({ districtId: 0, upazilaId: 0, addressDetail: 'অনলাইন', timeSlot: '' }));
+    expect(created[0]).toEqual(expect.objectContaining({ districtId: 0, upazilaId: 0, addressDetail: 'Online', timeSlot: '' }));
   });
 
   it('still refuses a Home & Field custom order with no place', async () => {

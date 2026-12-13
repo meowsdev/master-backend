@@ -157,7 +157,7 @@ describe('OrderCompletionService', () => {
         paymentMode: 'CASH',
         tipAmount: 80,
         billAmount: 2700,
-        note: 'ফ্যান ঠিক করা হয়েছে',
+        note: 'The fan has been fixed',
       },
       PARTNER,
     );
@@ -173,7 +173,7 @@ describe('OrderCompletionService', () => {
         billAmount: 2700,
         tipAmount: 80,
         clientPaidAmount: 2700,
-        reason: 'ফ্যান ঠিক করা হয়েছে',
+        reason: 'The fan has been fixed',
       }),
     });
     // Nothing is settled until the admin approves.
@@ -586,7 +586,7 @@ describe('completion notifications', () => {
       { paymentMode: 'CASH', billAmount: 2700 },
       PARTNER,
     );
-    expect(noticeOf(notifier)[0].text).toContain('কাজ শেষের অনুরোধ');
+    expect(noticeOf(notifier)[0].text).toContain('Work Complete request');
   });
 
   it('tells the client what is left to pay online', async () => {
@@ -595,7 +595,7 @@ describe('completion notifications', () => {
     expect(noticeOf(notifier)[0]).toMatchObject({
       to: ['CLIENT', 'COUNSELOR'],
     });
-    expect(noticeOf(notifier)[0].text).toContain('পেমেন্ট বাকি');
+    expect(noticeOf(notifier)[0].text).toContain('payment due');
   });
 
   it('tells everyone when the admin approves the completion', async () => {
@@ -612,7 +612,7 @@ describe('completion notifications', () => {
       'SPECIALIST',
       'COUNSELOR',
     ]);
-    expect(noticeOf(notifier)[0].text).toContain('অর্ডার সম্পন্ন হয়েছে');
+    expect(noticeOf(notifier)[0].text).toContain('Order completed');
   });
 
   it('tells everyone when the client pays online', async () => {
@@ -624,7 +624,7 @@ describe('completion notifications', () => {
       { method: 'BKASH', tipAmount: 50 } as never,
       CLIENT,
     );
-    expect(noticeOf(notifier)[0].text).toContain('পেমেন্ট সম্পন্ন');
+    expect(noticeOf(notifier)[0].text).toContain('Payment complete');
   });
 
   it('tells everyone when a revision is finished', async () => {
@@ -636,10 +636,10 @@ describe('completion notifications', () => {
     });
     await service.finishRevision(
       'order-1',
-      { reason: 'আবার ঠিক করা হয়েছে', wasQualityIssue: false },
+      { reason: 'Fixed again', wasQualityIssue: false },
       PARTNER,
     );
-    expect(noticeOf(notifier)[0].text).toBe('রিভিশনের কাজ শেষ হয়েছে');
+    expect(noticeOf(notifier)[0].text).toBe('Revision work finished');
   });
 
 
@@ -697,13 +697,13 @@ describe('completion notifications', () => {
       const { service, prisma } = build(prepaid);
       await service.complete(
         'order-1',
-        { paymentMode: 'ONLINE', note: 'ফ্যান ঠিক করা হয়েছে' },
+        { paymentMode: 'ONLINE', note: 'The fan has been fixed' },
         PARTNER,
       );
       const log = prisma.orderStatusLog.create.mock.calls[0]?.[0] as
         | { data: { reason: string } }
         | undefined;
-      expect(log?.data.reason).toBe('ফ্যান ঠিক করা হয়েছে');
+      expect(log?.data.reason).toBe('The fan has been fixed');
     });
   });
 

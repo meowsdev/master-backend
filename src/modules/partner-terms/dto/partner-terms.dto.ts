@@ -13,7 +13,7 @@ import {
 } from 'class-validator';
 
 export class TermsSectionDto {
-  @ApiProperty({ example: '২. আচরণ: শূন্য সহনশীলতা' })
+  @ApiProperty({ example: '2. Conduct: zero tolerance' })
   @IsString()
   @MinLength(1)
   @MaxLength(200)

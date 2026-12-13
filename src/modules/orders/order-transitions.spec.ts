@@ -109,7 +109,7 @@ describe('the orders service keeps to it, for admins too', () => {
  */
 describe('holdProblem', () => {
   it('refuses a hold on digital work whose price is agreed', () => {
-    expect(holdProblem({ serviceKind: 'DIGITAL', isPricePending: false })).toContain('হোল্ড');
+    expect(holdProblem({ serviceKind: 'DIGITAL', isPricePending: false })).toContain('hold');
   });
 
   it('allows it while the digital price is still being agreed', () => {

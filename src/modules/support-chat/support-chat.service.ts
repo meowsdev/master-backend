@@ -43,13 +43,13 @@ const shortPreview = (text: string) => (text.length > 120 ? `${text.slice(0, 117
 
 /** What an alert or a list shows for a message: its words, or what kind of file it is. */
 export const supportMessagePreview = (message: { text: string; type?: string | null }) => {
-  if (message.type === 'AUDIO') return '🎤 ভয়েস মেসেজ';
+  if (message.type === 'AUDIO') return '🎤 Voice message';
   if (message.type === 'CALL') {
     const log = parseCallLog(message.text);
-    return log ? callLogPreview(log, log.outcome === 'COMPLETED') : '📞 কল';
+    return log ? callLogPreview(log, log.outcome === 'COMPLETED') : '📞 Call';
   }
-  if (message.type === 'IMAGE') return message.text ? `📷 ${message.text}` : '📷 ছবি';
-  if (message.type === 'FILE') return `📄 ${message.text || 'ডকুমেন্ট'}`;
+  if (message.type === 'IMAGE') return message.text ? `📷 ${message.text}` : '📷 Photo';
+  if (message.type === 'FILE') return `📄 ${message.text || 'Document'}`;
   return message.text;
 };
 

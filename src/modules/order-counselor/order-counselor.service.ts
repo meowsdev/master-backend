@@ -45,7 +45,7 @@ const LOCK_KEY = 482_190_331;
 /*
  * Counselors on orders (owner, 2026-12-07; docs/counselor-permissions.md):
  * - Every order gets a counselor: the one with the fewest running orders (ties: random). A counselor who made the
- *   order keeps it. A paused counselor ("নতুন অর্ডার পাবে না") keeps theirs and gets no new ones.
+ *   order keeps it. A paused counselor ("gets no new orders") keeps theirs and gets no new ones.
  * - Running orders with no counselor (old orders, or a counselor whose account was turned off or moved to another
  *   position) are shared out the same way by the sweeper, one order at a time, so the load stays even.
  * - Admin and manager hand an order to another counselor; a counselor may too while the admin's switch is on.
@@ -172,10 +172,10 @@ export class OrderCounselorService {
     });
     this.announce(done);
     void this.notifier?.notifyUsers(orderId, [toCounselorId], {
-      text: 'অর্ডারটি আপনাকে দেওয়া হয়েছে',
+      text: 'This order has been given to you',
       body: reason?.trim()
-        ? `কারণ: ${reason.trim().slice(0, 200)}`
-        : 'আপনি এখন এই অর্ডারের কাউন্সিলর।',
+        ? `Reason: ${reason.trim().slice(0, 200)}`
+        : 'You are now the counselor for this order.',
       exceptUserId: actor.id,
     });
     return { orderId, counselorId: toCounselorId };

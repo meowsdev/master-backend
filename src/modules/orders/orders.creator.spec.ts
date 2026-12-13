@@ -271,7 +271,7 @@ describe('OrdersService.create: where no partner serves the area', () => {
 describe("OrdersService.create: staff's Unassigned order (kept with no partner)", () => {
   const staff = { id: 'u-staff', role: 'COUNSELOR' } as never;
   const followUpAt = new Date('2026-12-10T04:00:00.000Z');
-  const hold = { unassigned: { status: 'HOLD' as const, reason: 'Partner পরে ঠিক হবে', followUpAt } };
+  const hold = { unassigned: { status: 'HOLD' as const, reason: 'Partner to be arranged later', followUpAt } };
 
   it('keeps the follow-up time on a held one', async () => {
     const { service, prisma } = build(null);
@@ -293,7 +293,7 @@ describe("OrdersService.create: staff's Unassigned order (kept with no partner)"
     const { service, prisma, dispatch } = build(null);
     await service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
     expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
-    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ partnerId: 'p2', isOnHold: true, holdReason: 'Partner পরে ঠিক হবে' }) }));
+    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ partnerId: 'p2', isOnHold: true, holdReason: 'Partner to be arranged later' }) }));
   });
 
   it('is kept even where no partner serves the area yet', async () => {

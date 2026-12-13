@@ -96,7 +96,7 @@ export class OrderExtraChargeService {
     // The client has to answer it, and the counselor keeps an eye on the order.
     await this.notifier.notifyOrder(orderId, {
       to: ['CLIENT', 'COUNSELOR'],
-      text: `অতিরিক্ত খরচের অনুরোধ ৳${totalAmount}`,
+      text: `Extra cost request ৳${totalAmount}`,
       body: items.map((item) => `${item.label} ৳${item.amount}`).join(', '),
       exceptUserId: actor.id,
     });
@@ -126,7 +126,7 @@ export class OrderExtraChargeService {
     });
     await this.notifier.notifyOrder(order.id, {
       to: ['PARTNER', 'SPECIALIST', 'COUNSELOR'],
-      text: `ক্লায়েন্ট অতিরিক্ত খরচ ৳${Number(request.totalAmount)} ${decision === 'APPROVED' ? 'Approve করেছেন' : 'Reject করেছেন'}`,
+      text: `The client ${decision === 'APPROVED' ? 'approved' : 'rejected'} the ৳${Number(request.totalAmount)} extra cost`,
     });
     return answered;
   }

@@ -53,8 +53,8 @@ export const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value.trim(
 
 /**
  * The link is open once the order is paid in full. Until then the client sees that the delivery arrived, with the
- * note and the time, but not the link itself (owner, 2026-12-12: "পেমেন্ট কমপ্লিট না করা পর্যন্ত ইউজার সেটার
- * অ্যাক্সেস পাবে না").
+ * note and the time, but not the link itself (owner, 2026-12-12: the user gets no access to it until the payment
+ * is complete).
  */
 export const isDeliveryPaid = (order: {
   paymentStatus: PaymentStatus;
@@ -134,7 +134,7 @@ export class OrderDeliveryService {
 
   /**
    * Digital only: the worker handed the work over, so the order starts waiting for the client's online payment
-   * (the same state "কাজ শেষ" puts it in). Best effort — the link is saved either way: staff sending a link do not
+   * (the same state "Work Complete" puts it in). Best effort — the link is saved either way: staff sending a link do not
    * complete anybody's work, an order already waiting stays as it is, and an unverified client, an open revision
    * or a price still being agreed simply leave the order running, to be finished the usual way.
    */
@@ -205,10 +205,10 @@ export class OrderDeliveryService {
     const due = Number(order.dueAmount);
     void this.notifier?.notifyOrder(order.id, {
       to: ['CLIENT', 'COUNSELOR'],
-      text: 'কাজের ফাইল / লিঙ্ক পাঠানো হয়েছে',
+      text: 'The work files / link have been sent',
       body: isDeliveryPaid(order)
-        ? 'লিঙ্কটি চ্যাট থেকে খুলতে পারবেন।'
-        : `পেমেন্ট ৳${due} সম্পন্ন হলে লিঙ্কটি খুলবে।`,
+        ? 'You can open the link from the chat.'
+        : `The link opens once the ৳${due} payment is complete.`,
       exceptUserId,
     });
   }
@@ -238,7 +238,7 @@ export function assertDeliveryLink(raw: string | undefined): string {
   const link = (raw ?? '').trim();
   if (!isWebLink(link) || link.length > MAX_DELIVERY_LINK)
     throw new BadRequestException(
-      'কাজের লিঙ্কটি http:// বা https:// দিয়ে শুরু হওয়া একটি পূর্ণ লিঙ্ক হতে হবে',
+      'The work link has to be a full link starting with http:// or https://',
     );
   return link;
 }

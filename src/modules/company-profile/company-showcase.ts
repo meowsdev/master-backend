@@ -22,7 +22,7 @@ export const SHOWCASE_ICONS = [
 export type ShowcaseIcon = (typeof SHOWCASE_ICONS)[number];
 
 export interface CompanyShowcase {
-  /** Big numbers right under the name, e.g. "১৫,০০০+" "সার্ভিস পার্টনার". Up to 4. */
+  /** Big numbers right under the name, e.g. "15,000+" "service partners". Up to 4. */
   stats: { value: string; label: string }[];
   /** Why choose us: a heading, up to 6 points with an icon, and one picture. */
   whyUs: {
@@ -119,7 +119,7 @@ export interface SupportIdentity {
 }
 
 /**
- * The Support identity an admin set in Settings > সাপোর্ট, falling back field by field to the company profile's
+ * The Support identity an admin set in Settings > Support, falling back field by field to the company profile's
  * name, tagline and logo (owner, 2026-12-12). Every place a member meets Support reads it from here: the chat
  * header and chat list (web), and the call card, the ring and the call's history line (calls/support-call.scope).
  */

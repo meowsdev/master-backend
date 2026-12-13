@@ -31,25 +31,25 @@ export interface AdminRequestAlert {
   id: string;
   /** The order it belongs to (status and expense requests). */
   orderId?: string | null;
-  /** One short line for the popup, e.g. "কাজ শেষ · #A1B2C3 · Provaider". */
+  /** One short line for the popup, e.g. "Work Complete · #A1B2C3 · Provaider". */
   text?: string;
 }
 
 /** The first words of an admin's bell line, by the kind of request. */
 const ADMIN_REQUEST_TITLE: Record<AdminRequestKind, string> = {
-  STATUS: 'নতুন রিকোয়েস্ট',
-  WITHDRAWAL: 'নতুন উইথড্র রিকোয়েস্ট',
-  EXPENSE: 'নতুন খরচের অনুরোধ',
-  MANUAL_PAYMENT: 'নতুন বিকাশ পেমেন্ট',
+  STATUS: 'New request',
+  WITHDRAWAL: 'New withdrawal request',
+  EXPENSE: 'New expense request',
+  MANUAL_PAYMENT: 'New bKash payment',
 };
 
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
 
 /** What a waiting bKash payment is for, in the approvals list. */
 const MANUAL_PAYMENT_REASON: Record<string, string> = {
-  ORDER_COMPLETION: 'বিকাশ পেমেন্ট (বিল)',
-  ORDER_ADVANCE: 'বিকাশ পেমেন্ট (অগ্রিম / বকেয়া)',
-  PARTNER_DUE: 'বিকাশ পেমেন্ট (ডিউ)',
+  ORDER_COMPLETION: 'bKash payment (bill)',
+  ORDER_ADVANCE: 'bKash payment (advance / due)',
+  PARTNER_DUE: 'bKash payment (due)',
 };
 
 const statusKindLabel = (request: {
@@ -57,7 +57,7 @@ const statusKindLabel = (request: {
   onHold: boolean;
 }) =>
   request.toStatus === OrderStatus.COMPLETED
-    ? 'কাজ শেষ'
+    ? 'Work Complete'
     : request.onHold
       ? 'Hold'
       : 'Cancel';
@@ -81,7 +81,7 @@ export class AdminRequestAlertsService {
     private readonly events?: UserEventPublisher,
   ) {}
 
-  // ---- Counts and the list (the admin's "অনুমোদন" tab) ----
+  // ---- Counts and the list (the admin's "Approvals" tab) ----
 
   /**
    * Cash a partner paid for their due (owner, 2026-12-09): an admin sees every waiting one, a counselor only those
@@ -244,11 +244,11 @@ export class AdminRequestAlertsService {
         serviceName: claim.order.service?.name ?? null,
         requestedByName: claim.submittedBy?.name ?? null,
         requestedByRole: claim.submittedBy?.role ?? null,
-        reason: 'খরচ অনুমোদন',
+        reason: 'Expense approved',
         amount: Number(claim.claimedTotal),
         createdAt: claim.createdAt,
       })),
-      // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"); the order is the partner's latest cash order, if any.
+      // Answered right in the list ("Money received" / "Not received"); the order is the partner's latest cash order, if any.
       ...cashPayments.map((payment) => ({
         id: payment.id,
         type: 'DUE_CASH',
@@ -258,12 +258,12 @@ export class AdminRequestAlertsService {
         requestedByName:
           payment.partner.companyName || payment.partner.user.name,
         requestedByRole: 'PARTNER',
-        reason: 'ক্যাশ জমা (ডিউ)',
+        reason: 'Cash deposit (due)',
         amount: Number(payment.amount),
         createdAt: payment.createdAt,
         partnerUserId: payment.partner.userId,
       })),
-      // Answered right in the list ("টাকা পেয়েছি" / "পাইনি"), after the screenshot and TrxID are checked.
+      // Answered right in the list ("Money received" / "Not received"), after the screenshot and TrxID are checked.
       ...bkashPayments.map((payment) => ({
         id: payment.id,
         type: 'MANUAL_PAYMENT',
@@ -272,7 +272,7 @@ export class AdminRequestAlertsService {
         serviceName: payment.order?.service?.name ?? null,
         requestedByName: payment.payer.name,
         requestedByRole: payment.payer.role,
-        reason: MANUAL_PAYMENT_REASON[payment.purpose] ?? 'বিকাশ পেমেন্ট',
+        reason: MANUAL_PAYMENT_REASON[payment.purpose] ?? 'bKash payment',
         amount: Number(payment.amount) + Number(payment.tipAmount),
         createdAt: payment.createdAt,
         payerUserId: payment.payer.id,
@@ -331,7 +331,7 @@ export class AdminRequestAlertsService {
       if (!withdrawal) return;
       const name =
         withdrawal.partner.companyName || withdrawal.partner.user.name;
-      const text = ['উইথড্র', taka(Number(withdrawal.amount)), name]
+      const text = ['Withdrawal', taka(Number(withdrawal.amount)), name]
         .filter(Boolean)
         .join(' · ');
       await this.toAdmins({
@@ -357,7 +357,7 @@ export class AdminRequestAlertsService {
       // Only costs that reached the admin queue (a specialist's go to their partner first).
       if (!claim || claim.status !== ExpenseClaimStatus.PENDING) return;
       const text = [
-        'খরচ',
+        'Expense',
         taka(Number(claim.claimedTotal)),
         `#${claim.order.referenceCode}`,
       ].join(' · ');
@@ -387,7 +387,7 @@ export class AdminRequestAlertsService {
       });
       if (!payment) return;
       const text = [
-        'বিকাশ',
+        'bKash',
         taka(Number(payment.amount) + Number(payment.tipAmount)),
         payment.order ? `#${payment.order.referenceCode}` : null,
         payment.payer.name,
@@ -441,14 +441,14 @@ export class AdminRequestAlertsService {
       if (!request || request.state === 'PENDING') return;
       const label = statusKindLabel(request);
       const isApproved = request.state === 'APPROVED';
-      const head = `অর্ডার #${request.order.referenceCode}: আপনার "${label}" অনুরোধ ${isApproved ? 'অনুমোদন করা হয়েছে' : 'বাতিল করা হয়েছে'}।`;
+      const head = `Order #${request.order.referenceCode}: your "${label}" request was ${isApproved ? 'approved' : 'rejected'}.`;
       const note = request.decisionNote?.trim();
       // The bell, not the Support chat (owner, 2026-12-10): Support stays a real conversation.
       await this.notifications.notify({
         userId: request.requestedById,
         type: 'STATUS_REQUEST',
         title: head,
-        body: note ? `${isApproved ? 'নোট' : 'কারণ'}: ${note}` : null,
+        body: note ? `${isApproved ? 'Note' : 'Reason'}: ${note}` : null,
         orderId: request.orderId,
       });
       await this.toAdmins({
@@ -476,9 +476,9 @@ export class AdminRequestAlertsService {
       const amount = taka(Number(withdrawal.amount));
       let text: string;
       if (withdrawal.status === WithdrawalStatus.PAID) {
-        text = `আপনার ${amount} উইথড্র পাঠানো হয়েছে।${withdrawal.transactionRef ? `\nTrxID: ${withdrawal.transactionRef}` : ''}${withdrawal.reviewNote ? `\nনোট: ${withdrawal.reviewNote}` : ''}`;
+        text = `Your ${amount} withdrawal has been sent.${withdrawal.transactionRef ? `\nTrxID: ${withdrawal.transactionRef}` : ''}${withdrawal.reviewNote ? `\nNote: ${withdrawal.reviewNote}` : ''}`;
       } else if (withdrawal.status === WithdrawalStatus.REJECTED) {
-        text = `আপনার ${amount} উইথড্র রিকোয়েস্ট বাতিল করা হয়েছে। টাকা আপনার ব্যালেন্সে ফিরে এসেছে।${withdrawal.reviewNote ? `\nকারণ: ${withdrawal.reviewNote}` : ''}`;
+        text = `Your ${amount} withdrawal request was rejected. The money is back in your balance.${withdrawal.reviewNote ? `\nReason: ${withdrawal.reviewNote}` : ''}`;
       } else {
         // Taken back by the partner: nothing to tell them.
         await this.toAdmins({
@@ -524,8 +524,8 @@ export class AdminRequestAlertsService {
                 : 'STATUS_REQUEST',
           title: `${ADMIN_REQUEST_TITLE[alert.kind]}: ${alert.text}`,
           body: alert.orderId
-            ? 'অনুমোদনের অপেক্ষায়। দেখতে এখানে চাপুন।'
-            : 'অনুমোদনের অপেক্ষায়।',
+            ? 'Waiting for approval. Tap here to see it.'
+            : 'Waiting for approval.',
           orderId: alert.orderId ?? null,
         });
     }

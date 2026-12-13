@@ -134,8 +134,8 @@ export class OrderTimingService {
           isOnHold: false,
           reason:
             timing.arrivalLateMin > 0
-              ? `পৌঁছেছেন, কাজ শুরু (${timing.arrivalLateMin} মিনিট দেরিতে)`
-              : 'পৌঁছেছেন, কাজ শুরু',
+              ? `Arrived, work started (${timing.arrivalLateMin} minutes late)`
+              : 'Arrived, work started',
         },
       });
     });
@@ -144,8 +144,8 @@ export class OrderTimingService {
       to: ['CLIENT', 'COUNSELOR'],
       text:
         timing.arrivalLateMin > 0
-          ? `${name} পৌঁছেছেন, কাজ শুরু (${timing.arrivalLateMin} মিনিট দেরিতে)`
-          : `${name} পৌঁছেছেন, কাজ শুরু`,
+          ? `${name} arrived, work started (${timing.arrivalLateMin} minutes late)`
+          : `${name} arrived, work started`,
       exceptUserId: actor.id,
     });
     return orderTiming({ ...order, arrivedAt: now, workMinutes }, now);
@@ -176,7 +176,7 @@ export class OrderTimingService {
     });
     await this.notifier.notifyOrder(order.id, {
       to: ['COUNSELOR', 'PARTNER', 'SPECIALIST'],
-      text: 'ক্লায়েন্ট বলছেন পার্টনার আসেননি',
+      text: 'The client says the partner did not come',
       exceptUserId: actor.id,
     });
     return { ok: true };
@@ -200,8 +200,8 @@ export class OrderTimingService {
     await this.notifier.notifyOrder(order.id, {
       to: ['CLIENT', 'PARTNER', 'SPECIALIST', 'COUNSELOR'],
       text: confirmed
-        ? 'অ্যাডমিন মেনে নিয়েছেন: পার্টনার আসেননি'
-        : 'অ্যাডমিন রিপোর্টটি গ্রহণ করেননি',
+        ? 'The admin agreed: the partner did not come'
+        : 'The admin did not accept the report',
       exceptUserId: actor.id,
     });
     return { ok: true };
@@ -284,7 +284,7 @@ export class OrderTimingService {
     });
     await this.notifier.notifyOrder(order.id, {
       to: ['CLIENT', 'COUNSELOR'],
-      text: `${isArrival ? 'আসতে' : 'কাজ শেষ করতে'} আরও ${dto.minutes} মিনিট সময় চাওয়া হয়েছে`,
+      text: `${dto.minutes} more minutes asked for ${isArrival ? 'arriving' : 'finishing the work'}`,
       body: reason,
       exceptUserId: actor.id,
     });
@@ -344,8 +344,8 @@ export class OrderTimingService {
     await this.notifier.notifyOrder(order.id, {
       to: ['PARTNER', 'SPECIALIST'],
       text: accept
-        ? `বাড়তি ${extension.minutes} মিনিট সময় দেওয়া হয়েছে`
-        : 'বাড়তি সময়ের অনুরোধ গ্রহণ করা হয়নি',
+        ? `${extension.minutes} extra minutes given`
+        : 'The request for extra time was not accepted',
       exceptUserId: actor.id,
     });
     return answered;

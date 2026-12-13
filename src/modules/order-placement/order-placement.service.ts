@@ -31,7 +31,7 @@ const MAX_QUANTITY: Record<PriceUnit, number> = {
  * booking detail's columns are required, so an online job is stored with no area and this one word as its address.
  * Nothing reads it as a real place: digital orders are never matched or filtered by area.
  */
-const ONLINE_PLACE = { districtId: 0, upazilaId: 0, addressDetail: 'অনলাইন' };
+const ONLINE_PLACE = { districtId: 0, upazilaId: 0, addressDetail: 'Online' };
 
 /** District, upazila and address as the booking row stores them. */
 type OrderPlace = { districtId: number; upazilaId: number; addressDetail: string };
@@ -227,7 +227,7 @@ export class OrderPlacementService {
     const isPricePending = dto.price === undefined;
     const price = dto.price ?? 0;
     const order = await this.createOrder(
-      () => this.orders.create({ serviceId, originalPrice: price }, { id: clientId, role: UserRole.CLIENT }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(unassigned ? { unassigned: { status: unassigned, reason: reason || 'পার্টনার পরে ঠিক করা হবে', followUpAt } } : {}) }),
+      () => this.orders.create({ serviceId, originalPrice: price }, { id: clientId, role: UserRole.CLIENT }, location, { origin, ...(categoryServiceId ? { serviceIds: [categoryServiceId] } : {}), ...(isPricePending ? { isPricePending: true } : {}), ...(unassigned ? { unassigned: { status: unassigned, reason: reason || 'A partner will be arranged later', followUpAt } } : {}) }),
       () => ({ ...this.draftPlace({ ...dto, ...place, scheduledDate: schedule.date, timeSlot: schedule.slot }, clientId, origin), serviceName: `${mainServiceName} · ${subServiceName}`, description: dto.description, totalAmount: dto.price ?? null }),
     );
 

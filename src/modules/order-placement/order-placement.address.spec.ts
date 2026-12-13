@@ -1,7 +1,7 @@
 import { OrderPlacementService } from './order-placement.service';
 import { PlaceOrderDto } from './dto/place-order.dto';
 
-const dto = { districtId: 1, upazilaId: 10, addressDetail: '  বাড়ি ১২, রোড ৫  ' } as PlaceOrderDto;
+const dto = { districtId: 1, upazilaId: 10, addressDetail: '  House 12, Road 5  ' } as PlaceOrderDto;
 
 function build(savedAddress: { id: string } | null) {
   const tx = {
@@ -20,13 +20,13 @@ describe('OrderPlacementService remembers where the client ordered', () => {
     const { remember, tx } = build(null);
     await remember('u-1', dto);
     expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u-1' }, data: { districtId: 1, upazilaId: 10 } });
-    expect(tx.userAddress.create).toHaveBeenCalledWith({ data: { userId: 'u-1', addressText: 'বাড়ি ১২, রোড ৫', isDefault: true } });
+    expect(tx.userAddress.create).toHaveBeenCalledWith({ data: { userId: 'u-1', addressText: 'House 12, Road 5', isDefault: true } });
   });
 
   it('keeps one saved address and updates it to the latest order', async () => {
     const { remember, tx } = build({ id: 'addr-1' });
     await remember('u-1', dto);
-    expect(tx.userAddress.update).toHaveBeenCalledWith({ where: { id: 'addr-1' }, data: { addressText: 'বাড়ি ১২, রোড ৫' } });
+    expect(tx.userAddress.update).toHaveBeenCalledWith({ where: { id: 'addr-1' }, data: { addressText: 'House 12, Road 5' } });
     expect(tx.userAddress.create).not.toHaveBeenCalled();
   });
 

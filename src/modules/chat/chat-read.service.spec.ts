@@ -76,14 +76,14 @@ describe('ChatReadService.notificationFor', () => {
     const { service } = build([]);
     const alert = await service.notificationFor({
       ...base,
-      text: 'কখন আসবেন?',
+      text: 'When will you come?',
       type: MessageType.TEXT,
     });
     expect(alert).toMatchObject({
       orderRef: 'AB12CD',
       serviceName: 'AC Service',
       senderName: 'Rahim',
-      preview: 'কখন আসবেন?',
+      preview: 'When will you come?',
     });
   });
 
@@ -94,7 +94,7 @@ describe('ChatReadService.notificationFor', () => {
       text: null,
       type: MessageType.AUDIO,
     });
-    expect(alert.preview).toBe('🎤 ভয়েস মেসেজ');
+    expect(alert.preview).toBe('🎤 Voice message');
   });
 });
 

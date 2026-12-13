@@ -119,12 +119,12 @@ describe('an admin approving the cancel', () => {
   it('settles what the admin corrected, and says so in the history', async () => {
     const { service, prisma, updateStatus } = build(ORDER, request);
     const fixed = [{ label: 'Capacitor', amount: 200 }];
-    await service.approveStatusRequest('r1', admin, { clientPaid: true, clientPaidAmount: 3000, expenses: fixed, note: 'ক্লায়েন্ট ফোন করেছিলেন' });
+    await service.approveStatusRequest('r1', admin, { clientPaid: true, clientPaidAmount: 3000, expenses: fixed, note: 'the client called' });
     expect(updateStatus).toHaveBeenCalledWith('o1', { orderStatus: 'CANCELLED' }, expect.objectContaining({ paidAmount: 3000, costs: expect.objectContaining({ items: fixed }) }));
     const log = prisma.orderStatusLog.create.mock.calls[0][0].data;
     expect(log).toMatchObject({ clientPaid: true, clientPaidAmount: 3000 });
-    expect(log.reason).toContain('client away\nAdmin: বদলেছেন: টাকা ৳500 → ৳3000');
-    expect(log.reason).toContain('ক্লায়েন্ট ফোন করেছিলেন');
+    expect(log.reason).toContain('client away\nAdmin: Changed: Payment ৳500 → ৳3000');
+    expect(log.reason).toContain('the client called');
   });
 
   it('can say the client paid nothing: no commission, no costs', async () => {

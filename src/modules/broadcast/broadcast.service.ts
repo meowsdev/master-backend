@@ -119,33 +119,33 @@ export class BroadcastService {
 
   async create(adminId: string, dto: CreateBroadcastDto) {
     const message = dto.message.trim();
-    if (!message) throw new BadRequestException('মেসেজ লিখুন।');
+    if (!message) throw new BadRequestException('Write a message.');
     const channel = dto.channel ?? 'MESSAGE';
     const title = dto.title?.trim() || null;
     if (channel === 'NOTIFICATION' && !title)
-      throw new BadRequestException('নোটিফিকেশনের টাইটেল লিখুন।');
+      throw new BadRequestException('Write the notification title.');
     const viaApp = dto.viaApp ?? true;
     // A notification lives in the app only; SMS stays with the Support-chat message.
     const viaSms = channel === 'NOTIFICATION' ? false : (dto.viaSms ?? false);
     if (!viaApp && !viaSms)
-      throw new BadRequestException('কিভাবে যাবে বেছে নিন: অ্যাপ বা SMS।');
+      throw new BadRequestException('Choose how it goes out: app or SMS.');
     const pickMode = dto.pickMode ?? 'ALL';
     if (pickMode === 'TOP' && !dto.topN)
-      throw new BadRequestException('কতজনকে পাঠাবেন লিখুন।');
+      throw new BadRequestException('Write how many people it goes to.');
     if (pickMode === 'SELECTED' && !dto.includeIds?.length)
-      throw new BadRequestException('অন্তত একজনকে বেছে নিন।');
+      throw new BadRequestException('Choose at least one person.');
 
     const now = new Date();
     const scheduledAt = dto.scheduledAt ? new Date(dto.scheduledAt) : now;
     if (Number.isNaN(scheduledAt.getTime()))
-      throw new BadRequestException('সময়টা ঠিক নেই।');
+      throw new BadRequestException('That time is not valid.');
     // A minute of slack: "now" from a slow phone is not "in the past".
     if (scheduledAt.getTime() < now.getTime() - 60_000)
-      throw new BadRequestException('পেছনের সময়ে শিডিউল করা যায় না।');
+      throw new BadRequestException('It cannot be scheduled in the past.');
 
     const recipients = await this.resolveRecipients(dto);
     if (recipients.length === 0)
-      throw new BadRequestException('এই বাছাইয়ে কেউ পড়েনি।');
+      throw new BadRequestException('Nobody matches this selection.');
 
     const broadcast = await this.prisma.broadcast.create({
       data: {
@@ -184,7 +184,7 @@ export class BroadcastService {
       });
       if (!exists) throw new NotFoundException('Broadcast not found');
       throw new BadRequestException(
-        'এটা আর বাতিল করা যায় না: পাঠানো শুরু হয়ে গেছে।',
+        'This can no longer be cancelled: sending has already started.',
       );
     }
     return this.prisma.broadcast.findUnique({ where: { id } });

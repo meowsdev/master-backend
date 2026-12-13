@@ -26,7 +26,7 @@ export class CreateServiceGroupDto {
   @MaxLength(100)
   name!: string;
 
-  @ApiPropertyOptional({ example: 'এসি রিপেয়ার' })
+  @ApiPropertyOptional({ example: 'AC Repair' })
   @IsOptional()
   @IsString()
   @MaxLength(150)

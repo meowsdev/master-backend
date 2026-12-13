@@ -36,7 +36,7 @@ export class EmergencyContactDto {
   @MaxLength(60)
   name!: string;
 
-  @ApiProperty({ example: 'বাবা' })
+  @ApiProperty({ example: 'Father' })
   @IsString()
   @MinLength(2)
   @MaxLength(30)

@@ -177,7 +177,7 @@ export class OrderCompletionService {
           fromStatus: OrderStatus.IN_PROGRESS,
           toStatus: OrderStatus.COMPLETED,
           reason: (stillWaitingForPayment
-            ? `${note} (ক্লায়েন্টের অনলাইন পেমেন্টের অপেক্ষায়)`
+            ? `${note} (waiting for the client’s online payment)`
             : note
           ).slice(0, 500),
         },
@@ -346,7 +346,7 @@ export class OrderCompletionService {
         requestedByName: requester?.name ?? null,
         toStatus: OrderStatus.COMPLETED,
         onHold: false,
-        reason: (dto.note?.trim() || 'কাজ শেষ').slice(0, 500),
+        reason: (dto.note?.trim() || 'Work Complete').slice(0, 500),
         // The cash in hand: the bill less what was paid in the app before.
         clientPaid: true,
         clientPaidAmount: Math.max(0, bill - Number(order.advancePaid)),
@@ -365,8 +365,8 @@ export class OrderCompletionService {
     if (created?.id) void this.alerts?.statusRequestCreated(created.id);
     void this.notifier?.notifyOrder(orderId, {
       to: ['COUNSELOR', 'PARTNER', 'SPECIALIST'],
-      text: `কাজ শেষের অনুরোধ পাঠানো হয়েছে ৳${bill}`,
-      body: 'অ্যাডমিনের অনুমোদনের পর অর্ডারটি সম্পন্ন হবে।',
+      text: `Work Complete request sent ৳${bill}`,
+      body: 'The order completes once an admin approves it.',
       exceptUserId: actor.id,
     });
     return {
@@ -437,11 +437,11 @@ export class OrderCompletionService {
     });
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
-      text: `অর্ডার সম্পন্ন হয়েছে ৳${figures.bill}`,
+      text: `Order completed ৳${figures.bill}`,
       body:
         figures.tip > 0
-          ? `টিপ ৳${figures.tip} সহ হিসাব চূড়ান্ত হয়েছে।`
-          : 'হিসাব চূড়ান্ত হয়েছে। রিভিউ দিতে পারেন।',
+          ? `The amounts are final, with a ৳${figures.tip} tip.`
+          : 'The amounts are final. You can leave a review.',
     });
     return settled;
   }
@@ -485,8 +485,8 @@ export class OrderCompletionService {
         const settled = await this.settleOnline(order, PaymentMode.BKASH, 0);
         void this.notifier?.notifyOrder(orderId, {
           to: ORDER_EVERYONE,
-          text: 'অর্ডারটি সম্পন্ন হয়েছে',
-          body: 'পেমেন্ট আগেই করা ছিল, তাই কাজ শেষ হওয়ার সাথে সাথেই অর্ডারটি সম্পন্ন হলো।',
+          text: 'The order is complete',
+          body: 'The payment was already made, so the order completed as soon as the work finished.',
           exceptUserId: actor.id,
         });
         return settled;
@@ -494,8 +494,8 @@ export class OrderCompletionService {
 
       void this.notifier?.notifyOrder(orderId, {
         to: ['CLIENT', 'COUNSELOR'],
-        text: `কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
-        body: 'অ্যাপ থেকে পেমেন্ট করলে অর্ডারটি সম্পন্ন হবে।',
+        text: `Work finished: payment due ৳${Number(order.dueAmount)}`,
+        body: 'The order completes once you pay from the app.',
         exceptUserId: actor.id,
       });
       return waiting;
@@ -599,8 +599,8 @@ export class OrderCompletionService {
       });
       void this.notifier?.notifyOrder(orderId, {
         to: ['CLIENT', 'COUNSELOR'],
-        text: `রিভিশনের কাজ শেষ: পেমেন্ট বাকি ৳${Number(order.dueAmount)}`,
-        body: 'অতিরিক্ত খরচের বিল অ্যাপ থেকে পেমেন্ট করুন।',
+        text: `Revision work finished: payment due ৳${Number(order.dueAmount)}`,
+        body: 'Pay the bill for the extra costs from the app.',
         exceptUserId: actor.id,
       });
       return { id: orderId, orderStatus: OrderStatus.IN_PROGRESS };
@@ -630,10 +630,10 @@ export class OrderCompletionService {
     });
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
-      text: 'রিভিশনের কাজ শেষ হয়েছে',
+      text: 'Revision work finished',
       body: isMoneyDue
-        ? `অতিরিক্ত বিল ৳${Number(order.dueAmount)} ক্যাশে নেওয়া হয়েছে।`
-        : 'অর্ডারটি আবার সম্পন্ন অবস্থায় আছে।',
+        ? `The extra bill of ৳${Number(order.dueAmount)} was taken in cash.`
+        : 'The order is complete again.',
       exceptUserId: actor.id,
     });
     return { id: orderId, orderStatus: OrderStatus.COMPLETED };
@@ -757,11 +757,11 @@ export class OrderCompletionService {
   ) {
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
-      text: `পেমেন্ট সম্পন্ন ৳${amount}`,
+      text: `Payment complete ৳${amount}`,
       body:
         tipAmount > 0
-          ? `টিপ ৳${tipAmount} সহ পেমেন্ট হয়েছে। অর্ডারটি সম্পন্ন।`
-          : 'অর্ডারটি সম্পন্ন হয়েছে।',
+          ? `Paid, with a ৳${tipAmount} tip. The order is complete.`
+          : 'The order is complete.',
       ...(exceptUserId ? { exceptUserId } : {}),
     });
   }
