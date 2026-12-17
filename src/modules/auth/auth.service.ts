@@ -39,6 +39,8 @@ const USER_SELECT = {
   role: true,
   status: true,
   isVerified: true,
+  // Paid verification: with isVerified it makes the tick beside their own name blue.
+  isPayVerified: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -214,6 +216,7 @@ export class AuthService {
         role: user.role,
         status: user.status,
         isVerified: user.isVerified,
+        isPayVerified: user.isPayVerified,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       },

@@ -59,6 +59,8 @@ const MEMBER_SELECT = {
   status: true,
   isRestricted: true,
   isVerified: true,
+  /** Paid verification (premium): with isVerified it makes the tick beside the name blue. */
+  isPayVerified: true,
   districtId: true,
   upazilaId: true,
   createdAt: true,
@@ -235,6 +237,17 @@ export class AdminMembersService {
       data: { isAutoVerified: enabled },
     });
     if (updated.count === 0) throw new NotFoundException('Partner not found');
+    return this.getDetails(memberId);
+  }
+
+  /**
+   * Paid verification (owner, 2026-12-17): an admin switches it on once the payment is in. With the number's own OTP
+   * verification it turns the tick beside the name blue; on its own it shows nothing. Works for any member, not only
+   * partners, since clients and specialists can pay for it too.
+   */
+  async setPayVerified(memberId: string, enabled: boolean) {
+    const updated = await this.prisma.user.updateMany({ where: { id: memberId }, data: { isPayVerified: enabled } });
+    if (updated.count === 0) throw new NotFoundException('Member not found');
     return this.getDetails(memberId);
   }
 

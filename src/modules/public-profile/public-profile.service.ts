@@ -37,6 +37,10 @@ export interface PublicProfile {
   role: UserRole;
   districtId: number | null;
   upazilaId: number | null;
+  /** The number is verified by OTP: the black tick beside the name. */
+  isVerified: boolean;
+  /** Paid verification: with isVerified the tick turns blue. */
+  isPayVerified: boolean;
   /** null for staff: they have no orders or reviews. */
   stats: {
     rating: number;
@@ -82,6 +86,8 @@ export class PublicProfileService {
         role: true,
         districtId: true,
         upazilaId: true,
+        isVerified: true,
+        isPayVerified: true,
         partnerProfile: {
           select: { id: true, rating: true, companyName: true, level: true },
         },
@@ -99,6 +105,9 @@ export class PublicProfileService {
       role: target.role,
       districtId: target.districtId,
       upazilaId: target.upazilaId,
+      // The verification tick beside the name: black for OTP, blue once the paid verification is on too.
+      isVerified: target.isVerified,
+      isPayVerified: target.isPayVerified,
     };
 
     if (STAFF_TARGET_ROLES.includes(target.role)) {

@@ -123,6 +123,17 @@ export class AdminMembersController {
     return this.members.setAutoVerified(memberId, dto.enabled);
   }
 
+  // Paid verification (owner, 2026-12-17): the blue tick, switched on by hand once the payment is in. Admin only.
+  @Patch(':memberId/pay-verified')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Mark a member as paid-verified (blue tick beside their name) or back (admin only)' })
+  setPayVerified(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: SetAutoApproveDto,
+  ) {
+    return this.members.setPayVerified(memberId, dto.enabled);
+  }
+
   @Patch(':memberId/partner-profile')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Edit a partner's name, shop / company name and home area (admin only)" })

@@ -167,7 +167,10 @@ model User {
   wrongInfoWarnings Int        @default(0)
   role              UserRole   @default(CLIENT)
   status            UserStatus @default(INACTIVE)
+  /// The number is verified by OTP: the black tick beside the name.
   isVerified        Boolean    @default(false)
+  /// Paid verification (premium), switched on by an admin once the payment is in: with isVerified it makes the tick blue.
+  isPayVerified     Boolean    @default(false)
   /// Set by staff: a restricted partner gets no new orders, a restricted client cannot place any.
   isRestricted      Boolean    @default(false)
   createdAt         DateTime   @default(now())

@@ -155,6 +155,9 @@ export class SupportChatService {
         role: true,
         status: true,
         isRestricted: true,
+        // The verification tick beside the name: black for OTP, blue when the paid verification is on too.
+        isVerified: true,
+        isPayVerified: true,
         // Where they are, for the staff location filter: a client's / specialist's own district and upazila,
         // a partner's work areas.
         districtId: true,
