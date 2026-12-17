@@ -6,26 +6,14 @@ import {
 } from '@nestjs/common';
 import { KycStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  DEFAULT_TERMS_SECTIONS,
-  DEFAULT_TERMS_TITLE,
-  TermsSection,
-} from './default-terms';
+import { TermsSection } from './terms-section';
 
 export interface PartnerTerms {
   version: number;
   title: string;
   sections: TermsSection[];
-  /** null for the built-in version 1. */
-  publishedAt: Date | null;
+  publishedAt: Date;
 }
-
-const BUILT_IN: PartnerTerms = {
-  version: 1,
-  title: DEFAULT_TERMS_TITLE,
-  sections: DEFAULT_TERMS_SECTIONS,
-  publishedAt: null,
-};
 
 type Client =
   | Pick<PrismaService, 'partnerTermsAcceptance' | 'partnerKyc'>
@@ -40,8 +28,11 @@ type Client =
 export class PartnerTermsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The version partners must accept now: the latest published, or the built-in version 1. */
-  async current(): Promise<PartnerTerms> {
+  /**
+   * The version partners must accept now, or null when an admin has published none (owner, 2026-12-17: the terms
+   * are the office's own text and come only from the database; nothing is shown before they are written).
+   */
+  async current(): Promise<PartnerTerms | null> {
     const row = await this.prisma.partnerTermsVersion.findFirst({
       orderBy: { version: 'desc' },
     });
@@ -52,23 +43,20 @@ export class PartnerTermsService {
           sections: row.sections as unknown as TermsSection[],
           publishedAt: row.createdAt,
         }
-      : BUILT_IN;
+      : null;
   }
 
-  /** Admin: every version, newest first, the built-in one included. */
+  /** Admin: every version an admin has published, newest first. */
   async versions(): Promise<PartnerTerms[]> {
     const rows = await this.prisma.partnerTermsVersion.findMany({
       orderBy: { version: 'desc' },
     });
-    const published = rows.map((row) => ({
+    return rows.map((row) => ({
       version: row.version,
       title: row.title,
       sections: row.sections as unknown as TermsSection[],
       publishedAt: row.createdAt,
     }));
-    return published.some((terms) => terms.version === 1)
-      ? published
-      : [...published, BUILT_IN];
   }
 
   /** Admin: a new version from the edited text. Approved partners are asked to accept it on their next visit. */
@@ -89,7 +77,8 @@ export class PartnerTermsService {
         'Add at least one section with a heading and a point',
       );
 
-    const next = (await this.current()).version + 1;
+    // The first text an admin writes is version 1; there is no built-in one before it.
+    const next = ((await this.current())?.version ?? 0) + 1;
     try {
       const row = await this.prisma.partnerTermsVersion.create({
         data: {
@@ -131,8 +120,10 @@ export class PartnerTermsService {
     return {
       terms,
       acceptedVersion,
-      // Only a verified partner is asked again; everyone else accepts with their KYC.
+      // Only a verified partner is asked again; everyone else accepts with their KYC. With no terms published,
+      // nobody is asked for anything.
       needsAcceptance:
+        terms !== null &&
         partner.kyc?.status === KycStatus.APPROVED &&
         acceptedVersion !== terms.version,
     };
@@ -144,6 +135,10 @@ export class PartnerTermsService {
       this.current(),
       this.partnerOf(userId),
     ]);
+    if (!terms)
+      throw new ConflictException(
+        'No partner terms have been published yet. The office must publish them first.',
+      );
     if (version !== terms.version)
       throw new ConflictException(
         'The terms changed again. Read the new version and accept it.',

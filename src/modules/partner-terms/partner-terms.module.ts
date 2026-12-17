@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
-import { PartnerTermsController, PartnerTermsPublicController } from './partner-terms.controller';
+import {
+  PartnerTermsController,
+  PartnerTermsPublicController,
+} from './partner-terms.controller';
 import { PartnerTermsService } from './partner-terms.service';
 
 @Module({

@@ -53,13 +53,60 @@ describe('who may get orders', () => {
     ).toBe(false);
   });
   it('a partner an admin marked auto-verified, without any KYC (company employees)', () => {
-    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: null, isAutoVerified: true }, now)).toBe(true);
-    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'REJECTED' }, isAutoVerified: true }, now)).toBe(true);
-    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: null, isAutoVerified: false }, now)).toBe(false);
+    expect(
+      kycAllowsOrders(
+        { kycGraceUntil: null, kyc: null, isAutoVerified: true },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      kycAllowsOrders(
+        {
+          kycGraceUntil: null,
+          kyc: { status: 'REJECTED' },
+          isAutoVerified: true,
+        },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      kycAllowsOrders(
+        { kycGraceUntil: null, kyc: null, isAutoVerified: false },
+        now,
+      ),
+    ).toBe(false);
     // A partner side staff blocked or banned never gets orders, verified or not (owner, 2026-12-09).
-    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'APPROVED' }, isAutoVerified: true, partnerStatus: 'BANNED' }, now)).toBe(false);
-    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'APPROVED' }, partnerStatus: 'SUSPENDED' }, now)).toBe(false);
-    expect(kycAllowsOrders({ kycGraceUntil: null, kyc: { status: 'APPROVED' }, partnerStatus: 'ACTIVE' }, now)).toBe(true);
+    expect(
+      kycAllowsOrders(
+        {
+          kycGraceUntil: null,
+          kyc: { status: 'APPROVED' },
+          isAutoVerified: true,
+          partnerStatus: 'BANNED',
+        },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      kycAllowsOrders(
+        {
+          kycGraceUntil: null,
+          kyc: { status: 'APPROVED' },
+          partnerStatus: 'SUSPENDED',
+        },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      kycAllowsOrders(
+        {
+          kycGraceUntil: null,
+          kyc: { status: 'APPROVED' },
+          partnerStatus: 'ACTIVE',
+        },
+        now,
+      ),
+    ).toBe(true);
   });
   it('never a new partner before approval', () => {
     expect(
@@ -97,7 +144,13 @@ function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
         id: 'pp1',
         kycGraceUntil: null,
         // The account the profile is filled into when the KYC is sent: no name, no area, no address yet.
-        user: { mobileNumber: '+8801700000000', name: null, districtId: null, upazilaId: null, addresses: [] },
+        user: {
+          mobileNumber: '+8801700000000',
+          name: null,
+          districtId: null,
+          upazilaId: null,
+          addresses: [],
+        },
         kyc,
         _count: { serviceAreas },
       }),
@@ -176,10 +229,18 @@ describe('sending the verification', () => {
     // The profile is filled from the form that was just sent (owner, 2026-12-10): name, area and home address.
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: USER },
-      data: { name: 'Rahim Uddin', districtId: form.districtId, upazilaId: form.upazilaId },
+      data: {
+        name: 'Rahim Uddin',
+        districtId: form.districtId,
+        upazilaId: form.upazilaId,
+      },
     });
     expect(prisma.userAddress.create).toHaveBeenCalledWith({
-      data: { userId: USER, addressText: form.addressDetail.trim(), isDefault: true },
+      data: {
+        userId: USER,
+        addressText: form.addressDetail.trim(),
+        isDefault: true,
+      },
     });
   });
 
@@ -189,17 +250,35 @@ describe('sending the verification', () => {
     // Who sent it, then who in the office may answer it.
     (prisma.user as Record<string, jest.Mock>).findUnique = jest
       .fn()
-      .mockResolvedValue({ name: 'Rahim', mobileNumber: '+8801700000000', role: 'SPECIALIST' });
+      .mockResolvedValue({
+        name: 'Rahim',
+        mobileNumber: '+8801700000000',
+        role: 'SPECIALIST',
+      });
     (prisma.user as Record<string, jest.Mock>).findMany = jest
       .fn()
-      .mockResolvedValue([{ id: 'admin-1', role: 'ADMIN' }, { id: 'counselor-1', role: 'COUNSELOR' }]);
-    const service = new PartnerKycService(prisma as never, { isValidLocation: () => true } as never, { current: async () => ({ version: 1 }) } as never, notifications as never);
+      .mockResolvedValue([
+        { id: 'admin-1', role: 'ADMIN' },
+        { id: 'counselor-1', role: 'COUNSELOR' },
+      ]);
+    const service = new PartnerKycService(
+      prisma as never,
+      { isValidLocation: () => true } as never,
+      { current: () => Promise.resolve({ version: 1 }) } as never,
+      notifications as never,
+    );
     await service.submitMine(USER, form);
     expect(notifications.notify).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'admin-1', type: 'KYC', title: 'New verification request: Rahim (Specialist)' }),
+      expect.objectContaining({
+        userId: 'admin-1',
+        type: 'KYC',
+        title: 'New verification request: Rahim (Specialist)',
+      }),
     );
     // Counselors answer verifications too, so they hear about it as well.
-    expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'counselor-1' }));
+    expect(notifications.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'counselor-1' }),
+    );
   });
 
   it('never overwrites a name, an area or an address the partner already has', async () => {
@@ -207,7 +286,13 @@ describe('sending the verification', () => {
     prisma.partnerProfile.findUnique.mockResolvedValue({
       id: 'pp1',
       kycGraceUntil: null,
-      user: { mobileNumber: '+8801700000000', name: 'Old Name', districtId: 5, upazilaId: 55, addresses: [{ id: 'a1' }] },
+      user: {
+        mobileNumber: '+8801700000000',
+        name: 'Old Name',
+        districtId: 5,
+        upazilaId: 55,
+        addresses: [{ id: 'a1' }],
+      },
       kyc: null,
       _count: { serviceAreas: 1 },
     });
@@ -425,25 +510,49 @@ describe('an admin filling in and verifying a KYC for a partner', () => {
 
 describe('an admin accepting the partner terms on the partner’s behalf', () => {
   const adminForm = Object.fromEntries(
-    Object.entries(form).filter(([field]) => field !== 'acceptTerms' && field !== 'termsVersion'),
+    Object.entries(form).filter(
+      ([field]) => field !== 'acceptTerms' && field !== 'termsVersion',
+    ),
   ) as Omit<typeof form, 'acceptTerms' | 'termsVersion'>;
   const areas = [{ districtId: 1, upazilaId: 9 }];
 
   it('records the acceptance and its version', async () => {
     const { service, prisma } = build();
     jest.spyOn(service, 'findForMember').mockResolvedValue({} as never);
-    await service.verifyForMember(USER, { ...adminForm, serviceAreas: areas, acceptTerms: true, termsVersion: '1' }, 'admin-1');
-    const [[upsert]] = prisma.partnerKyc.upsert.mock.calls as [[{ create: Record<string, unknown> }]];
+    await service.verifyForMember(
+      USER,
+      {
+        ...adminForm,
+        serviceAreas: areas,
+        acceptTerms: true,
+        termsVersion: '1',
+      },
+      'admin-1',
+    );
+    const [[upsert]] = prisma.partnerKyc.upsert.mock.calls as [
+      [{ create: Record<string, unknown> }],
+    ];
     expect(upsert.create).toHaveProperty('termsAcceptedAt');
     expect(upsert.create.termsVersion).toBe('1');
-    expect(prisma.partnerTermsAcceptance.create).toHaveBeenCalledWith({ data: { partnerId: 'pp1', version: 1 } });
+    expect(prisma.partnerTermsAcceptance.create).toHaveBeenCalledWith({
+      data: { partnerId: 'pp1', version: 1 },
+    });
   });
 
   it('refuses a version that is no longer the one in force', async () => {
     const { service } = build();
     jest.spyOn(service, 'findForMember').mockResolvedValue({} as never);
     await expect(
-      service.verifyForMember(USER, { ...adminForm, serviceAreas: areas, acceptTerms: true, termsVersion: '0' }, 'admin-1'),
+      service.verifyForMember(
+        USER,
+        {
+          ...adminForm,
+          serviceAreas: areas,
+          acceptTerms: true,
+          termsVersion: '0',
+        },
+        'admin-1',
+      ),
     ).rejects.toThrow('partner terms have changed');
   });
 });
@@ -454,7 +563,11 @@ describe('the office opening a partner side for an existing account', () => {
       user: { findUnique: jest.fn().mockResolvedValue(role ? { role } : null) },
       partnerProfile: { upsert: jest.fn() },
     };
-    const service = new PartnerKycService(prisma as never, {} as never, {} as never);
+    const service = new PartnerKycService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
     jest.spyOn(service, 'findForMember').mockResolvedValue({} as never);
     return { service, prisma };
   }
@@ -462,14 +575,22 @@ describe('the office opening a partner side for an existing account', () => {
   it('gives a specialist a partner side without touching their role', async () => {
     const { service, prisma } = build('SPECIALIST');
     await service.applyForMember(USER);
-    expect(prisma.partnerProfile.upsert).toHaveBeenCalledWith({ where: { userId: USER }, create: { userId: USER }, update: {} });
+    expect(prisma.partnerProfile.upsert).toHaveBeenCalledWith({
+      where: { userId: USER },
+      create: { userId: USER },
+      update: {},
+    });
   });
 
   it('refuses an office account', async () => {
-    await expect(build('COUNSELOR').service.applyForMember(USER)).rejects.toThrow('partner side');
+    await expect(
+      build('COUNSELOR').service.applyForMember(USER),
+    ).rejects.toThrow('partner side');
   });
 
   it('refuses an account that does not exist', async () => {
-    await expect(build(null).service.applyForMember(USER)).rejects.toThrow('Member not found');
+    await expect(build(null).service.applyForMember(USER)).rejects.toThrow(
+      'Member not found',
+    );
   });
 });

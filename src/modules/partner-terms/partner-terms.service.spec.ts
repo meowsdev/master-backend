@@ -45,21 +45,19 @@ function build(
 }
 
 describe('the partner terms in force', () => {
-  it('is the built-in version 1 until an admin publishes one', async () => {
-    await expect(build(null).service.current()).resolves.toMatchObject({
-      version: 1,
-      publishedAt: null,
-    });
+  it('is nothing at all until an admin publishes one (no built-in text)', async () => {
+    await expect(build(null).service.current()).resolves.toBeNull();
   });
 
-  it('lists the built-in version 1 under the published ones, so its text stays visible', async () => {
+  it('lists only what an admin published', async () => {
     const versions = await build({ version: 2 }).service.versions();
-    expect(versions.map((terms) => terms.version)).toEqual([2, 1]);
+    expect(versions.map((terms) => terms.version)).toEqual([2]);
+    await expect(build(null).service.versions()).resolves.toEqual([]);
   });
 });
 
 describe('an admin publishing new terms', () => {
-  it('saves them as the next version, cleaned up', async () => {
+  it('saves the first text as version 1, cleaned up', async () => {
     const { service, prisma } = build(null);
     await service.publish(
       {
@@ -73,7 +71,7 @@ describe('an admin publishing new terms', () => {
     );
     expect(prisma.partnerTermsVersion.create).toHaveBeenCalledWith({
       data: {
-        version: 2,
+        version: 1,
         title: 'New terms',
         sections: [{ heading: 'Conduct', points: ['No violence.'] }],
         createdById: 'admin',
@@ -130,6 +128,23 @@ describe('partners accepting', () => {
     ];
     expect(update.where).toEqual({ partnerId: 'pp1' });
     expect(update.data.termsVersion).toBe('2');
+  });
+
+  it('asks nobody to accept while no terms are published', async () => {
+    await expect(
+      build(null, { status: 'APPROVED', termsVersion: null }).service.mine(
+        'u1',
+      ),
+    ).resolves.toMatchObject({ terms: null, needsAcceptance: false });
+  });
+
+  it('refuses an acceptance while no terms are published', async () => {
+    await expect(
+      build(null, { status: 'APPROVED', termsVersion: null }).service.accept(
+        'u1',
+        1,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('refuses an acceptance of an older version', async () => {

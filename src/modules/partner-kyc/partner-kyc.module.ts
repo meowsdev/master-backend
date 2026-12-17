@@ -7,7 +7,12 @@ import { PartnerKycController } from './partner-kyc.controller';
 import { PartnerKycService } from './partner-kyc.service';
 
 @Module({
-  imports: [PrismaModule, LocationsModule, PartnerTermsModule, NotificationsModule],
+  imports: [
+    PrismaModule,
+    LocationsModule,
+    PartnerTermsModule,
+    NotificationsModule,
+  ],
   controllers: [PartnerKycController],
   providers: [PartnerKycService],
   exports: [PartnerKycService],

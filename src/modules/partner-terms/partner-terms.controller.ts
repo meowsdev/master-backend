@@ -30,7 +30,9 @@ export class PartnerTermsPublicController {
   constructor(private readonly terms: PartnerTermsService) {}
 
   @Get('public')
-  @ApiOperation({ summary: 'Public: the partner terms in force now (read-only)' })
+  @ApiOperation({
+    summary: 'Public: the partner terms in force now (read-only)',
+  })
   current() {
     return this.terms.current();
   }
@@ -74,10 +76,7 @@ export class PartnerTermsController {
     summary:
       'PARTNER: accept the current version of the terms (recorded as proof)',
   })
-  accept(
-    @Req() req: AuthenticatedRequest,
-    @Body() dto: AcceptPartnerTermsDto,
-  ) {
+  accept(@Req() req: AuthenticatedRequest, @Body() dto: AcceptPartnerTermsDto) {
     return this.terms.accept(req.user.id, dto.version);
   }
 

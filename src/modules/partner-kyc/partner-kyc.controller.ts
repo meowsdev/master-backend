@@ -15,11 +15,7 @@ import {
 } from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { FileInterceptor } from '@nestjs/platform-express';
-import {
-  ApiConsumes,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
@@ -127,7 +123,13 @@ export class PartnerKycController {
 
   @CounselorMay('canViewKyc')
   @Get('files/:key')
-  @Roles(UserRole.PARTNER, UserRole.CLIENT, UserRole.SPECIALIST, UserRole.ADMIN, UserRole.MANAGER)
+  @Roles(
+    UserRole.PARTNER,
+    UserRole.CLIENT,
+    UserRole.SPECIALIST,
+    UserRole.ADMIN,
+    UserRole.MANAGER,
+  )
   @ApiOperation({
     summary: 'A private KYC picture: only its owner or an admin / manager',
   })
@@ -144,7 +146,8 @@ export class PartnerKycController {
   @Get('requests/count')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
-    summary: 'ADMIN / MANAGER: how many verifications are sent and waiting for an admin (the rail badge)',
+    summary:
+      'ADMIN / MANAGER: how many verifications are sent and waiting for an admin (the rail badge)',
   })
   countRequests() {
     return this.kyc.countRequests();

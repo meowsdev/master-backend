@@ -9,10 +9,19 @@ import { join } from 'path';
  * 2026-12-09) never may; a caller that does not read partnerStatus gets the old rule.
  */
 export function kycAllowsOrders(
-  partner: { kycGraceUntil: Date | null; kyc: { status: KycStatus } | null; isAutoVerified?: boolean; partnerStatus?: UserStatus },
+  partner: {
+    kycGraceUntil: Date | null;
+    kyc: { status: KycStatus } | null;
+    isAutoVerified?: boolean;
+    partnerStatus?: UserStatus;
+  },
   now = new Date(),
 ): boolean {
-  if (partner.partnerStatus !== undefined && partner.partnerStatus !== UserStatus.ACTIVE) return false;
+  if (
+    partner.partnerStatus !== undefined &&
+    partner.partnerStatus !== UserStatus.ACTIVE
+  )
+    return false;
   if (partner.isAutoVerified === true) return true;
   if (partner.kyc?.status === KycStatus.APPROVED) return true;
   return partner.kycGraceUntil !== null && partner.kycGraceUntil > now;
@@ -23,7 +32,11 @@ export const kycAllowsOrdersWhere = (
   now = new Date(),
 ): Prisma.PartnerProfileWhereInput => ({
   partnerStatus: UserStatus.ACTIVE,
-  OR: [{ isAutoVerified: true }, { kyc: { status: KycStatus.APPROVED } }, { kycGraceUntil: { gt: now } }],
+  OR: [
+    { isAutoVerified: true },
+    { kyc: { status: KycStatus.APPROVED } },
+    { kycGraceUntil: { gt: now } },
+  ],
 });
 
 /**
@@ -37,7 +50,12 @@ export const partnerAccountWhere = (): Prisma.PartnerProfileWhereInput => ({
     {
       user: { role: 'CLIENT' },
       // A partner whose partner side was blocked / banned is moved to the client side, and is still one.
-      OR: [{ kyc: { isNot: null } }, { kycGraceUntil: { not: null } }, { isAutoVerified: true }, { partnerStatus: { not: UserStatus.ACTIVE } }],
+      OR: [
+        { kyc: { isNot: null } },
+        { kycGraceUntil: { not: null } },
+        { isAutoVerified: true },
+        { partnerStatus: { not: UserStatus.ACTIVE } },
+      ],
     },
   ],
 });

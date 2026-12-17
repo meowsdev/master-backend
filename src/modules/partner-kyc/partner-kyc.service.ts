@@ -85,7 +85,9 @@ const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value.trim());
 function cleanLinks(links: string[] | undefined): string[] {
   const kept = (links ?? []).map((link) => link.trim()).filter(Boolean);
   if (kept.some((link) => !isWebLink(link)))
-    throw new BadRequestException('Every link must start with http:// or https://');
+    throw new BadRequestException(
+      'Every link must start with http:// or https://',
+    );
   return kept.slice(0, MAX_PORTFOLIO_LINKS);
 }
 
@@ -110,17 +112,32 @@ export class PartnerKycService {
     if (!this.notifications) return;
     try {
       const [member, staff] = await Promise.all([
-        this.prisma.user.findUnique({ where: { id: userId }, select: { name: true, mobileNumber: true, role: true } }),
+        this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { name: true, mobileNumber: true, role: true },
+        }),
         this.prisma.user.findMany({
-          where: { role: { in: [UserRole.ADMIN, UserRole.COUNSELOR] }, status: 'ACTIVE' },
+          where: {
+            role: { in: [UserRole.ADMIN, UserRole.COUNSELOR] },
+            status: 'ACTIVE',
+          },
           select: { id: true, role: true },
         }),
       ]);
       if (!member) return;
       // "Rahim (Specialist)" or just the number, so staff know at once who is waiting and where they come from.
-      const who = [member.name?.trim() || member.mobileNumber, ROLE_WORD[member.role] ? `(${ROLE_WORD[member.role]})` : null].filter(Boolean).join(' ');
+      const who = [
+        member.name?.trim() || member.mobileNumber,
+        ROLE_WORD[member.role] ? `(${ROLE_WORD[member.role]})` : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
       for (const person of staff) {
-        if (person.role === UserRole.COUNSELOR && !counselorMay(person.role, 'canReviewKyc')) continue;
+        if (
+          person.role === UserRole.COUNSELOR &&
+          !counselorMay(person.role, 'canReviewKyc')
+        )
+          continue;
         await this.notifications.notify({
           userId: person.id,
           type: 'KYC',
@@ -129,7 +146,9 @@ export class PartnerKycService {
         });
       }
     } catch (error) {
-      this.logger.warn(`Verification request alert not sent: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(
+        `Verification request alert not sent: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -207,8 +226,7 @@ export class PartnerKycService {
       create: { userId, kind },
       // Applying again before the office has approved anything may still change the kind; once approved it is
       // fixed, and only the office can move it.
-      update:
-        existing?.kyc?.status === KycStatus.APPROVED ? {} : { kind },
+      update: existing?.kyc?.status === KycStatus.APPROVED ? {} : { kind },
     });
     return this.findMine(userId);
   }
@@ -230,13 +248,20 @@ export class PartnerKycService {
       if (!dto.cvLink?.trim() && !dto.cvFileKey?.trim())
         throw new BadRequestException('Give a CV link or upload your CV');
       if (dto.cvLink?.trim() && !isWebLink(dto.cvLink))
-        throw new BadRequestException('The CV link must start with http:// or https://');
+        throw new BadRequestException(
+          'The CV link must start with http:// or https://',
+        );
     }
 
     const fields = this.checkedForm(dto, userId, partner.user.mobileNumber);
     // The terms they accepted must be the ones in force: if the admin published new ones while the form was open,
     // they read and accept those first.
     const terms = await this.terms.current();
+    // No terms published yet: there is nothing to accept, so a verification cannot be sent (owner, 2026-12-17).
+    if (!terms)
+      throw new ConflictException(
+        'The partner terms have not been published yet. Please try again once the office has published them.',
+      );
     if (dto.termsVersion.trim() !== String(terms.version)) {
       throw new ConflictException(
         'The partner terms have changed. Read the new version and accept it to send.',
@@ -381,6 +406,10 @@ export class PartnerKycService {
     let terms: { version: string | number } | null = null;
     if (dto.acceptTerms) {
       terms = await this.terms.current();
+      if (!terms)
+        throw new ConflictException(
+          "The partner terms have not been published yet. Publish them before accepting on a partner's behalf.",
+        );
       if ((dto.termsVersion ?? '').trim() !== String(terms.version))
         throw new ConflictException(
           'The partner terms have changed. Read the new version and accept it to verify.',
@@ -552,7 +581,11 @@ export class PartnerKycService {
   filePath(key: string, actor: { id: string; role: string }) {
     const owner = kycFileOwner(key);
     if (!owner) throw new NotFoundException('File not found');
-    if (owner !== actor.id && !KYC_VIEWER_ROLES.includes(actor.role) && !counselorMay(actor.role, 'canViewKyc'))
+    if (
+      owner !== actor.id &&
+      !KYC_VIEWER_ROLES.includes(actor.role) &&
+      !counselorMay(actor.role, 'canViewKyc')
+    )
       throw new ForbiddenException('You cannot see this file');
     const path = join(KYC_FILE_DIR, key);
     if (!existsSync(path)) throw new NotFoundException('File not found');
