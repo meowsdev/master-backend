@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ServiceRevisionService } from './service-revision.service';
 import { REVISION_WINDOW_DAYS, revisionDeadline } from './revision-window';
+import type { Actor } from '../../common/actor';
 
 const NOW = new Date('2026-11-22T10:00:00.000Z');
 const daysAgo = (days: number) =>
@@ -55,7 +56,7 @@ function build(
 }
 
 const request = { orderId: 'o1', issueDescription: '  AC is leaking again  ' };
-const client = { id: 'u-client', role: 'CLIENT' };
+const client: Actor = { id: 'u-client', role: 'CLIENT' };
 
 describe('ServiceRevisionService.create (7-day warranty)', () => {
   beforeEach(() => {
@@ -90,11 +91,12 @@ describe('ServiceRevisionService.create (7-day warranty)', () => {
   });
 
   it('turns away the partner, other staff and other clients', async () => {
-    for (const actor of [
+    const others: Actor[] = [
       { id: 'u-partner', role: 'PARTNER' },
       { id: 'u-manager', role: 'MANAGER' },
       { id: 'u-other', role: 'CLIENT' },
-    ]) {
+    ];
+    for (const actor of others) {
       const { service } = build();
       await expect(service.create(request, actor)).rejects.toBeInstanceOf(
         ForbiddenException,

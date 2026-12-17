@@ -7,10 +7,11 @@ import {
   OrderExpenseClaimService,
   commissionAfterExpenses,
 } from './order-expense-claim.service';
+import type { Actor } from '../../common/actor';
 
-const PARTNER = { id: 'partner-user', role: 'PARTNER' };
-const SPECIALIST = { id: 'tech-user', role: 'SPECIALIST' };
-const ADMIN = { id: 'admin-user', role: 'ADMIN' };
+const PARTNER: Actor = { id: 'partner-user', role: 'PARTNER' };
+const SPECIALIST: Actor = { id: 'tech-user', role: 'SPECIALIST' };
+const ADMIN: Actor = { id: 'admin-user', role: 'ADMIN' };
 
 interface Setup {
   /** Claims waiting for review. */
