@@ -18,6 +18,7 @@ import { effectiveCommissionRate, readPlatformOrderCommission } from '../orders/
 import { partnerAccountWhere } from '../partner-kyc/kyc-rules';
 import {
   partnerOrderChargePercent,
+  readPartnerDueLimit,
   readPartnerOrderCharge,
 } from '../platform-settings/platform-settings.service';
 import { LocationsService } from '../locations/locations.service';
@@ -291,6 +292,20 @@ export class AdminMembersService {
   }
 
   /**
+   * Sets how much this partner may owe and still accept work, in taka, or null to follow the limit every
+   * partner shares. It is read the next time somebody tries to accept: no running order is touched, and a
+   * company employee is never stopped by a due whatever this says.
+   */
+  async setDueLimit(memberId: string, dueLimit: number | null) {
+    const updated = await this.prisma.partnerProfile.updateMany({
+      where: { userId: memberId },
+      data: { dueLimit },
+    });
+    if (updated.count === 0) throw new NotFoundException('Partner not found');
+    return this.getDetails(memberId);
+  }
+
+  /**
    * Sets this partner's charge on orders they create themselves (Partner created), or null to follow the admin's
    * one rule for every partner again. New orders only; orders they already have keep their percent.
    */
@@ -479,6 +494,7 @@ export class AdminMembersService {
         isBlockedForNegative: true,
         walletBalance: true,
         commissionRate: true,
+        dueLimit: true,
         ownOrderChargeRate: true,
         autoApproveRequests: true,
         isCompanyEmployee: true,
@@ -508,8 +524,14 @@ export class AdminMembersService {
     });
     if (!profile) return null;
 
-    const [skills, ordersByStatus, reviews, globalOwnOrderCharge, globalCommission] =
-      await Promise.all([
+    const [
+      skills,
+      ordersByStatus,
+      reviews,
+      globalOwnOrderCharge,
+      globalCommission,
+      globalDueLimit,
+    ] = await Promise.all([
         this.prisma.serviceAssignee.count({
           where: { userId, isActive: true },
         }),
@@ -524,6 +546,7 @@ export class AdminMembersService {
         reviewsFromClients(this.prisma, { partnerId: profile.id }),
         readPartnerOrderCharge(this.prisma),
         readPlatformOrderCommission(this.prisma),
+        readPartnerDueLimit(this.prisma),
       ]);
 
     // The services they work in, for the admin's skills editor.
@@ -549,6 +572,10 @@ export class AdminMembersService {
         partnerOrderChargePercent(globalOwnOrderCharge),
       // A negative wallet is what the partner owes the platform.
       dueAmount: Number(walletBalance) < 0 ? -Number(walletBalance) : 0,
+      // How much they may owe and still accept work: their own limit, or the one everyone shares.
+      dueLimit: rest.dueLimit ?? globalDueLimit,
+      dueLimitIsCustom: rest.dueLimit !== null,
+      globalDueLimit,
       skillCount: skills,
       skillIds,
       areas: serviceAreas.map((area) => ({

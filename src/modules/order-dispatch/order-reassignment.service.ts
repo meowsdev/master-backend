@@ -25,6 +25,7 @@ import { USER_EVENT_PUBLISHER } from './user-events';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import type { UserEventPublisher } from './user-events';
 import { partnerBlockedReason } from '../../common/partner-eligibility';
+import { readPartnerDueLimit } from '../platform-settings/platform-settings.service';
 
 type Tx = Prisma.TransactionClient;
 export type ReassignMode = 'ASSIGN' | 'OFFER';
@@ -62,6 +63,9 @@ type ReassignableOrder = Prisma.OrderGetPayload<{
 interface Eligibility {
   isAvailable: boolean;
   isBlockedForNegative: boolean;
+  walletBalance: Prisma.Decimal | number;
+  isCompanyEmployee: boolean;
+  dueLimit: number | null;
   user: {
     id: string;
     status: UserStatus;
@@ -148,6 +152,10 @@ export class OrderReassignmentService {
           id: true,
           isAvailable: true,
           isBlockedForNegative: true,
+          // How much they owe, and the limit it is measured against (owner, 2026-12-13).
+          walletBalance: true,
+          isCompanyEmployee: true,
+          dueLimit: true,
           companyName: true,
           user: {
             select: {
@@ -170,6 +178,7 @@ export class OrderReassignmentService {
         partner,
         order.client.userId,
         isCustom,
+        await readPartnerDueLimit(tx),
       );
       if (blocked)
         throw new BadRequestException(

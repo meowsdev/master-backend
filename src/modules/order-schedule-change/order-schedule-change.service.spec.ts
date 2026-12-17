@@ -374,7 +374,9 @@ describe('a digital order: moving the delivery deadline', () => {
   const digital = {
     serviceKind: 'DIGITAL',
     bookingDetail: {
-      scheduledDate: new Date('2026-12-20T00:00:00.000Z'),
+      // Relative, so the deadline it starts from is never the day NEXT_DAY lands on (a fixed date here made
+      // these two tests fail once the calendar reached it).
+      scheduledDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
       timeSlot: '',
     },
   };

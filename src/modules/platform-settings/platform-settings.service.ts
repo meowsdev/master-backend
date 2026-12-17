@@ -5,6 +5,8 @@ import {
   DEFAULT_COMMISSION_PERCENT,
   readPlatformOrderCommission,
 } from '../orders/orders.helpers';
+export { readPartnerDueLimit } from '../../common/partner-eligibility';
+import { readPartnerDueLimit } from '../../common/partner-eligibility';
 
 const SETTINGS_ID = 'default';
 
@@ -96,6 +98,24 @@ export class PlatformSettingsService {
       enabled: row.partnerOrderChargeEnabled,
       rate: Number(row.partnerOrderChargeRate),
     };
+  }
+
+  getPartnerDueLimit() {
+    return readPartnerDueLimit(this.prisma).then((limit) => ({ limit }));
+  }
+
+  /**
+   * How much a partner may owe and still accept work, for every partner without a limit of their own. It takes
+   * effect the next time somebody tries to accept; nothing already running is touched.
+   */
+  async setPartnerDueLimit(limit: number, adminId: string) {
+    const data = { partnerDueLimit: limit, updatedById: adminId };
+    const row = await this.prisma.platformSetting.upsert({
+      where: { id: SETTINGS_ID },
+      create: { id: SETTINGS_ID, ...data },
+      update: data,
+    });
+    return { limit: Number(row.partnerDueLimit) };
   }
 
   getPlatformOrderCommission() {

@@ -3,6 +3,7 @@ import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import {
+  PartnerDueLimitDto,
   PlatformOrderCommissionDto,
   PartnerOrderChargeDto,
 } from './dto/partner-order-charge.dto';
@@ -36,6 +37,28 @@ export class PlatformSettingsController {
     @Req() req: { user: { id: string } },
   ) {
     return this.settings.setPartnerOrderCharge(dto, req.user.id);
+  }
+
+  @CounselorMay('canViewEarnings', 'canSetCommission')
+  @Get('partner-due-limit')
+  @ApiOperation({
+    summary:
+      'ADMIN: how much a partner may owe and still accept work (partners without their own limit)',
+  })
+  getPartnerDueLimit() {
+    return this.settings.getPartnerDueLimit();
+  }
+
+  @CounselorMay('canSetCommission')
+  @Patch('partner-due-limit')
+  @ApiOperation({
+    summary: 'ADMIN: set the due limit every partner without their own starts from',
+  })
+  setPartnerDueLimit(
+    @Body() dto: PartnerDueLimitDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.settings.setPartnerDueLimit(dto.limit, req.user.id);
   }
 
   @CounselorMay('canViewEarnings', 'canSetCommission')

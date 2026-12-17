@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsNumber, Max, Min, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsNumber,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 /**
  * An admin sets a partner's commission on orders from the platform: the platform's share, in percent (10 = 10%).
@@ -28,4 +35,17 @@ export class SetOwnOrderChargeDto {
   @Min(0)
   @Max(100)
   rate!: number | null;
+}
+
+/**
+ * How much THIS partner may owe and still accept work, in taka; null follows the limit every partner shares
+ * (PlatformSetting.partnerDueLimit).
+ */
+export class SetDueLimitDto {
+  @ValidateIf((_dto, value) => value !== null)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  dueLimit!: number | null;
 }

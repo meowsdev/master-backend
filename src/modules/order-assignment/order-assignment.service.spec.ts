@@ -19,6 +19,9 @@ const goodPartner = {
   id: 'p1',
   isAvailable: true,
   isBlockedForNegative: false,
+  walletBalance: 0,
+  isCompanyEmployee: false,
+  dueLimit: null,
   user: {
     id: 'partner-user',
     status: 'ACTIVE',
@@ -32,6 +35,9 @@ function build(
 ) {
   const tx = {
     $queryRaw: jest.fn(),
+    platformSetting: {
+      findUnique: jest.fn().mockResolvedValue({ partnerDueLimit: 2400 }),
+    },
     order: {
       findUnique: jest
         .fn()
@@ -215,7 +221,10 @@ describe('OrderAssignmentService.assign', () => {
         'restricted',
         { ...goodPartner, user: { ...goodPartner.user, isRestricted: true } },
       ],
-      ['wallet', { ...goodPartner, isBlockedForNegative: true }],
+      [
+        'a due at the limit',
+        { ...goodPartner, isBlockedForNegative: true, walletBalance: -2400 },
+      ],
       ['unavailable', { ...goodPartner, isAvailable: false }],
       [
         'no skill',
@@ -239,6 +248,33 @@ describe('OrderAssignmentService.assign', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(tx.order.update).not.toHaveBeenCalled();
     }
+  });
+
+  it('still gives the order to a partner whose due is under their limit', async () => {
+    const { service, tx } = build({
+      partner: {
+        ...goodPartner,
+        isBlockedForNegative: true,
+        isAvailable: false,
+        walletBalance: -2399,
+      },
+    });
+    await service.assign(admin, 'o1', 'p1', 'ASSIGN');
+    expect(tx.order.update).toHaveBeenCalled();
+  });
+
+  it('never stops a company employee, however much they owe', async () => {
+    const { service, tx } = build({
+      partner: {
+        ...goodPartner,
+        isBlockedForNegative: true,
+        isAvailable: false,
+        walletBalance: -90000,
+        isCompanyEmployee: true,
+      },
+    });
+    await service.assign(admin, 'o1', 'p1', 'ASSIGN');
+    expect(tx.order.update).toHaveBeenCalled();
   });
 
   it('answers 404 for a missing order or partner', async () => {

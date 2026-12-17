@@ -165,8 +165,14 @@ describe("a partner's own order", () => {
     );
   });
 
-  it('is refused while the partner owes a due', async () => {
+  it('goes ahead while the due is still under the limit', async () => {
     const { service, prisma } = build(null, -200);
+    await service.create(order, undefined, undefined, { origin: partnerOrigin });
+    expect(prisma.order.create).toHaveBeenCalled();
+  });
+
+  it('is refused once the due has reached the limit', async () => {
+    const { service, prisma } = build(null, -2400);
     await expect(
       service.create(order, undefined, undefined, { origin: partnerOrigin }),
     ).rejects.toBeInstanceOf(BadRequestException);

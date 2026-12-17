@@ -19,7 +19,7 @@ import { AdminMembersService } from './admin-members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { ModerateMemberDto } from './dto/moderate-member.dto';
 import {
-  SetCommissionDto, SetAutoApproveDto,
+  SetCommissionDto, SetAutoApproveDto, SetDueLimitDto,
   SetOwnOrderChargeDto,
 } from './dto/set-commission.dto';
 import { AdminPartnerProfileDto, AdminPartnerSkillsDto } from './dto/permanent-partner.dto';
@@ -59,6 +59,20 @@ export class AdminMembersController {
     @Body() dto: SetCommissionDto,
   ) {
     return this.members.setCommission(memberId, dto.commissionRate);
+  }
+
+  @CounselorMay('canSetCommission')
+  @Patch(':memberId/due-limit')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary:
+      "Set how much this partner may owe and still accept work, in taka; null follows the shared limit (admin only)",
+  })
+  setDueLimit(
+    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Body() dto: SetDueLimitDto,
+  ) {
+    return this.members.setDueLimit(memberId, dto.dueLimit);
   }
 
   @CounselorMay('canSetCommission')

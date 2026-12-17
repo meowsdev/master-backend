@@ -1,6 +1,12 @@
 import { OrderStatus, Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import {
+  dueLimitOf,
+  dueOf,
+  dueStopsWork,
+  readPartnerDueLimit,
+} from '../../common/partner-eligibility';
+import {
   assertClientExists,
   assertServiceAvailable,
 } from '../../common/load-profile';
@@ -202,21 +208,30 @@ export async function handleCommissionBalance(
   }
 }
 
+/**
+ * The gate a partner meets when they try to take an order (owner, 2026-12-13): a due below their limit
+ * changes nothing, a due AT the limit or over it stops them here. They still receive the offer and its
+ * notification — only accepting breaks. A company employee is never stopped.
+ */
 export async function assertPartner(prisma: any, partnerId: string) {
   const partner = await prisma.partnerProfile.findUnique({
     where: { id: partnerId },
-    select: { id: true, walletBalance: true },
+    select: {
+      id: true,
+      walletBalance: true,
+      isCompanyEmployee: true,
+      dueLimit: true,
+    },
   });
 
   if (!partner) {
     throw new BadRequestException('Partner profile not found');
   }
 
-  const balance = Number(partner.walletBalance);
-  if (balance < 0) {
-    // The partner still sees new orders; they take one once the previous due is paid.
+  const limit = dueLimitOf(partner, await readPartnerDueLimit(prisma));
+  if (dueStopsWork(partner, limit)) {
     throw new BadRequestException(
-      `Please clear your previous due of ৳${Math.ceil(-balance)} first, then you can accept new orders.`,
+      `Your due is ৳${Math.ceil(dueOf(partner))}, which has reached your ৳${limit} limit. Pay it down below ৳${limit} to accept new orders.`,
     );
   }
 }

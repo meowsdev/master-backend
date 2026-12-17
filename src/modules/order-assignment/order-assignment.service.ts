@@ -27,11 +27,15 @@ import { assertValidSchedule } from '../order-placement/order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { partnerBlockedReason } from '../../common/partner-eligibility';
+import { readPartnerDueLimit } from '../platform-settings/platform-settings.service';
 
 interface PartnerRow {
   id: string;
   isAvailable: boolean;
   isBlockedForNegative: boolean;
+  walletBalance: Prisma.Decimal | number;
+  isCompanyEmployee: boolean;
+  dueLimit: number | null;
   user: {
     id: string;
     status: UserStatus;
@@ -69,6 +73,8 @@ export class OrderAssignmentService {
     // A digital order goes to digital partners, a Home & Field order to Home & Field ones (owner, 2026-12-12).
     // Every partner who existed before the two kinds is HOME, so this list reads as it always did.
     const isDigitalOrder = order.serviceKind === ServiceKind.DIGITAL;
+    // Read once for the whole list: the limit a partner without one of their own is measured against.
+    const globalDueLimit = await readPartnerDueLimit(this.prisma);
     const partners = await this.prisma.partnerProfile.findMany({
       where: {
         kind: order.serviceKind,
@@ -99,6 +105,9 @@ export class OrderAssignmentService {
         rating: true,
         isAvailable: true,
         isBlockedForNegative: true,
+        // How much they owe, and the limit it is measured against (owner, 2026-12-13).
+        walletBalance: true,
+        dueLimit: true,
         user: {
           select: {
             id: true,
@@ -125,6 +134,7 @@ export class OrderAssignmentService {
           partner,
           order.clientUserId,
           order.isCustomService,
+          globalDueLimit,
         );
         // A digital partner works everywhere, so the order's place does not count for or against them.
         const isDigital = isDigitalOrder;
@@ -209,6 +219,9 @@ export class OrderAssignmentService {
             id: true,
             isAvailable: true,
             isBlockedForNegative: true,
+            walletBalance: true,
+            isCompanyEmployee: true,
+            dueLimit: true,
             user: {
               select: {
                 id: true,
@@ -227,6 +240,7 @@ export class OrderAssignmentService {
           row,
           order.clientUserId,
           order.isCustomService,
+          await readPartnerDueLimit(tx),
         );
         if (reason)
           throw new BadRequestException(
@@ -341,8 +355,14 @@ export class OrderAssignmentService {
     partner: PartnerRow,
     clientUserId: string,
     isCustomService = false,
+    globalDueLimit?: number,
   ): string | null {
-    return partnerBlockedReason(partner, clientUserId, isCustomService);
+    return partnerBlockedReason(
+      partner,
+      clientUserId,
+      isCustomService,
+      globalDueLimit,
+    );
   }
 
   private async loadOrder(

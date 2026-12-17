@@ -44,6 +44,9 @@ const NEW_PARTNER = {
   id: 'new',
   isAvailable: true,
   isBlockedForNegative: false,
+  walletBalance: 0,
+  isCompanyEmployee: false,
+  dueLimit: null,
   companyName: 'New Shop',
   user: {
     id: 'new-user',
@@ -59,6 +62,9 @@ const admin = { id: 'admin', name: 'Admin A' };
 function build(order: Record<string, unknown> = ORDER) {
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
+    platformSetting: {
+      findUnique: jest.fn().mockResolvedValue({ partnerDueLimit: 2400 }),
+    },
     order: {
       findUnique: jest.fn().mockResolvedValue(order),
       update: jest.fn().mockResolvedValue({}),
