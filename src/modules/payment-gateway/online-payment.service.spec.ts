@@ -1,0 +1,162 @@
+import { OnlinePaymentService } from './online-payment.service';
+import type { PrismaService } from '../../prisma/prisma.service';
+import type { SslcommerzClient } from './sslcommerz.client';
+import type { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
+
+/*
+ * What matters here is that money is only ever counted when the gateway's own validation says so, for the amount
+ * the payment was started with, and that two answers about the same payment credit it once.
+ */
+function build(options: {
+  row?: {
+    id: string;
+    status: string;
+    amount: number;
+    orderId: string | null;
+    purpose: string;
+  } | null;
+  validation?: {
+    status: string;
+    amount: number;
+    currency: string;
+    cardType: string | null;
+  };
+  claimed?: number;
+}) {
+  const row =
+    options.row === undefined
+      ? {
+          id: 'g1',
+          status: 'INITIATED',
+          amount: 500,
+          orderId: 'o1',
+          purpose: 'ORDER_ADVANCE',
+        }
+      : options.row;
+  const updateMany = jest
+    .fn()
+    .mockResolvedValue({ count: options.claimed ?? 1 });
+  const prisma = {
+    gatewayPayment: {
+      findUnique: jest.fn().mockResolvedValue(row),
+      updateMany,
+      update: jest.fn().mockResolvedValue({}),
+    },
+  } as unknown as PrismaService;
+  const sslcommerz = {
+    validate: jest.fn().mockResolvedValue({
+      status: options.validation?.status ?? 'VALID',
+      tranId: 'SPTEST',
+      amount: options.validation?.amount ?? 500,
+      currency: options.validation?.currency ?? 'BDT',
+      cardType: options.validation?.cardType ?? 'BKASH-BKash',
+      bankTranId: 'BANK1',
+    }),
+    config: jest.fn().mockReturnValue(null),
+  } as unknown as SslcommerzClient;
+  const confirmGatewayAdvance = jest.fn().mockResolvedValue({});
+  const advance = {
+    confirmGatewayAdvance,
+  } as unknown as OrderAdvancePaymentService;
+  return {
+    service: new OnlinePaymentService(prisma, sslcommerz, advance),
+    prisma,
+    confirmGatewayAdvance,
+    updateMany,
+  };
+}
+
+describe('settling an online payment', () => {
+  it('counts the money when the gateway says the payment is valid', async () => {
+    const { service, confirmGatewayAdvance } = build({});
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'PAID',
+      orderId: 'o1',
+    });
+    expect(confirmGatewayAdvance).toHaveBeenCalledWith(
+      'o1',
+      500,
+      'SPTEST',
+      'BKASH',
+    );
+  });
+
+  it('counts nothing when the gateway does not call it valid', async () => {
+    const { service, confirmGatewayAdvance } = build({
+      validation: {
+        status: 'FAILED',
+        amount: 500,
+        currency: 'BDT',
+        cardType: null,
+      },
+    });
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'FAILED',
+      orderId: 'o1',
+    });
+    expect(confirmGatewayAdvance).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing when less was paid than the payment was started with', async () => {
+    const { service, confirmGatewayAdvance } = build({
+      validation: {
+        status: 'VALID',
+        amount: 100,
+        currency: 'BDT',
+        cardType: null,
+      },
+    });
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'FAILED',
+      orderId: 'o1',
+    });
+    expect(confirmGatewayAdvance).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing when it was paid in another currency', async () => {
+    const { service, confirmGatewayAdvance } = build({
+      validation: {
+        status: 'VALID',
+        amount: 500,
+        currency: 'USD',
+        cardType: null,
+      },
+    });
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'FAILED',
+      orderId: 'o1',
+    });
+    expect(confirmGatewayAdvance).not.toHaveBeenCalled();
+  });
+
+  it('credits one payment once, however many answers arrive about it', async () => {
+    const alreadyPaid = build({
+      row: {
+        id: 'g1',
+        status: 'PAID',
+        amount: 500,
+        orderId: 'o1',
+        purpose: 'ORDER_ADVANCE',
+      },
+    });
+    await expect(alreadyPaid.service.settle('SPTEST', 'VAL1')).resolves.toEqual(
+      { status: 'PAID', orderId: 'o1' },
+    );
+    expect(alreadyPaid.confirmGatewayAdvance).not.toHaveBeenCalled();
+
+    // Two answers at the same time: the second finds nothing left to claim and credits nothing.
+    const raced = build({ claimed: 0 });
+    await expect(raced.service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'PAID',
+      orderId: 'o1',
+    });
+    expect(raced.confirmGatewayAdvance).not.toHaveBeenCalled();
+  });
+
+  it('refuses to settle a payment it does not know', async () => {
+    const { service } = build({ row: null });
+    await expect(service.settle('NOPE', 'VAL1')).rejects.toThrow(
+      'Unknown payment',
+    );
+  });
+});

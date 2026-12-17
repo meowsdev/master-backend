@@ -112,6 +112,35 @@ export class OrderAdvancePaymentService {
     amount: number,
     transactionId: string,
   ) {
+    return this.confirmCheckedPayment(
+      orderId,
+      amount,
+      transactionId,
+      PaymentMode.BKASH,
+    );
+  }
+
+  /**
+   * The online gateway's own validation call says the money arrived (SSLCommerz; see the payment-gateway module).
+   * The same rules and the same effect as an approved manual payment; only the method differs, since the client
+   * may have paid by card, bKash or Nagad.
+   */
+  async confirmGatewayAdvance(
+    orderId: string,
+    amount: number,
+    transactionId: string,
+    method: PaymentMode,
+  ) {
+    return this.confirmCheckedPayment(orderId, amount, transactionId, method);
+  }
+
+  /** The money is known to have arrived: check it against the order as it is now, then take it off the due. */
+  private async confirmCheckedPayment(
+    orderId: string,
+    amount: number,
+    transactionId: string,
+    method: PaymentMode,
+  ) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       select: {
@@ -133,13 +162,7 @@ export class OrderAdvancePaymentService {
       await readAdvanceLimits(this.prisma),
     );
     if (problem) throw new BadRequestException(problem);
-    return this.applyAdvance(
-      order,
-      amount,
-      PaymentMode.BKASH,
-      transactionId,
-      null,
-    );
+    return this.applyAdvance(order, amount, method, transactionId, null);
   }
 
   /** Take the money off the order's due and keep the receipt. Shared by an online and an approved manual payment. */

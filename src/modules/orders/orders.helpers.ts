@@ -86,6 +86,14 @@ export const ORDER_RELATIONS_INCLUDE = {
   bookingDetail: true,
   paymentAndTip: true,
   advancePayments: { select: { amount: true, method: true, totalAtPayment: true, dueAfter: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+  // Online payments that did NOT go through (docs/online-payment.md): they stay in the chat as their own card, so
+  // the client, the partner and the office can see later that one attempt failed and a later one worked. A payment
+  // that went through is already there as the advance receipt above, so it is left out here.
+  gatewayPayments: {
+    where: { status: { not: 'PAID' } },
+    select: { tranId: true, status: true, amount: true, failReason: true, createdAt: true },
+    orderBy: { createdAt: 'asc' },
+  },
   revisions: true,
   partnerReview: true,
   // The partner's rating of the client: the client, the partner side and admins all see it on the order.

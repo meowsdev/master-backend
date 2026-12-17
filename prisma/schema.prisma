@@ -205,6 +205,7 @@ model User {
   ordersCreated          Order[]              @relation("OrderCreatedBy")
   notifications          Notification[]       @relation("UserNotifications")
   manualPayments         ManualPayment[]      @relation("ManualPaymentPayer")
+  gatewayPayments        GatewayPayment[]     @relation("GatewayPaymentPayer")
 
   @@index([mobileNumber, name])
 }
@@ -859,6 +860,7 @@ model Order {
   deliveries      OrderDelivery[]
   dueCashPayments DueCashPayment[]
   manualPayments  ManualPayment[]
+  gatewayPayments GatewayPayment[]
   notifications   Notification[]   @relation("OrderNotifications")
 
   @@index([partnerId])
@@ -1937,6 +1939,43 @@ model DueCashPayment {
 /// payer sends the money, writes the transaction id and uploads the screenshot, and an office person checks the
 /// bKash account and approves it. Only on approval does the real payment run (the order completes, the advance is
 /// taken off the due, or the partner's due is cleared). Cash is untouched and never passes through here.
+/// One attempt to pay online through the payment gateway (SSLCommerz). It is written when the client is sent to
+/// the gateway's page and only becomes PAID once the gateway's own validation call says the money really arrived:
+/// coming back on the "success" address is not proof, since that address can be opened by anyone.
+model GatewayPayment {
+  id         String    @id @default(uuid())
+  /// What the money is for: ORDER_ADVANCE (an order's bill or what is still due). A plain string, so a new
+  /// purpose needs no migration.
+  purpose    String    @default("ORDER_ADVANCE") @db.VarChar(24)
+  /// INITIATED, PAID, FAILED or CANCELLED.
+  status     String    @default("INITIATED") @db.VarChar(12)
+  /// Which gateway it went through; one for now.
+  provider   String    @default("SSLCOMMERZ") @db.VarChar(20)
+  /// Our own id for this attempt, sent to the gateway as its tran_id. Unique: one attempt is credited once.
+  tranId     String    @unique @db.VarChar(40)
+  /// Who paid.
+  payerId    String
+  /// The order it belongs to.
+  orderId    String?
+  amount     Decimal   @db.Decimal(10, 2)
+  /// What the gateway gave back: the id its validation answers to, what was paid with, and the bank's own id.
+  valId      String?   @db.VarChar(60)
+  cardType   String?   @db.VarChar(40)
+  bankTranId String?   @db.VarChar(60)
+  /// Why it did not go through, as the gateway said it.
+  failReason String?   @db.VarChar(300)
+  paidAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  payer User   @relation("GatewayPaymentPayer", fields: [payerId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([payerId, status])
+  @@index([orderId])
+}
+
 model ManualPayment {
   id            String    @id @default(uuid())
   /// What the money is for: ORDER_COMPLETION, ORDER_ADVANCE (also the client's due) or PARTNER_DUE.
