@@ -137,6 +137,13 @@ describe('form checks', () => {
   });
 });
 
+function lastUpsert(prisma: { partnerKyc: { upsert: jest.Mock } }) {
+  const calls = prisma.partnerKyc.upsert.mock.calls as Array<
+    [{ update: Record<string, unknown> }]
+  >;
+  return calls[calls.length - 1][0];
+}
+
 describe('saving the form half way', () => {
   const draft = { fullName: ' Rahim ', postCode: '1207', nidNumber: '12 3456' };
 
@@ -144,10 +151,11 @@ describe('saving the form half way', () => {
     const { service, prisma } = build();
     (prisma.partnerProfile as Record<string, jest.Mock>).update = jest.fn();
     await service.saveDraft(USER, draft);
-    const [[call]] = (prisma.partnerKyc.upsert as jest.Mock).mock.calls as [
-      [{ update: Record<string, unknown> }],
-    ];
-    expect(call.update).toMatchObject({ fullName: 'Rahim', nidNumber: '123456' });
+    const call = lastUpsert(prisma);
+    expect(call.update).toMatchObject({
+      fullName: 'Rahim',
+      nidNumber: '123456',
+    });
     // Never sent: `submittedAt` is what keeps a draft out of the office's list.
     expect(call.update).not.toHaveProperty('submittedAt');
     expect(call.update).not.toHaveProperty('status');
@@ -157,9 +165,7 @@ describe('saving the form half way', () => {
     const { service, prisma } = build();
     (prisma.partnerProfile as Record<string, jest.Mock>).update = jest.fn();
     await service.saveDraft(USER, { postCode: '1207' });
-    const [[call]] = (prisma.partnerKyc.upsert as jest.Mock).mock.calls as [
-      [{ update: Record<string, unknown> }],
-    ];
+    const call = lastUpsert(prisma);
     expect(call.update).toEqual({ postCode: '1207' });
   });
 
