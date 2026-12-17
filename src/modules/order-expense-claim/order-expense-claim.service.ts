@@ -54,6 +54,16 @@ type ClaimStep = {
 };
 
 /** A claim still in someone's hands: while one is open, no new claim can be sent for the order. */
+/**
+ * A claim waiting for a decision (owner, 2026-12-17): the specialist's costs reach the partner AND the office at
+ * the same time. The partner may still adjust the amounts while it waits; a counselor or an admin may approve it
+ * at any moment during that window, and whoever acts first settles it.
+ */
+export const AWAITING_DECISION: ExpenseClaimStatus[] = [
+  ExpenseClaimStatus.PENDING,
+  ExpenseClaimStatus.PARTNER_REVIEW,
+];
+
 const OPEN_STATUSES = [
   ExpenseClaimStatus.PENDING,
   ExpenseClaimStatus.PARTNER_REVIEW,
@@ -408,12 +418,19 @@ export class OrderExpenseClaimService {
         'Only an admin can add costs to a closed order',
       );
     const order = await this.loadOrder(orderId);
+    /*
+     * A completed order's costs are closed (owner, 2026-12-17): they are written while the work is being
+     * closed and never added afterwards. A cancelled order that took cash is the one case left, because its
+     * costs were never asked for at all. To change a completed order's costs, reopen it with a revision.
+     */
     const isSettledCancel =
       order.orderStatus === OrderStatus.CANCELLED &&
       Number(order.cancelPaidAmount ?? 0) > 0;
-    if (!order.completedAt && !isSettledCancel)
+    if (!isSettledCancel)
       throw new BadRequestException(
-        'Costs can be added once the order is completed, or cancelled with money paid',
+        order.completedAt
+          ? 'This order is complete: its costs were taken when the work was closed. Send it for revision to change them.'
+          : 'Costs can be added to an order cancelled with money paid',
       );
     if (order.revisions.length > 0)
       throw new BadRequestException(
@@ -738,9 +755,10 @@ export class OrderExpenseClaimService {
         0;
 
     const approved = await this.prisma.$transaction(async (tx) => {
-      // The PENDING guard makes a double click (or two admins) apply the claim once.
+      // The guard makes a double click (or two admins) apply the claim once. Either waiting state counts: the
+      // office does not have to wait for the partner to pass the specialist's costs on.
       const claimed = await tx.orderExpenseClaim.updateMany({
-        where: { id: claimId, status: ExpenseClaimStatus.PENDING },
+        where: { id: claimId, status: { in: AWAITING_DECISION } },
         data: {
           status: ExpenseClaimStatus.APPROVED,
           approvedItems,
@@ -819,7 +837,7 @@ export class OrderExpenseClaimService {
    */
   async reject(claimId: string, dto: RejectExpenseClaimDto, actor: Actor) {
     const { claim, order } = await this.loadClaim(claimId);
-    if (claim.status !== ExpenseClaimStatus.PENDING)
+    if (!AWAITING_DECISION.includes(claim.status))
       throw new ConflictException(
         'This claim was already reviewed or does not exist',
       );
@@ -827,7 +845,7 @@ export class OrderExpenseClaimService {
     const suggested = dto.items ? cleanItems(dto.items) : null;
     if (suggested) await this.assertWithinTotal(order, sumOf(suggested));
 
-    const returned = await this.moveClaim(claimId, ExpenseClaimStatus.PENDING, {
+    const returned = await this.moveClaim(claimId, claim.status, {
       status: ExpenseClaimStatus.PARTNER_REVIEW,
       ...(suggested
         ? { items: suggested, claimedTotal: sumOf(suggested) }

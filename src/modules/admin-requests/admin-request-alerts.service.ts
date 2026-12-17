@@ -10,6 +10,7 @@ import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DUE_CASH_STATUS } from '../partner-wallet/due-cash.service';
+import { AWAITING_DECISION } from '../order-expense-claim/order-expense-claim.service';
 
 /** Who asks for the counts or the list. Without one (old callers), everything is counted, as for an admin. */
 export interface RequestViewer {
@@ -107,7 +108,7 @@ export class AdminRequestAlertsService {
           where: { status: WithdrawalStatus.PENDING },
         }),
         this.prisma.orderExpenseClaim.count({
-          where: { status: ExpenseClaimStatus.PENDING },
+          where: { status: { in: AWAITING_DECISION } },
         }),
         this.prisma.dueCashPayment.count({ where: this.dueCashWhere(viewer) }),
         // bKash send money waiting to be checked (owner, 2026-12-11); every office person sees all of them.
@@ -161,7 +162,7 @@ export class AdminRequestAlertsService {
         },
       }),
       this.prisma.orderExpenseClaim.findMany({
-        where: { status: ExpenseClaimStatus.PENDING },
+        where: { status: { in: AWAITING_DECISION } },
         orderBy: { createdAt: 'asc' },
         take: 200,
         select: {
@@ -354,8 +355,8 @@ export class AdminRequestAlertsService {
           order: { select: { referenceCode: true } },
         },
       });
-      // Only costs that reached the admin queue (a specialist's go to their partner first).
-      if (!claim || claim.status !== ExpenseClaimStatus.PENDING) return;
+      // Costs reach the office and the partner at the same time (owner, 2026-12-17).
+      if (!claim || !AWAITING_DECISION.includes(claim.status)) return;
       const text = [
         'Expense',
         taka(Number(claim.claimedTotal)),

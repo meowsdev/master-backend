@@ -248,9 +248,15 @@ describe('the admin sending it back', () => {
     expect(moved().data.status).toBe('PARTNER_REVIEW');
   });
 
-  it('cannot send back a claim that is not waiting for the admin', async () => {
+  it('may be sent back while it is still with the partner (owner, 2026-12-17)', async () => {
     await expect(
       build({ status: 'PARTNER_REVIEW' }).service.reject('c1', {}, ADMIN),
+    ).resolves.toBeDefined();
+  });
+
+  it('cannot be sent back once it has been decided', async () => {
+    await expect(
+      build({ status: 'APPROVED' }).service.reject('c1', {}, ADMIN),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });

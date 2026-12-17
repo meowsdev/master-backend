@@ -125,8 +125,21 @@ describe('costs after the order is closed', () => {
     }
   });
 
-  it('an admin adds them, approved in the same step, with the commission worked out again', async () => {
-    const { service, prisma, tx } = build();
+  it('an admin cannot add them to a completed order: they close with the work', async () => {
+    const { service, prisma } = build();
+    await expect(service.submit('o1', parts, ADMIN)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.orderExpenseClaim.create).not.toHaveBeenCalled();
+  });
+
+  it('on a cancelled order that took cash an admin still adds them, approved in the same step', async () => {
+    const { service, prisma, tx } = build({
+      orderStatus: 'CANCELLED',
+      completedAt: null,
+      cancelPaidAmount: 5000,
+      paymentAndTip: null,
+    });
     await service.submit('o1', parts, ADMIN);
     expect(prisma.orderExpenseClaim.create.mock.calls[0][0].data).toMatchObject(
       { submittedById: ADMIN.id, status: 'PENDING', claimedTotal: 2000 },
@@ -148,13 +161,10 @@ describe('costs after the order is closed', () => {
     expect(prisma.orderExpenseClaim.create).not.toHaveBeenCalled();
   });
 
-  it('an admin cannot add them before the order is closed, or while a claim waits', async () => {
+  it('an admin cannot add them to an order that is neither complete nor a paid cancel', async () => {
     await expect(
       build({ completedAt: null }).service.submit('o1', parts, ADMIN),
     ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      build({}, { pending: 1 }).service.submit('o1', parts, ADMIN),
-    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('on a cancelled order an admin adds them against the cash paid', async () => {

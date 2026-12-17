@@ -228,11 +228,24 @@ describe('AdminRequestAlertsService', () => {
     await expect(service.withdrawalCreated('w1')).resolves.toBeUndefined();
   });
 
-  it('does not announce costs that went to the partner first', async () => {
+  it('announces costs that are still with the partner too (owner, 2026-12-17)', async () => {
     const { service, prisma, events } = build();
     prisma.orderExpenseClaim.findUnique.mockResolvedValue({
       orderId: 'o1',
       status: 'PARTNER_REVIEW',
+      claimedTotal: 500,
+      order: { referenceCode: 'AB12CD' },
+    });
+    await service.expenseClaimCreated('c1');
+    // The office may approve it while the partner is still free to adjust the amounts.
+    expect(events.publishToUser).toHaveBeenCalled();
+  });
+
+  it('says nothing once the claim has been decided', async () => {
+    const { service, prisma, events } = build();
+    prisma.orderExpenseClaim.findUnique.mockResolvedValue({
+      orderId: 'o1',
+      status: 'APPROVED',
       claimedTotal: 500,
       order: { referenceCode: 'AB12CD' },
     });
