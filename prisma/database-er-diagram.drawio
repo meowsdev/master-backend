@@ -67,16 +67,16 @@
           <mxGeometry x="40" y="2182" width="900" height="34" as="geometry" />
         </mxCell>
         <mxCell id="gh5" value="৬ · অর্ডার লাইফসাইকেল ও রিকোয়েস্ট" style="text;html=0;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#000000;strokeColor=none;fillColor=none;" vertex="1" parent="1">
-          <mxGeometry x="40" y="3104" width="900" height="34" as="geometry" />
+          <mxGeometry x="40" y="3122" width="900" height="34" as="geometry" />
         </mxCell>
         <mxCell id="gh6" value="৭ · টাকা-পয়সা" style="text;html=0;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#000000;strokeColor=none;fillColor=none;" vertex="1" parent="1">
-          <mxGeometry x="40" y="3792" width="900" height="34" as="geometry" />
+          <mxGeometry x="40" y="3810" width="900" height="34" as="geometry" />
         </mxCell>
         <mxCell id="gh7" value="৮ · রেটিং ও রিভিউ" style="text;html=0;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#000000;strokeColor=none;fillColor=none;" vertex="1" parent="1">
-          <mxGeometry x="40" y="4228" width="900" height="34" as="geometry" />
+          <mxGeometry x="40" y="4246" width="900" height="34" as="geometry" />
         </mxCell>
         <mxCell id="gh8" value="৯ · সেটিংস, কনটেন্ট, নোটিফিকেশন" style="text;html=0;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#000000;strokeColor=none;fillColor=none;" vertex="1" parent="1">
-          <mxGeometry x="40" y="4628" width="900" height="34" as="geometry" />
+          <mxGeometry x="40" y="4646" width="900" height="34" as="geometry" />
         </mxCell>
         <mxCell id="T_PartnerProfile" value="PartnerProfile" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#BBDEFB;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="40" y="112" width="310" height="530" as="geometry" />
@@ -4411,7 +4411,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order" value="Order" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#C8E6C9;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="2234" width="310" height="800" as="geometry" />
+          <mxGeometry x="40" y="2234" width="310" height="818" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -4767,10 +4767,10 @@
         <mxCell id="T_Order_r29_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r29">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r29_c1" value="holdReason" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r29">
+        <mxCell id="T_Order_r29_c1" value="noticeAgreedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r29">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r29_c2" value="VARCHAR(300)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r29">
+        <mxCell id="T_Order_r29_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r29">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r30" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4779,10 +4779,10 @@
         <mxCell id="T_Order_r30_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r30">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r30_c1" value="heldAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r30">
+        <mxCell id="T_Order_r30_c1" value="holdReason" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r30">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r30_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r30">
+        <mxCell id="T_Order_r30_c2" value="VARCHAR(300)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r30">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r31" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4791,10 +4791,10 @@
         <mxCell id="T_Order_r31_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r31">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r31_c1" value="cancelPaidAmount" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r31">
+        <mxCell id="T_Order_r31_c1" value="heldAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r31">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r31_c2" value="DECIMAL(10,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r31">
+        <mxCell id="T_Order_r31_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r31">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r32" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4803,10 +4803,10 @@
         <mxCell id="T_Order_r32_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r32">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r32_c1" value="cancelSettledAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r32">
+        <mxCell id="T_Order_r32_c1" value="cancelPaidAmount" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r32">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r32_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r32">
+        <mxCell id="T_Order_r32_c2" value="DECIMAL(10,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r32">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r33" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4815,7 +4815,7 @@
         <mxCell id="T_Order_r33_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r33">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r33_c1" value="legalEscalatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r33">
+        <mxCell id="T_Order_r33_c1" value="cancelSettledAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r33">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r33_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r33">
@@ -4827,10 +4827,10 @@
         <mxCell id="T_Order_r34_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r34">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r34_c1" value="isTimed" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r34">
+        <mxCell id="T_Order_r34_c1" value="legalEscalatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r34">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r34_c2" value="BOOLEAN" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r34">
+        <mxCell id="T_Order_r34_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r34">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r35" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4839,10 +4839,10 @@
         <mxCell id="T_Order_r35_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r35">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r35_c1" value="arrivedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r35">
+        <mxCell id="T_Order_r35_c1" value="isTimed" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r35">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r35_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r35">
+        <mxCell id="T_Order_r35_c2" value="BOOLEAN" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r35">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r36" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4851,10 +4851,10 @@
         <mxCell id="T_Order_r36_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r36">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r36_c1" value="workMinutes" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r36">
+        <mxCell id="T_Order_r36_c1" value="arrivedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r36">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r36_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r36">
+        <mxCell id="T_Order_r36_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r36">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r37" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4863,7 +4863,7 @@
         <mxCell id="T_Order_r37_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r37">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r37_c1" value="arrivalShiftMin" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r37">
+        <mxCell id="T_Order_r37_c1" value="workMinutes" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r37">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r37_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r37">
@@ -4875,7 +4875,7 @@
         <mxCell id="T_Order_r38_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r38">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r38_c1" value="workShiftMin" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r38">
+        <mxCell id="T_Order_r38_c1" value="arrivalShiftMin" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r38">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r38_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r38">
@@ -4887,10 +4887,10 @@
         <mxCell id="T_Order_r39_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r39">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r39_c1" value="arrivalDisputedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r39">
+        <mxCell id="T_Order_r39_c1" value="workShiftMin" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r39">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r39_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r39">
+        <mxCell id="T_Order_r39_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r39">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r40" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4899,10 +4899,10 @@
         <mxCell id="T_Order_r40_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r40">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r40_c1" value="arrivalDisputeConfirmed" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r40">
+        <mxCell id="T_Order_r40_c1" value="arrivalDisputedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r40">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r40_c2" value="BOOLEAN" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r40">
+        <mxCell id="T_Order_r40_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r40">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r41" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4911,10 +4911,10 @@
         <mxCell id="T_Order_r41_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r41">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r41_c1" value="createdAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r41">
+        <mxCell id="T_Order_r41_c1" value="arrivalDisputeConfirmed" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r41">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r41_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r41">
+        <mxCell id="T_Order_r41_c2" value="BOOLEAN" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r41">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r42" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
@@ -4923,10 +4923,22 @@
         <mxCell id="T_Order_r42_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r42">
           <mxGeometry x="0" width="34" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_Order_r42_c1" value="updatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r42">
+        <mxCell id="T_Order_r42_c1" value="createdAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r42">
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Order_r42_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r42">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_Order_r43" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Order">
+          <mxGeometry y="800" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_Order_r43_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r43">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_Order_r43_c1" value="updatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r43">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_Order_r43_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_Order_r43">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderPaymentAndTip" value="OrderPaymentAndTip" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
@@ -5629,7 +5641,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderStatusRequest" value="OrderStatusRequest" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="3156" width="310" height="404" as="geometry" />
+          <mxGeometry x="40" y="3174" width="310" height="404" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderStatusRequest_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderStatusRequest">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -5884,7 +5896,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderFollowUpMiss" value="OrderFollowUpMiss" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="3606" width="310" height="116" as="geometry" />
+          <mxGeometry x="40" y="3624" width="310" height="116" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderFollowUpMiss_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderFollowUpMiss">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -5947,7 +5959,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_UnservedOrderRequest" value="UnservedOrderRequest" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="396" y="3156" width="310" height="404" as="geometry" />
+          <mxGeometry x="396" y="3174" width="310" height="404" as="geometry" />
         </mxCell>
         <mxCell id="T_UnservedOrderRequest_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_UnservedOrderRequest">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -6202,7 +6214,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderScheduleChange" value="OrderScheduleChange" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="752" y="3156" width="310" height="368" as="geometry" />
+          <mxGeometry x="752" y="3174" width="310" height="368" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderScheduleChange_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderScheduleChange">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -6433,7 +6445,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderAssignmentLog" value="OrderAssignmentLog" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="752" y="3570" width="310" height="134" as="geometry" />
+          <mxGeometry x="752" y="3588" width="310" height="134" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderAssignmentLog_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderAssignmentLog">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -6508,7 +6520,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderExpenseClaim" value="OrderExpenseClaim" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1108" y="3156" width="310" height="332" as="geometry" />
+          <mxGeometry x="1108" y="3174" width="310" height="332" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderExpenseClaim_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderExpenseClaim">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -6715,7 +6727,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderOffer" value="OrderOffer" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1108" y="3534" width="310" height="170" as="geometry" />
+          <mxGeometry x="1108" y="3552" width="310" height="170" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderOffer_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderOffer">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -6814,7 +6826,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderStatusLog" value="OrderStatusLog" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1464" y="3156" width="310" height="278" as="geometry" />
+          <mxGeometry x="1464" y="3174" width="310" height="278" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderStatusLog_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderStatusLog">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -6985,7 +6997,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderCounselorLog" value="OrderCounselorLog" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1464" y="3480" width="310" height="170" as="geometry" />
+          <mxGeometry x="1464" y="3498" width="310" height="170" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderCounselorLog_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderCounselorLog">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7084,7 +7096,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderReassignment" value="OrderReassignment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1820" y="3156" width="310" height="260" as="geometry" />
+          <mxGeometry x="1820" y="3174" width="310" height="260" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderReassignment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderReassignment">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7243,7 +7255,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_ExtraChargeRequest" value="ExtraChargeRequest" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1820" y="3462" width="310" height="224" as="geometry" />
+          <mxGeometry x="1820" y="3480" width="310" height="224" as="geometry" />
         </mxCell>
         <mxCell id="T_ExtraChargeRequest_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_ExtraChargeRequest">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7378,7 +7390,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderTimeExtension" value="OrderTimeExtension" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="2176" y="3156" width="310" height="242" as="geometry" />
+          <mxGeometry x="2176" y="3174" width="310" height="242" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderTimeExtension_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderTimeExtension">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7525,7 +7537,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_ServiceRevision" value="ServiceRevision" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="2176" y="3444" width="310" height="224" as="geometry" />
+          <mxGeometry x="2176" y="3462" width="310" height="224" as="geometry" />
         </mxCell>
         <mxCell id="T_ServiceRevision_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_ServiceRevision">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7660,7 +7672,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_ManualPayment" value="ManualPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="3844" width="310" height="314" as="geometry" />
+          <mxGeometry x="40" y="3862" width="310" height="314" as="geometry" />
         </mxCell>
         <mxCell id="T_ManualPayment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_ManualPayment">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7855,7 +7867,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_WithdrawalRequest" value="WithdrawalRequest" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="396" y="3844" width="310" height="296" as="geometry" />
+          <mxGeometry x="396" y="3862" width="310" height="296" as="geometry" />
         </mxCell>
         <mxCell id="T_WithdrawalRequest_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_WithdrawalRequest">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8038,7 +8050,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_DueCashPayment" value="DueCashPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="752" y="3844" width="310" height="242" as="geometry" />
+          <mxGeometry x="752" y="3862" width="310" height="242" as="geometry" />
         </mxCell>
         <mxCell id="T_DueCashPayment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_DueCashPayment">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8185,7 +8197,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderAdvancePayment" value="OrderAdvancePayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1108" y="3844" width="310" height="170" as="geometry" />
+          <mxGeometry x="1108" y="3862" width="310" height="170" as="geometry" />
         </mxCell>
         <mxCell id="T_OrderAdvancePayment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_OrderAdvancePayment">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8284,7 +8296,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_DueReminder" value="DueReminder" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1464" y="3844" width="310" height="152" as="geometry" />
+          <mxGeometry x="1464" y="3862" width="310" height="152" as="geometry" />
         </mxCell>
         <mxCell id="T_DueReminder_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_DueReminder">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8371,7 +8383,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_WalletCredit" value="WalletCredit" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1820" y="3844" width="310" height="134" as="geometry" />
+          <mxGeometry x="1820" y="3862" width="310" height="134" as="geometry" />
         </mxCell>
         <mxCell id="T_WalletCredit_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_WalletCredit">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8446,7 +8458,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_PartnerReview" value="PartnerReview" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="4280" width="310" height="278" as="geometry" />
+          <mxGeometry x="40" y="4298" width="310" height="278" as="geometry" />
         </mxCell>
         <mxCell id="T_PartnerReview_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PartnerReview">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8617,7 +8629,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_CompanyReview" value="CompanyReview" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="396" y="4280" width="310" height="206" as="geometry" />
+          <mxGeometry x="396" y="4298" width="310" height="206" as="geometry" />
         </mxCell>
         <mxCell id="T_CompanyReview_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_CompanyReview">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8740,7 +8752,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_ClientRating" value="ClientRating" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="752" y="4280" width="310" height="170" as="geometry" />
+          <mxGeometry x="752" y="4298" width="310" height="170" as="geometry" />
         </mxCell>
         <mxCell id="T_ClientRating_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_ClientRating">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -8839,7 +8851,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Broadcast" value="Broadcast" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="4680" width="310" height="422" as="geometry" />
+          <mxGeometry x="40" y="4698" width="310" height="422" as="geometry" />
         </mxCell>
         <mxCell id="T_Broadcast_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Broadcast">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9106,7 +9118,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_DispatchSetting" value="DispatchSetting" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="396" y="4680" width="310" height="278" as="geometry" />
+          <mxGeometry x="396" y="4698" width="310" height="278" as="geometry" />
         </mxCell>
         <mxCell id="T_DispatchSetting_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_DispatchSetting">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9276,8 +9288,155 @@
         <mxCell id="T_DispatchSetting_r13_c2" value="TEXT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_DispatchSetting_r13">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
+        <mxCell id="T_PlatformSetting" value="PlatformSetting" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="752" y="4698" width="310" height="242" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="26" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r0_c0" value="PK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=1;" vertex="1" parent="T_PlatformSetting_r0">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r0_c1" value="id" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=5;" vertex="1" parent="T_PlatformSetting_r0">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r0_c2" value="TEXT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r0">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r1" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="44" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r1_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r1">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r1_c1" value="partnerOrderChargeEnabled" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r1">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r1_c2" value="BOOLEAN" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r1">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r2" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="62" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r2_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r2">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r2_c1" value="partnerOrderChargeRate" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r2">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r2_c2" value="DECIMAL(5,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r2">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r3" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="80" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r3_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r3">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r3_c1" value="platformOrderCommissionRate" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r3">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r3_c2" value="DECIMAL(5,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r3">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r4" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="98" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r4_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r4">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r4_c1" value="counselorPermissions" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r4">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r4_c2" value="JSONB" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r4">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r5" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="116" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r5_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r5">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r5_c1" value="bkashNumber" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r5">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r5_c2" value="VARCHAR(20)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r5">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r6" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="134" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r6_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r6">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r6_c1" value="partnerDueLimit" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r6">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r6_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r6">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r7" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="152" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r7_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r7">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r7_c1" value="orderConfirmNotice" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r7">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r7_c2" value="JSONB" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r7">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r8" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="170" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r8_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r8">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r8_c1" value="pricePendingAdvance" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r8">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r8_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r8">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r9" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="188" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r9_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r9">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r9_c1" value="pricePendingAdvanceMax" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r9">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r9_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r9">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r10" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="206" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r10_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r10">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r10_c1" value="updatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r10">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r10_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r10">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r11" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
+          <mxGeometry y="224" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r11_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r11">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r11_c1" value="updatedById" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r11">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_PlatformSetting_r11_c2" value="TEXT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r11">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
         <mxCell id="T_PartnerDispatchStats" value="PartnerDispatchStats" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="752" y="4680" width="310" height="224" as="geometry" />
+          <mxGeometry x="1108" y="4698" width="310" height="224" as="geometry" />
         </mxCell>
         <mxCell id="T_PartnerDispatchStats_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PartnerDispatchStats">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9412,7 +9571,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_LevelSetting" value="LevelSetting" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1108" y="4680" width="310" height="188" as="geometry" />
+          <mxGeometry x="1464" y="4698" width="310" height="188" as="geometry" />
         </mxCell>
         <mxCell id="T_LevelSetting_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_LevelSetting">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9522,119 +9681,8 @@
         <mxCell id="T_LevelSetting_r8_c2" value="TEXT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_LevelSetting_r8">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_PlatformSetting" value="PlatformSetting" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1464" y="4680" width="310" height="188" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="26" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r0_c0" value="PK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=1;" vertex="1" parent="T_PlatformSetting_r0">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r0_c1" value="id" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=5;" vertex="1" parent="T_PlatformSetting_r0">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r0_c2" value="TEXT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r0">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r1" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="44" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r1_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r1">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r1_c1" value="partnerOrderChargeEnabled" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r1">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r1_c2" value="BOOLEAN" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r1">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r2" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="62" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r2_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r2">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r2_c1" value="partnerOrderChargeRate" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r2">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r2_c2" value="DECIMAL(5,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r2">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r3" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="80" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r3_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r3">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r3_c1" value="platformOrderCommissionRate" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r3">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r3_c2" value="DECIMAL(5,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r3">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r4" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="98" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r4_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r4">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r4_c1" value="counselorPermissions" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r4">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r4_c2" value="JSONB" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r4">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r5" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="116" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r5_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r5">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r5_c1" value="bkashNumber" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r5">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r5_c2" value="VARCHAR(20)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r5">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r6" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="134" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r6_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r6">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r6_c1" value="partnerDueLimit" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r6">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r6_c2" value="INT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r6">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r7" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="152" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r7_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r7">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r7_c1" value="updatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r7">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r7_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r7">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r8" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_PlatformSetting">
-          <mxGeometry y="170" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r8_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r8">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r8_c1" value="updatedById" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r8">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_PlatformSetting_r8_c2" value="TEXT" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_PlatformSetting_r8">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
         <mxCell id="T_CompanyProfile" value="CompanyProfile" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1820" y="4680" width="310" height="170" as="geometry" />
+          <mxGeometry x="1820" y="4698" width="310" height="170" as="geometry" />
         </mxCell>
         <mxCell id="T_CompanyProfile_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_CompanyProfile">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9733,7 +9781,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_SitePage" value="SitePage" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="1820" y="4896" width="310" height="152" as="geometry" />
+          <mxGeometry x="1820" y="4914" width="310" height="152" as="geometry" />
         </mxCell>
         <mxCell id="T_SitePage_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_SitePage">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9820,7 +9868,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_Notification" value="Notification" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="2176" y="4680" width="310" height="170" as="geometry" />
+          <mxGeometry x="2176" y="4698" width="310" height="170" as="geometry" />
         </mxCell>
         <mxCell id="T_Notification_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_Notification">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -9919,7 +9967,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_WelcomeBanner" value="WelcomeBanner" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="2176" y="4896" width="310" height="134" as="geometry" />
+          <mxGeometry x="2176" y="4914" width="310" height="134" as="geometry" />
         </mxCell>
         <mxCell id="T_WelcomeBanner_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_WelcomeBanner">
           <mxGeometry y="26" width="310" height="18" as="geometry" />

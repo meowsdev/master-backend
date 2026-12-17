@@ -14,6 +14,8 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { advanceProblem } from '../order-advance-payment/advance-rules';
+import { readAdvanceLimits } from '../order-confirm-flow/order-confirm-flow.service';
 import { isOrderStaff } from '../auth/role-policy';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
@@ -38,12 +40,6 @@ export const MANUAL_PAYMENT_STATUS = {
 
 
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
-
-/** An advance may be paid from the moment a partner took the order until it is settled. */
-const ADVANCE_STATUSES: OrderStatus[] = [
-  OrderStatus.ACCEPTED,
-  OrderStatus.IN_PROGRESS,
-];
 
 /**
  * bKash Personal "send money", by hand (owner, 2026-12-11). There is no payment gateway yet, so every online
@@ -191,6 +187,8 @@ export class ManualPaymentService {
       where: { id: dto.orderId },
       select: {
         orderStatus: true,
+        isOnHold: true,
+        isPricePending: true,
         dueAmount: true,
         client: { select: { userId: true } },
         paymentAndTip: {
@@ -225,15 +223,14 @@ export class ManualPaymentService {
       return;
     }
 
-    if (!ADVANCE_STATUSES.includes(order.orderStatus)) {
-      throw new BadRequestException(
-        'An advance can be paid once a partner has accepted the order and before it is completed',
-      );
-    }
-    if (dto.amount > due)
-      throw new BadRequestException(
-        `${taka(due)} is left, you cannot send more than that.`,
-      );
+    // The same rule as an online advance (advance-rules.ts): payable from the moment the order is confirmed,
+    // never on one still waiting for a partner to be arranged, and an order with no price yet has the admin's limit.
+    const problem = advanceProblem(
+      { orderStatus: order.orderStatus, isOnHold: order.isOnHold, isPricePending: order.isPricePending, dueAmount: due },
+      dto.amount,
+      await readAdvanceLimits(this.prisma),
+    );
+    if (problem) throw new BadRequestException(problem);
   }
 
   /**

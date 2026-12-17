@@ -799,6 +799,8 @@ model Order {
   /// Placed where no partner serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
   /// nobody, its chat closed, in staff's Unserved list until staff assign a partner. Kept afterwards as a record.
   unservedAt              DateTime?
+  /// When the client agreed to the notice shown right after confirming (owner, 2026-12-17); null = not yet.
+  noticeAgreedAt          DateTime?
   /// Why it was paused; required when holding, cleared on resume.
   holdReason              String?       @db.VarChar(300)
   heldAt                  DateTime?
@@ -1672,6 +1674,16 @@ model PlatformSetting {
   /// stops them accepting; below it nothing changes. One partner's own PartnerProfile.dueLimit overrides it,
   /// and a company employee is never stopped by a due at all.
   partnerDueLimit             Int      @default(2400)
+  /// What the client is shown right after they confirm an order (owner, 2026-12-17): the advance offer and the
+  /// notice they agree to. Every word, point and switch of it, edited by an admin in Settings. Shape in
+  /// src/modules/order-confirm-flow/order-confirm-notice.ts; empty = the built-in English wording.
+  orderConfirmNotice          Json     @default("{}")
+  /// The advance suggested on an order whose price is not set yet (a custom job the partner prices after the
+  /// visit), in taka. The client may pay less or more, never more than pricePendingAdvanceMax.
+  pricePendingAdvance         Int      @default(300)
+  /// The most a client may pay in advance while the order still has no price, in taka. A guard against a typo:
+  /// with no bill yet there is nothing else to measure the amount against.
+  pricePendingAdvanceMax      Int      @default(3000)
   updatedAt                   DateTime @updatedAt
   updatedById                 String?
 }

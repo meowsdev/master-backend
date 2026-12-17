@@ -54,16 +54,62 @@ describe('OrderAdvancePaymentService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it.each(['PENDING', 'CANCELLED'])(
-    'refuses an advance on a %s order',
-    async (orderStatus) => {
-      const { service, gateway } = build({ orderStatus });
+  it('refuses an advance on a CANCELLED order', async () => {
+    const { service, gateway } = build({ orderStatus: 'CANCELLED' });
+    await expect(
+      service.pay('o1', { amount: 500, method: 'BKASH' }, CLIENT),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(gateway.charge).not.toHaveBeenCalled();
+  });
+
+  // Owner, 2026-12-17: paying early is what puts the job ahead of the queue, so it starts at the confirmation.
+  it('takes an advance on an order the client has just confirmed (PENDING)', async () => {
+    const { service, tx } = build({ orderStatus: 'PENDING' });
+    await expect(
+      service.pay('o1', { amount: 1000, method: 'BKASH' }, CLIENT),
+    ).resolves.toEqual({ advancePaid: 1000, dueAmount: 2700 });
+    expect(tx.order.updateMany).toHaveBeenCalled();
+  });
+
+  it('never takes money on an order still waiting for a partner to be arranged', async () => {
+    for (const order of [
+      { orderStatus: 'PENDING', isOnHold: true },
+      // Placed where no partner works: the same hold, with the day it happened.
+      { orderStatus: 'PENDING', isOnHold: true, unservedAt: new Date() },
+    ]) {
+      const { service, gateway, tx } = build(order);
       await expect(
         service.pay('o1', { amount: 500, method: 'BKASH' }, CLIENT),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(gateway.charge).not.toHaveBeenCalled();
-    },
-  );
+      expect(tx.order.updateMany).not.toHaveBeenCalled();
+    }
+  });
+
+  describe('an order whose price is not set yet', () => {
+    const pricePending = { orderStatus: 'PENDING', isPricePending: true, totalPrice: 0, dueAmount: 0 };
+
+    it('takes the advance and keeps the due at 0, never below it', async () => {
+      const { service, tx } = build(pricePending);
+      await expect(
+        service.pay('o1', { amount: 300, method: 'BKASH' }, CLIENT),
+      ).resolves.toEqual({ advancePaid: 300, dueAmount: 0 });
+      expect(tx.order.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // Not PAID: nothing is settled while the bill is unknown.
+          data: expect.objectContaining({ dueAmount: 0, paymentStatus: 'PARTIAL' }),
+        }),
+      );
+    });
+
+    it("refuses more than the admin's limit for an order with no price", async () => {
+      const { service, gateway } = build(pricePending);
+      await expect(
+        service.pay('o1', { amount: 99999, method: 'BKASH' }, CLIENT),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(gateway.charge).not.toHaveBeenCalled();
+    });
+  });
 
   it('refuses more than what is due and never charges', async () => {
     const { service, gateway } = build();

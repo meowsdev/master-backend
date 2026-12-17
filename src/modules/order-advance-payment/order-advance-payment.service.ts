@@ -17,14 +17,17 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentGateway } from '../order-completion/payment-gateway';
 import { PayAdvanceDto } from './dto/pay-advance.dto';
 import { creditOnlineMoney } from '../partner-wallet/wallet-ledger';
+import { advanceProblem } from './advance-rules';
+import { readAdvanceLimits } from '../order-confirm-flow/order-confirm-flow.service';
 import {
   ORDER_EVERYONE,
   OrderNotifierService,
 } from '../notifications/order-notifier.service';
 
 /**
- * When the client may still pay on an order: once a partner took the job, and on an order already marked
- * Complete that nevertheless still owes.
+ * When the client may still pay on an order: from the moment they confirm it (owner, 2026-12-17: paying early is
+ * what puts the job ahead of the queue), while a partner works on it, and on an order already marked Complete that
+ * nevertheless still owes.
  *
  * That last case exists because the admin's status box used to complete an order without taking the client's
  * payment, leaving a bill nobody could settle: the client's due card refused it and so did this service. It is
@@ -32,16 +35,15 @@ import {
  * still be payable. It opens nothing new: a properly completed order owes 0, and a payment must be at least ৳1
  * and never more than the due, so there is nothing to pay on one.
  *
- * A PENDING order is still not payable: nobody is on the job yet.
+ * An order nobody has been found for (staff's Unassigned, or Unserved where no partner works) is never payable,
+ * whatever its status: that is checked with the rest in advance-rules.ts.
  */
 const PAYABLE_STATUSES: OrderStatus[] = [
+  OrderStatus.PENDING,
   OrderStatus.ACCEPTED,
   OrderStatus.IN_PROGRESS,
   OrderStatus.COMPLETED,
 ];
-
-const NOT_PAYABLE_MESSAGE =
-  'This order cannot be paid for right now: it is payable once a partner has accepted it, and until the bill is settled';
 
 @Injectable()
 export class OrderAdvancePaymentService {
@@ -65,6 +67,8 @@ export class OrderAdvancePaymentService {
       select: {
         id: true,
         orderStatus: true,
+        isOnHold: true,
+        isPricePending: true,
         totalPrice: true,
         dueAmount: true,
         advancePaid: true,
@@ -75,15 +79,12 @@ export class OrderAdvancePaymentService {
     if (!order) throw new NotFoundException('Order not found');
     if (order.client.userId !== actor.id)
       throw new ForbiddenException('Only the client of this order can pay');
-    if (!PAYABLE_STATUSES.includes(order.orderStatus)) {
-      throw new BadRequestException(NOT_PAYABLE_MESSAGE);
-    }
-
-    const due = Number(order.dueAmount);
-    if (dto.amount > due)
-      throw new BadRequestException(
-        `The amount cannot be more than what is due (${due})`,
-      );
+    const problem = advanceProblem(
+      { ...order, dueAmount: Number(order.dueAmount) },
+      dto.amount,
+      await readAdvanceLimits(this.prisma),
+    );
+    if (problem) throw new BadRequestException(problem);
 
     const result = await this.gateway.charge({
       method: dto.method,
@@ -116,6 +117,8 @@ export class OrderAdvancePaymentService {
       select: {
         id: true,
         orderStatus: true,
+        isOnHold: true,
+        isPricePending: true,
         totalPrice: true,
         dueAmount: true,
         advancePaid: true,
@@ -124,14 +127,12 @@ export class OrderAdvancePaymentService {
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (!PAYABLE_STATUSES.includes(order.orderStatus)) {
-      throw new BadRequestException(NOT_PAYABLE_MESSAGE);
-    }
-    if (amount > Number(order.dueAmount)) {
-      throw new BadRequestException(
-        `The amount cannot be more than what is due (${Number(order.dueAmount)})`,
-      );
-    }
+    const problem = advanceProblem(
+      { ...order, dueAmount: Number(order.dueAmount) },
+      amount,
+      await readAdvanceLimits(this.prisma),
+    );
+    if (problem) throw new BadRequestException(problem);
     return this.applyAdvance(
       order,
       amount,
@@ -150,6 +151,8 @@ export class OrderAdvancePaymentService {
       dueAmount: unknown;
       advancePaid: unknown;
       partnerId?: string | null;
+      /** No price yet: the advance is kept, and the due stays 0 until a quote is accepted. */
+      isPricePending?: boolean | null;
     },
     payAmount: number,
     method: PaymentMode,
@@ -158,7 +161,13 @@ export class OrderAdvancePaymentService {
   ) {
     const orderId = order.id;
     const due = Number(order.dueAmount);
-    const remaining = Number((due - payAmount).toFixed(2));
+    /*
+     * An order whose price is not set yet owes 0 until the partner's quote is accepted, and the advance is still
+     * taken (owner, 2026-12-17). The due stays 0 rather than going below it; acceptedQuotePrices and the Work
+     * Complete settlement both take advancePaid off the bill once there is one, so the money is never lost.
+     */
+    const remaining = Number(Math.max(0, due - payAmount).toFixed(2));
+    const isFullyPaid = remaining === 0 && !order.isPricePending;
     const paid = await this.prisma.$transaction(async (tx) => {
       // Matching the due we read makes two simultaneous payments (or a payment during completion) conflict
       // instead of both succeeding against the same balance.
@@ -171,8 +180,7 @@ export class OrderAdvancePaymentService {
         data: {
           advancePaid: { increment: payAmount },
           dueAmount: remaining,
-          paymentStatus:
-            remaining === 0 ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+          paymentStatus: isFullyPaid ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
         },
       });
       if (updated.count === 0)
@@ -217,7 +225,7 @@ export class OrderAdvancePaymentService {
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
       text: `The client paid ৳${payAmount}`,
-      body: remaining > 0 ? `৳${remaining} left` : 'The whole bill is paid.',
+      body: order.isPricePending ? 'Paid in advance, before the price is set.' : remaining > 0 ? `৳${remaining} left` : 'The whole bill is paid.',
       ...(exceptUserId ? { exceptUserId } : {}),
     });
     return paid;
