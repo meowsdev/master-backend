@@ -8,9 +8,10 @@ import { Auth } from '../auth/decorators/auth.decorator';
 
 @ApiTags('Partner service areas')
 @Auth()
-// A client applying to be a partner on the same number chooses their areas in the KYC too (they need a partner
-// side for that, which POST /partner-kyc/apply gives; without one the service answers 404).
-@Roles(UserRole.PARTNER, UserRole.CLIENT)
+// A client or specialist applying to be a partner on the same number chooses their areas in the KYC too (they need
+// a partner side for that, which POST /partner-kyc/apply gives; without one the service answers 404). A specialist
+// may apply as well (owner, 2026-12-17), and was answered 403 here while filling in step 3.
+@Roles(UserRole.PARTNER, UserRole.CLIENT, UserRole.SPECIALIST)
 @Controller('partners/me/service-areas')
 export class PartnerServiceAreasController {
   constructor(private readonly areas: PartnerServiceAreasService) {}
