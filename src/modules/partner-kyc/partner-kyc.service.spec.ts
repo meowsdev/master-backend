@@ -183,6 +183,25 @@ describe('sending the verification', () => {
     });
   });
 
+  it('tells the office a verification is waiting, naming who sent it and where they come from', async () => {
+    const { prisma } = build();
+    const notifications = { notify: jest.fn().mockResolvedValue(undefined) };
+    // Who sent it, then who in the office may answer it.
+    (prisma.user as Record<string, jest.Mock>).findUnique = jest
+      .fn()
+      .mockResolvedValue({ name: 'Rahim', mobileNumber: '+8801700000000', role: 'SPECIALIST' });
+    (prisma.user as Record<string, jest.Mock>).findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'admin-1', role: 'ADMIN' }, { id: 'counselor-1', role: 'COUNSELOR' }]);
+    const service = new PartnerKycService(prisma as never, { isValidLocation: () => true } as never, { current: async () => ({ version: 1 }) } as never, notifications as never);
+    await service.submitMine(USER, form);
+    expect(notifications.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'admin-1', type: 'KYC', title: 'New verification request: Rahim (Specialist)' }),
+    );
+    // Counselors answer verifications too, so they hear about it as well.
+    expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'counselor-1' }));
+  });
+
   it('never overwrites a name, an area or an address the partner already has', async () => {
     const { service, prisma } = build();
     prisma.partnerProfile.findUnique.mockResolvedValue({

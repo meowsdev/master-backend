@@ -128,10 +128,16 @@ export class SupportChatService {
         // Both conditions must hold. (They used to be two `OR` keys in one object, so a search replaced the partners
         // list's own condition and found clients too.)
         AND: [
-          // The partners list also has clients who sent a verification to become a partner (they stay clients
-          // until approved), so an admin finds every request in one place.
+          // The partners list also has everyone who sent a verification to become a partner but is not one yet: a
+          // client, and a specialist who is switching over (owner, 2026-12-17: a specialist's request was counted by
+          // the chip but never listed, so nobody could approve it). They keep their own role until they switch.
           isPartners
-            ? { OR: [{ role: { in: ROLES_BY_DIRECTORY[role] } }, { role: UserRole.CLIENT, partnerProfile: { kyc: KYC_REQUEST } }] }
+            ? {
+                OR: [
+                  { role: { in: ROLES_BY_DIRECTORY[role] } },
+                  { role: { in: [UserRole.CLIENT, UserRole.SPECIALIST] }, partnerProfile: { kyc: KYC_REQUEST } },
+                ],
+              }
             : { role: { in: ROLES_BY_DIRECTORY[role] } },
           ...(term
             ? [

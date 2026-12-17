@@ -3,9 +3,12 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
+import { NotificationsService } from '../notifications/notifications.service';
 import { KycStatus, Prisma, ServiceKind, UserRole } from '@prisma/client';
 import { existsSync } from 'fs';
 import { join } from 'path';
@@ -31,6 +34,13 @@ import {
   kycFileOwner,
   normalizeBdMobile,
 } from './kyc-rules';
+
+/** How the person who sent a verification is named in the office's bell line. */
+const ROLE_WORD: Record<string, string> = {
+  [UserRole.CLIENT]: 'Client',
+  [UserRole.SPECIALIST]: 'Specialist',
+  [UserRole.PARTNER]: 'Partner',
+};
 
 /** Staff who may look at a partner's KYC (their NID and family numbers). Only an ADMIN approves or rejects. */
 const KYC_VIEWER_ROLES: string[] = [UserRole.ADMIN, UserRole.MANAGER];
@@ -81,11 +91,47 @@ function cleanLinks(links: string[] | undefined): string[] {
 
 @Injectable()
 export class PartnerKycService {
+  private readonly logger = new Logger(PartnerKycService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly locations: LocationsService,
     private readonly terms: PartnerTermsService,
+    // Optional so the service can be built without it (unit tests); a missing bell never blocks a verification.
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
+
+  /**
+   * A verification was sent: the office hears about it (owner, 2026-12-17). It reaches everyone who may answer it —
+   * admins and counselors — in their bell, so a request that came in while they were away is still waiting there.
+   * Best effort: it runs after the form is saved, and a failure here never loses the verification.
+   */
+  private async tellStaffAboutRequest(userId: string) {
+    if (!this.notifications) return;
+    try {
+      const [member, staff] = await Promise.all([
+        this.prisma.user.findUnique({ where: { id: userId }, select: { name: true, mobileNumber: true, role: true } }),
+        this.prisma.user.findMany({
+          where: { role: { in: [UserRole.ADMIN, UserRole.COUNSELOR] }, status: 'ACTIVE' },
+          select: { id: true, role: true },
+        }),
+      ]);
+      if (!member) return;
+      // "Rahim (Specialist)" or just the number, so staff know at once who is waiting and where they come from.
+      const who = [member.name?.trim() || member.mobileNumber, ROLE_WORD[member.role] ? `(${ROLE_WORD[member.role]})` : null].filter(Boolean).join(' ');
+      for (const person of staff) {
+        if (person.role === UserRole.COUNSELOR && !counselorMay(person.role, 'canReviewKyc')) continue;
+        await this.notifications.notify({
+          userId: person.id,
+          type: 'KYC',
+          title: `New verification request: ${who}`,
+          body: 'Open the partners list and tap the "Verification request" chip to approve or reject it.',
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`Verification request alert not sent: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   private async partnerOf(userId: string) {
     const partner = await this.prisma.partnerProfile.findUnique({
@@ -240,6 +286,7 @@ export class PartnerKycService {
           ]
         : []),
     ]);
+    await this.tellStaffAboutRequest(userId);
     return this.findMine(userId);
   }
 

@@ -65,7 +65,7 @@ describe('SupportChatService', () => {
     await expect(service.openThreadForStaff({ id: 'u', role: 'CLIENT' }, 'x')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it("shows each partner's verification, and clients who sent one, in the partners list", async () => {
+  it("shows each partner's verification, and clients and specialists who sent one, in the partners list", async () => {
     const { service, prisma } = build();
     const sentAt = new Date('2026-11-30T10:00:00Z');
     const findMany = jest.fn().mockResolvedValue([
@@ -74,13 +74,18 @@ describe('SupportChatService', () => {
       { id: 'p3', role: 'PARTNER', partnerProfile: { kyc: { status: 'PENDING', submittedAt: null } }, supportThread: null },
       { id: 'p4', role: 'PARTNER', partnerProfile: null, supportThread: null },
       { id: 'p5', role: 'PARTNER', partnerProfile: { kyc: { status: 'REJECTED', submittedAt: sentAt } }, supportThread: null },
+      // A specialist switching over: still a specialist, their request belongs in this list (owner, 2026-12-17).
+      { id: 's1', role: 'SPECIALIST', partnerProfile: { kyc: { status: 'PENDING', submittedAt: sentAt } }, supportThread: null },
     ]);
     (prisma.user as Record<string, jest.Mock>).findMany = findMany;
     const rows = await service.listDirectory({ id: 'a', role: 'ADMIN' }, 'PARTNER');
-    expect(rows.map((row) => (row as { kycStatus?: string }).kycStatus)).toEqual(['APPROVED', 'REQUEST', 'NOT_SENT', 'NOT_SENT', 'REJECTED']);
+    expect(rows.map((row) => (row as { kycStatus?: string }).kycStatus)).toEqual(['APPROVED', 'REQUEST', 'NOT_SENT', 'NOT_SENT', 'REJECTED', 'REQUEST']);
     expect(rows[0]).not.toHaveProperty('partnerProfile');
     const where = (findMany.mock.calls[0] as [{ where: { AND: { OR?: unknown[] }[] } }])[0].where;
-    expect(where.AND[0].OR).toContainEqual({ role: 'CLIENT', partnerProfile: { kyc: { status: 'PENDING', submittedAt: { not: null } } } });
+    expect(where.AND[0].OR).toContainEqual({
+      role: { in: ['CLIENT', 'SPECIALIST'] },
+      partnerProfile: { kyc: { status: 'PENDING', submittedAt: { not: null } } },
+    });
   });
 
   it('keeps the partners list to partners (and requests) when searching, so a client number is not listed there', async () => {
