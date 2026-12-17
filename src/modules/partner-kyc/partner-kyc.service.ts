@@ -16,9 +16,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { phoneLookupVariants } from '../../common/phone';
 import { LocationsService } from '../locations/locations.service';
 import { PartnerTermsService } from '../partner-terms/partner-terms.service';
+import { draftKycFields, draftPartnerFields } from './kyc-draft';
 import {
   AdminVerifyPartnerKycDto,
   ReviewPartnerKycDto,
+  SaveKycDraftDto,
   SubmitPartnerKycDto,
 } from './dto/partner-kyc.dto';
 
@@ -228,6 +230,38 @@ export class PartnerKycService {
       // fixed, and only the office can move it.
       update: existing?.kyc?.status === KycStatus.APPROVED ? {} : { kind },
     });
+    return this.findMine(userId);
+  }
+
+  /**
+   * Saves the form half way (owner, 2026-12-17): a step's Save button keeps what is typed so far, so the applicant
+   * can stop and carry on later from the next step. Nothing is checked and nothing is sent: the row keeps
+   * `submittedAt` null, which is what keeps it out of the office's review list, and every rule is applied when the
+   * form is actually sent. An approved verification is locked, as everywhere else.
+   */
+  async saveDraft(userId: string, dto: SaveKycDraftDto) {
+    const partner = await this.partnerOf(userId);
+    if (partner.kyc?.status === KycStatus.APPROVED)
+      throw new ConflictException(
+        'Your verification is approved. Contact support to change it.',
+      );
+    const kycFields = draftKycFields(dto);
+    const partnerFields = draftPartnerFields(dto);
+    await this.prisma.$transaction([
+      this.prisma.partnerKyc.upsert({
+        where: { partnerId: partner.id },
+        create: {
+          ...(kycFields as Prisma.PartnerKycUncheckedCreateInput),
+          partnerId: partner.id,
+          contactPhone: partner.user.mobileNumber,
+        },
+        update: kycFields,
+      }),
+      this.prisma.partnerProfile.update({
+        where: { id: partner.id },
+        data: partnerFields,
+      }),
+    ]);
     return this.findMine(userId);
   }
 

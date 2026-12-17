@@ -137,6 +137,40 @@ describe('form checks', () => {
   });
 });
 
+describe('saving the form half way', () => {
+  const draft = { fullName: ' Rahim ', postCode: '1207', nidNumber: '12 3456' };
+
+  it('keeps what is typed and does not send it for review', async () => {
+    const { service, prisma } = build();
+    (prisma.partnerProfile as Record<string, jest.Mock>).update = jest.fn();
+    await service.saveDraft(USER, draft);
+    const [[call]] = (prisma.partnerKyc.upsert as jest.Mock).mock.calls as [
+      [{ update: Record<string, unknown> }],
+    ];
+    expect(call.update).toMatchObject({ fullName: 'Rahim', nidNumber: '123456' });
+    // Never sent: `submittedAt` is what keeps a draft out of the office's list.
+    expect(call.update).not.toHaveProperty('submittedAt');
+    expect(call.update).not.toHaveProperty('status');
+  });
+
+  it('leaves out what the step did not send, so an earlier step is not wiped', async () => {
+    const { service, prisma } = build();
+    (prisma.partnerProfile as Record<string, jest.Mock>).update = jest.fn();
+    await service.saveDraft(USER, { postCode: '1207' });
+    const [[call]] = (prisma.partnerKyc.upsert as jest.Mock).mock.calls as [
+      [{ update: Record<string, unknown> }],
+    ];
+    expect(call.update).toEqual({ postCode: '1207' });
+  });
+
+  it('refuses once the verification is approved', async () => {
+    const { service } = build({ status: 'APPROVED' });
+    await expect(service.saveDraft(USER, draft)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+});
+
 function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
   const prisma = {
     partnerProfile: {

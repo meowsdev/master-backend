@@ -27,6 +27,7 @@ import {
   AdminVerifyPartnerKycDto,
   ApplyAsPartnerDto,
   ReviewPartnerKycDto,
+  SaveKycDraftDto,
   SubmitPartnerKycDto,
 } from './dto/partner-kyc.dto';
 
@@ -107,6 +108,16 @@ export class PartnerKycController {
   uploadDocument(@UploadedFile() file?: { filename: string }) {
     if (!file) throw new BadRequestException('Choose a picture');
     return { key: file.filename };
+  }
+
+  @Patch('me/draft')
+  @Roles(UserRole.PARTNER, UserRole.CLIENT, UserRole.SPECIALIST)
+  @ApiOperation({
+    summary:
+      'PARTNER: save the verification form half way (one step at a time). Nothing is sent for review; the rules are checked when it is sent.',
+  })
+  saveDraft(@Req() req: AuthenticatedRequest, @Body() dto: SaveKycDraftDto) {
+    return this.kyc.saveDraft(req.user.id, dto);
   }
 
   @Put('me')

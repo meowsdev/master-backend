@@ -153,6 +153,130 @@ export class SubmitPartnerKycDto {
   emergencyContacts!: EmergencyContactDto[];
 }
 
+/** A family contact as it stands in a draft: anything may still be missing. */
+export class DraftEmergencyContactDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) name?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  relation?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  phone?: string;
+}
+
+/*
+ * A step of the form, saved half way (owner, 2026-12-17). Every field is optional and only its size is checked:
+ * a draft may be incomplete or wrong, and the real rules are applied when the form is SENT (PUT /partner-kyc/me).
+ * A field left out keeps whatever was saved before it.
+ */
+export class SaveKycDraftDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  fullName?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  fatherName?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  motherName?: string;
+  @ApiPropertyOptional({ enum: ['MALE', 'FEMALE', 'OTHER', ''] })
+  @IsOptional()
+  @IsIn(['MALE', 'FEMALE', 'OTHER', ''])
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | '';
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(4)
+  postCode?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  districtId?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  upazilaId?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  addressDetail?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  nidNumber?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  tradeLicenseNo?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  nidFrontKey?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  nidBackKey?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  selfieKey?: string;
+  @ApiPropertyOptional({ maxLength: 600 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  bio?: string;
+  @ApiPropertyOptional({ minimum: 0, maximum: 60 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  experienceYears?: number;
+  @ApiPropertyOptional({ type: [String], maxItems: 6 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  portfolioLinks?: string[];
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  cvLink?: string;
+  @ApiPropertyOptional({ maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  cvFileKey?: string;
+  /** Half-written family numbers are kept as they are typed; they are checked when the form is sent. */
+  @ApiPropertyOptional({ type: [DraftEmergencyContactDto], maxItems: 3 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ValidateNested({ each: true })
+  @Type(() => DraftEmergencyContactDto)
+  emergencyContacts?: DraftEmergencyContactDto[];
+}
+
 /** Admin's decision. A rejection needs a reason the partner can act on. */
 export class ReviewPartnerKycDto {
   @ApiProperty({ enum: ['APPROVED', 'REJECTED'] })
