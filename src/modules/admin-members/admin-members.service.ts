@@ -572,6 +572,8 @@ export class AdminMembersService {
         partnerOrderChargePercent(globalOwnOrderCharge),
       // A negative wallet is what the partner owes the platform.
       dueAmount: Number(walletBalance) < 0 ? -Number(walletBalance) : 0,
+      // The wallet itself, as staff see it in the panel's header: below zero is a due, above it is their money.
+      walletBalance: Number(walletBalance),
       // How much they may owe and still accept work: their own limit, or the one everyone shares.
       dueLimit: rest.dueLimit ?? globalDueLimit,
       dueLimitIsCustom: rest.dueLimit !== null,

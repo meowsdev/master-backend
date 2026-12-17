@@ -163,7 +163,8 @@ export class SupportChatService {
           select: {
             kyc: { select: { status: true, submittedAt: true } },
             isCompanyEmployee: true,
-            ...(isPartners ? { serviceAreas: { select: { districtId: true, upazilaId: true } } } : {}),
+            // Staff see each partner's money in the list (owner, 2026-12-17); a negative wallet is their due.
+            ...(isPartners ? { walletBalance: true, serviceAreas: { select: { districtId: true, upazilaId: true } } } : {}),
           },
         },
         supportThread: {
@@ -207,6 +208,8 @@ export class SupportChatService {
                 kycSubmittedAt: partnerProfile?.kyc?.submittedAt ?? null,
                 // Staff see a "Permanent" tag on company employees (owner, 2026-12-09); clients never get this list.
                 isCompanyEmployee: partnerProfile?.isCompanyEmployee ?? false,
+                // Their wallet: below zero is what they owe the platform. Only staff ever get this list.
+                walletBalance: Number((partnerProfile as { walletBalance?: unknown } | null)?.walletBalance ?? 0),
                 serviceAreas: (partnerProfile as { serviceAreas?: { districtId: number; upazilaId: number }[] } | null)?.serviceAreas ?? [],
               }
             : {}),
