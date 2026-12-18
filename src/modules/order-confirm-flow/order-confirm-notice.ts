@@ -1,57 +1,58 @@
 /*
  * What a client is shown about a placed order (owner, 2026-12-17): the notice they agree to the moment they confirm
- * it, and the offer to pay now that greets them while the order is running. Every word of both is an
- * admin's to change (Settings > After an order is confirmed), so nothing here is written into a screen.
+ * it, and the offer to pay now that greets them while the order is running.
  *
- * It is stored as one JSON value (PlatformSetting.orderConfirmNotice). An empty or half-written value falls back to
- * the wording below, field by field, so the screens are never blank and an older row keeps working.
+ * Only two things here are an admin's to change (owner, 2026-12-18): the notice's `points` and the advance panel's
+ * `benefits`. Every heading, first line and button label is fixed, written once below and never editable — they say
+ * the same thing on every order, so a screen to retype them was only a way to get them wrong. A value saved for one
+ * of them before this rule is ignored, not deleted.
+ *
+ * It is stored as one JSON value (PlatformSetting.orderConfirmNotice).
  */
 
 export interface OrderConfirmNotice {
-  /** Off: the client sees neither the notice nor the offer to pay (the order itself is untouched). */
+  /** Off: the client sees neither the notice nor the offer to pay (the order itself is untouched). An admin's switch. */
   isOn: boolean;
-  /** The offer to pay now, shown once a visit while the order is running. */
+  /** Fixed. The offer to pay now, shown once a visit while the order is running. */
   advanceTitle: string;
+  /** Fixed. */
   advanceLead: string;
-  /** What they get for paying early, one line each. */
+  /** An admin's: what they get for paying early, one line each. */
   benefits: string[];
+  /** Fixed. */
   payLabel: string;
+  /** Fixed. */
   skipLabel: string;
-  /** The notice panel, opened the moment the order is confirmed. */
+  /** Fixed. The notice panel, opened the moment the order is confirmed. */
   noticeTitle: string;
+  /** Fixed. */
   noticeLead: string;
-  /** The points they are agreeing to, one line each. */
+  /** An admin's: the points they are agreeing to, one line each. */
   points: string[];
+  /** Fixed. */
   agreeLabel: string;
 }
 
 export const DEFAULT_ORDER_CONFIRM_NOTICE: OrderConfirmNotice = {
   isOn: true,
-  advanceTitle: 'Pay a little in advance',
-  advanceLead:
-    'Your order is running. Paying for it online now, before the work is done, gets you our special support while it goes on.',
+  advanceTitle: 'Pay in advance',
+  // Every line here is kept to about seven words (owner, 2026-12-18): short reads better and looks better.
+  advanceLead: 'Pay online now and get our special support.',
   benefits: [
     'A counselor looks after your order first',
-    'Special support for as long as the work goes on',
-    'Whatever you pay now is taken off the final bill',
+    'Special support until the work is done',
+    'What you pay comes off the bill',
   ],
   payLabel: 'Pay now',
   skipLabel: 'Skip for now',
-  noticeTitle: 'Please read this before we start',
-  noticeLead:
-    'Your order is confirmed. One thing to know about how the work is priced:',
+  noticeTitle: 'Before we start',
+  noticeLead: 'Your order is confirmed. About the price:',
   points: [
-    'The price may go up or down once our partner has seen the work at your place.',
-    'How long the work takes, and how much of it is needed, may change as well.',
-    'Any change is shown to you in the order chat, and the work goes on only after you accept it.',
+    'The price may change after the visit.',
+    'The time and work needed may change too.',
+    'Any change needs your yes in the chat.',
   ],
   agreeLabel: 'I understand and agree',
-};
-
-/** One line of the admin's text, cleaned: never longer than the column allows, never only spaces. */
-const line = (value: unknown, fallback: string, max = 300): string => {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return text ? text.slice(0, max) : fallback;
 };
 
 /** A list of points as the admin wrote them: empty lines dropped, at most 12, each at most 300 characters. */
@@ -75,14 +76,15 @@ export function toOrderConfirmNotice(value: unknown): OrderConfirmNotice {
   return {
     // Only an explicit false switches it off, so a half-written value still shows the panels.
     isOn: stored.isOn !== false,
-    advanceTitle: line(stored.advanceTitle, fallback.advanceTitle, 80),
-    advanceLead: line(stored.advanceLead, fallback.advanceLead),
+    // The two an admin writes. Everything else is the fixed wording above, whatever an older row holds.
     benefits: lines(stored.benefits, fallback.benefits),
-    payLabel: line(stored.payLabel, fallback.payLabel, 40),
-    skipLabel: line(stored.skipLabel, fallback.skipLabel, 40),
-    noticeTitle: line(stored.noticeTitle, fallback.noticeTitle, 80),
-    noticeLead: line(stored.noticeLead, fallback.noticeLead),
     points: lines(stored.points, fallback.points),
-    agreeLabel: line(stored.agreeLabel, fallback.agreeLabel, 40),
+    advanceTitle: fallback.advanceTitle,
+    advanceLead: fallback.advanceLead,
+    payLabel: fallback.payLabel,
+    skipLabel: fallback.skipLabel,
+    noticeTitle: fallback.noticeTitle,
+    noticeLead: fallback.noticeLead,
+    agreeLabel: fallback.agreeLabel,
   };
 }

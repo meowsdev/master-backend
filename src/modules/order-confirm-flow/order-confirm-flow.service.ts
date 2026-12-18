@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -16,7 +15,12 @@ import { SaveOrderConfirmNoticeDto } from './dto/order-confirm-flow.dto';
 
 const SETTINGS_ID = 'default';
 
-/** The two amounts an admin sets for an order with no price yet, with the defaults an empty settings row means. */
+/*
+ * The two amounts for an order with no price yet. Fixed, not an admin's to set (owner, 2026-12-18): a custom job
+ * whose price the partner has not fixed yet is asked for 300 taka, and 3000 is the most that may go in before there
+ * is a bill to measure it against. Once the price is fixed, and for every package, the bill itself is the amount
+ * asked for and the ceiling (see `offer`), and the client may change it to anything up to that.
+ */
 export const DEFAULT_PRICE_PENDING_ADVANCE = 300;
 export const DEFAULT_PRICE_PENDING_ADVANCE_MAX = 3000;
 
@@ -84,39 +88,33 @@ export class OrderConfirmFlowService {
     return toOrderConfirmNotice(row?.orderConfirmNotice);
   }
 
-  /** ADMIN: the words of both panels, and the two amounts for an order with no price yet. */
+  /*
+   * ADMIN: what the panels say. The two amounts are still answered, so nothing that reads this breaks, but they are
+   * the fixed figures above and no longer come from the row (owner, 2026-12-18).
+   */
   async settings() {
     const row = await this.prisma.platformSetting.findUnique({
       where: { id: SETTINGS_ID },
-      select: {
-        orderConfirmNotice: true,
-        pricePendingAdvance: true,
-        pricePendingAdvanceMax: true,
-      },
+      select: { orderConfirmNotice: true },
     });
     return {
       notice: toOrderConfirmNotice(row?.orderConfirmNotice),
-      pricePendingAdvance:
-        row?.pricePendingAdvance ?? DEFAULT_PRICE_PENDING_ADVANCE,
-      pricePendingAdvanceMax:
-        row?.pricePendingAdvanceMax ?? DEFAULT_PRICE_PENDING_ADVANCE_MAX,
+      pricePendingAdvance: DEFAULT_PRICE_PENDING_ADVANCE,
+      pricePendingAdvanceMax: DEFAULT_PRICE_PENDING_ADVANCE_MAX,
     };
   }
 
-  /** ADMIN: save them. What is sent is cleaned first, so a stored value is always whole. */
+  /*
+   * ADMIN: save them. Only the switch, the points and the benefits are kept; headings, first lines, button labels
+   * and the two amounts are fixed, so whatever is sent for them is ignored rather than refused (an older client
+   * still sending the whole shape keeps working).
+   */
   async saveSettings(dto: SaveOrderConfirmNoticeDto, adminId: string) {
     const notice = toOrderConfirmNotice(dto.notice);
-    const suggested = dto.pricePendingAdvance ?? DEFAULT_PRICE_PENDING_ADVANCE;
-    const most =
-      dto.pricePendingAdvanceMax ?? DEFAULT_PRICE_PENDING_ADVANCE_MAX;
-    if (suggested > most)
-      throw new BadRequestException(
-        'The advance asked for cannot be more than the most a client may pay',
-      );
     const data = {
       orderConfirmNotice: notice as unknown as object,
-      pricePendingAdvance: suggested,
-      pricePendingAdvanceMax: most,
+      pricePendingAdvance: DEFAULT_PRICE_PENDING_ADVANCE,
+      pricePendingAdvanceMax: DEFAULT_PRICE_PENDING_ADVANCE_MAX,
       updatedById: adminId,
     };
     await this.prisma.platformSetting.upsert({

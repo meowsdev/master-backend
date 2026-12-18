@@ -66,21 +66,46 @@ describe("the admin's wording", () => {
     expect(toOrderConfirmNotice({ points: [] }).points).toEqual(
       DEFAULT_ORDER_CONFIRM_NOTICE.points,
     );
-    expect(toOrderConfirmNotice({ noticeTitle: '   ' }).noticeTitle).toBe(
-      DEFAULT_ORDER_CONFIRM_NOTICE.noticeTitle,
+    expect(toOrderConfirmNotice({ benefits: [] }).benefits).toEqual(
+      DEFAULT_ORDER_CONFIRM_NOTICE.benefits,
     );
   });
 
-  it('keeps what the admin wrote, drops empty lines and stays switched on unless it is turned off', () => {
+  it('keeps the points and benefits an admin wrote, dropping empty lines', () => {
+    const saved = toOrderConfirmNotice({
+      points: ['One', '  ', 'Two'],
+      benefits: ['First', '', 'Second'],
+    });
+    expect(saved.points).toEqual(['One', 'Two']);
+    expect(saved.benefits).toEqual(['First', 'Second']);
+  });
+
+  it('stays switched on unless it is turned off', () => {
+    expect(toOrderConfirmNotice({ isOn: false }).isOn).toBe(false);
+    expect(toOrderConfirmNotice({ isOn: 'yes' }).isOn).toBe(true);
+  });
+
+  /*
+   * Headings, first lines and button labels are fixed (owner, 2026-12-18): a value saved for one of them, whether
+   * written before the rule or sent by an older client, is ignored rather than shown.
+   */
+  it('ignores anything saved for the fixed wording', () => {
     const saved = toOrderConfirmNotice({
       noticeTitle: ' Read this ',
-      points: ['One', '  ', 'Two'],
-      isOn: false,
+      noticeLead: 'Something else',
+      agreeLabel: 'OK',
+      advanceTitle: 'Pay up',
+      advanceLead: 'Pay now please',
+      payLabel: 'Go',
+      skipLabel: 'No',
     });
-    expect(saved.noticeTitle).toBe('Read this');
-    expect(saved.points).toEqual(['One', 'Two']);
-    expect(saved.isOn).toBe(false);
-    expect(toOrderConfirmNotice({ isOn: 'yes' }).isOn).toBe(true);
+    expect(saved.noticeTitle).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.noticeTitle);
+    expect(saved.noticeLead).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.noticeLead);
+    expect(saved.agreeLabel).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.agreeLabel);
+    expect(saved.advanceTitle).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.advanceTitle);
+    expect(saved.advanceLead).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.advanceLead);
+    expect(saved.payLabel).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.payLabel);
+    expect(saved.skipLabel).toBe(DEFAULT_ORDER_CONFIRM_NOTICE.skipLabel);
   });
 });
 
