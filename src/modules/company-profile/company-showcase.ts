@@ -119,24 +119,14 @@ export interface SupportIdentity {
 }
 
 /**
- * The Support identity an admin set in Settings > Support, falling back field by field to the company profile's
- * name, tagline and logo (owner, 2026-12-12). Every place a member meets Support reads it from here: the chat
- * header and chat list (web), and the call card, the ring and the call's history line (calls/support-call.scope).
+ * The Support identity an admin set in Settings > Support, and nothing else (owner, 2026-12-18): Support and the
+ * company profile are two separate identities, so the profile's name, tagline and logo never stand in for it.
+ * Every place a member meets Support reads it from here: the chat header and chat list (web), and the call card,
+ * the ring and the call's history line (calls/support-call.scope).
  */
-export function supportIdentityOf(
-  profile: {
-    name: string | null;
-    tagline: string | null;
-    logoUrl: string | null;
-    showcase: unknown;
-  } | null,
-): SupportIdentity {
+export function supportIdentityOf(profile: { showcase: unknown } | null): SupportIdentity {
   const support = cleanShowcase(profile?.showcase).support;
-  return {
-    name: support.name || profile?.name?.trim() || '',
-    tagline: support.tagline || profile?.tagline?.trim() || '',
-    logoUrl: support.logoUrl || profile?.logoUrl || null,
-  };
+  return { name: support.name, tagline: support.tagline, logoUrl: support.logoUrl };
 }
 
 /** A #RRGGBB colour in capitals, or null. */

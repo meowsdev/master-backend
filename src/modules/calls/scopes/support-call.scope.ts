@@ -54,12 +54,13 @@ export class SupportCallScope implements CallScopeResolver {
       (isStaff ? 'Member' : user.name?.trim() || 'Member');
 
     /*
-     * Staff are "Support" to the member: the same picture and head the member sees on the Support chat (owner,
-     * 2026-12-12), so changing it in Settings changes the call card, the ring and the call's history line too.
+     * Staff are "Support" to the member: the same picture and head the member sees on the Support chat, set in
+     * Settings > Support alone (owner, 2026-12-18), so changing it there changes the call card, the ring and the
+     * call's history line too. A ring cannot show a skeleton, so an unset head falls back to the word "Support".
      */
     const profile = await this.prisma.companyProfile.findUnique({
       where: { id: 'default' },
-      select: { name: true, tagline: true, logoUrl: true, showcase: true },
+      select: { showcase: true },
     });
     const support = supportIdentityOf(profile);
     const supportName = support.name || 'Support';
