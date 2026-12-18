@@ -2,7 +2,7 @@ import { partnerIncome } from '../partner-wallet/partner-income';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ExpenseClaimStatus, KycStatus, OfferStatus, OrderStatus, Prisma, PartnerLevel } from '@prisma/client';
+import { ExpenseClaimStatus, KycStatus, OfferStatus, OrderStatus, Prisma, PartnerLevel, ReviewSide } from '@prisma/client';
 import { kycAllowsOrdersWhere, partnerAccountWhere } from '../partner-kyc/kyc-rules';
 import {
   DEFAULT_LEVEL_TARGETS,
@@ -91,7 +91,10 @@ export class PartnerLevelingService {
           orderStatus: true,
           legalEscalatedAt: true,
           revisions: { where: { wasQualityIssue: true }, select: { id: true } },
-          partnerReview: { select: { clientRating: true, publishedAt: true } },
+          reviews: {
+            where: { side: ReviewSide.OF_PARTNER },
+            select: { rating: true, publishedAt: true },
+          },
         },
       }),
       // Answered or missed offers; withdrawn ones (someone else took the order first) and live ones do not count.
@@ -100,14 +103,14 @@ export class PartnerLevelingService {
         where: { partnerId: partner.id, createdAt: { gte: since }, status: { in: [OfferStatus.ACCEPTED, OfferStatus.DECLINED, OfferStatus.EXPIRED] } },
         _count: true,
       }),
-      this.prisma.partnerReview.aggregate({ where: { partnerId: partner.id, isPublic: true, publishedAt: { not: null } }, _avg: { clientRating: true }, _count: true }),
+      this.prisma.orderReview.aggregate({ where: { side: ReviewSide.OF_PARTNER, partnerId: partner.id, isPublic: true, publishedAt: { not: null } }, _avg: { rating: true }, _count: true }),
       this.prisma.order.findMany({
         where: { partnerId: partner.id, orderStatus: OrderStatus.COMPLETED },
         select: {
           clientId: true,
           totalPrice: true,
           adminCommission: true,
-          paymentAndTip: { select: { tipAmount: true } },
+          tipAmount: true,
           expenseClaims: { where: { status: ExpenseClaimStatus.APPROVED }, select: { approvedTotal: true } },
         },
       }),
@@ -120,14 +123,14 @@ export class PartnerLevelingService {
         !order.legalEscalatedAt &&
         order.revisions.length === 0 &&
         // An unpublished (blind) review does not count yet, like no review.
-        (order.partnerReview === null || order.partnerReview.publishedAt === null || order.partnerReview.clientRating >= SUCCESS_MIN_STARS),
+        ((order.reviews[0] ?? null) === null || order.reviews[0].publishedAt === null || order.reviews[0].rating >= SUCCESS_MIN_STARS),
     ).length;
 
     const offerCount = offers.reduce((sum, row) => sum + row._count, 0);
     const answered = offers.filter((row) => row.status !== OfferStatus.EXPIRED).reduce((sum, row) => sum + row._count, 0);
 
     // Public reviews, or the stored rating before the first one.
-    const rating = reviews._count > 0 ? Number(reviews._avg.clientRating ?? 0) : Number(partner.rating ?? 0);
+    const rating = reviews._count > 0 ? Number(reviews._avg.rating ?? 0) : Number(partner.rating ?? 0);
 
     return {
       successScore: ended.length > 0 ? round((successes / ended.length) * 10, 1) : null,
@@ -144,7 +147,7 @@ export class PartnerLevelingService {
               billed: Number(order.totalPrice),
               costs: (order.expenseClaims ?? []).reduce((total, claim) => total + Number(claim.approvedTotal ?? 0), 0),
               commission: Number(order.adminCommission),
-              tip: Number(order.paymentAndTip?.tipAmount ?? 0),
+              tip: Number(order.tipAmount ?? 0),
             }),
           0,
         ),

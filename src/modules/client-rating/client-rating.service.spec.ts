@@ -11,7 +11,7 @@ function build(orderStatus = 'COMPLETED', createError?: Error, orderExtra: Recor
     order: {
       findUnique: jest.fn().mockResolvedValue({ id: 'o1', orderStatus, completedAt: RECENT, reviewsPublishedAt: null, clientId: 'c1', partner: { userId: PARTNER }, specialist: null, ...orderExtra }),
     },
-    clientRating: {
+    orderReview: {
       findUnique: jest.fn(),
       create: jest.fn(() => (createError ? Promise.reject(createError) : Promise.resolve({ id: 'r1' }))),
     },
@@ -34,7 +34,7 @@ describe('ClientRatingService', () => {
   it('saves the rating unpublished, then publishes if the client already reviewed', async () => {
     const { service, prisma, publishing } = build();
     await service.rate('o1', { rating: 4, comment: ' polite ' }, PARTNER);
-    expect(prisma.clientRating.create).toHaveBeenCalledWith({ data: { orderId: 'o1', clientId: 'c1', ratedById: PARTNER, rating: 4, comment: 'polite' } });
+    expect(prisma.orderReview.create).toHaveBeenCalledWith(expect.objectContaining({ data: { orderId: 'o1', side: 'OF_CLIENT', clientId: 'c1', ratedById: PARTNER, rating: 4, comment: 'polite' } }));
     expect(publishing.publishIfBoth).toHaveBeenCalledWith('o1');
   });
 
@@ -43,7 +43,7 @@ describe('ClientRatingService', () => {
     await expect(late.service.rate('o1', { rating: 5 }, PARTNER)).rejects.toThrow('review time for this order is over');
     const published = build('COMPLETED', undefined, { reviewsPublishedAt: new Date() });
     await expect(published.service.rate('o1', { rating: 5 }, PARTNER)).rejects.toBeInstanceOf(BadRequestException);
-    expect(published.prisma.clientRating.create).not.toHaveBeenCalled();
+    expect(published.prisma.orderReview.create).not.toHaveBeenCalled();
   });
 
   it('rejects a second rating for the same order', async () => {
@@ -68,7 +68,7 @@ describe('ClientRatingService: one rating for the partner side', () => {
           .fn()
           .mockResolvedValue({ id: 'o1', orderStatus: 'COMPLETED', completedAt: RECENT, reviewsPublishedAt: null, clientId: 'c1', partner: { userId: PARTNER }, specialist: { userId: SPECIALIST } }),
       },
-      clientRating: {
+      orderReview: {
         create: jest.fn().mockResolvedValue({ id: 'r1' }),
         findUnique: jest.fn().mockResolvedValue({ orderId: 'o1', rating: 5, comment: null, ratedById: SPECIALIST }),
       },
@@ -80,7 +80,7 @@ describe('ClientRatingService: one rating for the partner side', () => {
   it("lets the order's specialist rate the client too", async () => {
     const { service, prisma } = buildTeam();
     await service.rate('o1', { rating: 5 }, SPECIALIST);
-    expect(prisma.clientRating.create).toHaveBeenCalledWith({ data: expect.objectContaining({ ratedById: SPECIALIST }) });
+    expect(prisma.orderReview.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ ratedById: SPECIALIST }) }));
   });
 
   it('shows the partner that their specialist already rated, and by whom', async () => {

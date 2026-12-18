@@ -4,7 +4,7 @@ function setup(handlerId: string | null, activeStaff = ['a1', 's1', 'c1']) {
   const prisma = {
     supportThread: { findUnique: jest.fn().mockResolvedValue({ memberId: 'm1', member: { name: 'Karim', profilePhoto: null } }) },
     user: { findMany: jest.fn().mockResolvedValue(activeStaff.map((id) => ({ id }))) },
-    companyProfile: { findUnique: jest.fn().mockResolvedValue({ logoUrl: null }) },
+    setting: { findUnique: jest.fn().mockResolvedValue({ key: 'company', value: { logoUrl: null }, updatedAt: new Date() }) },
   };
   const supportChat = { activeHandlerId: jest.fn().mockResolvedValue(handlerId) };
   return new SupportCallScope(prisma as never, supportChat as never);

@@ -5,7 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, ReviewSide } from '@prisma/client';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
@@ -54,10 +54,21 @@ export class ClientRatingService {
    */
   async find(orderId: string, actorId: string) {
     await this.loadOrderForHandler(orderId, actorId);
-    const rating = await this.prisma.clientRating.findUnique({
-      where: { orderId },
+    // Only the columns this rating ever had: the row it shares a table with carries the client review's as well.
+    const rating = await this.prisma.orderReview.findUnique({
+      where: { orderId_side: { orderId, side: ReviewSide.OF_CLIENT } },
+      select: {
+        id: true,
+        orderId: true,
+        clientId: true,
+        ratedById: true,
+        rating: true,
+        comment: true,
+        createdAt: true,
+        publishedAt: true,
+      },
     });
-    if (!rating) return null;
+    if (!rating?.ratedById) return null;
     const rater = await this.prisma.user.findUnique({
       where: { id: rating.ratedById },
       select: { name: true, username: true, role: true },
@@ -81,13 +92,24 @@ export class ClientRatingService {
 
     try {
       // Saved unpublished: the client sees it, and it counts in their average, only once published.
-      const created = await this.prisma.clientRating.create({
+      const created = await this.prisma.orderReview.create({
         data: {
           orderId,
+          side: ReviewSide.OF_CLIENT,
           clientId: order.clientId,
           ratedById: actorId,
           rating: dto.rating,
           comment: dto.comment?.trim() || null,
+        },
+        select: {
+          id: true,
+          orderId: true,
+          clientId: true,
+          ratedById: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+          publishedAt: true,
         },
       });
       await this.publishing.publishIfBoth(orderId);

@@ -1,11 +1,15 @@
 import { PartnerRankingService } from './partner-ranking.service';
 import { DEFAULT_WEIGHTS } from './ranking-rules';
 
-function build(row: Record<string, unknown> | null = null) {
+function build(saved: Record<string, unknown> | null = null) {
   const prisma = {
-    dispatchSetting: {
-      findUnique: jest.fn().mockResolvedValue(row),
-      upsert: jest.fn().mockResolvedValue({}),
+    setting: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue(
+          saved && { key: 'dispatch', value: saved, updatedAt: new Date() },
+        ),
+      upsert: jest.fn().mockResolvedValue({ value: {} }),
     },
     partnerProfile: {
       findMany: jest.fn().mockResolvedValue([
@@ -26,7 +30,7 @@ function build(row: Record<string, unknown> | null = null) {
       count: jest.fn().mockResolvedValue(2),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    partnerReview: { count: jest.fn().mockResolvedValue(3) },
+    orderReview: { count: jest.fn().mockResolvedValue(3) },
     partnerDispatchStats: {
       upsert: jest.fn().mockResolvedValue({}),
       findMany: jest.fn().mockResolvedValue([]),
@@ -66,13 +70,14 @@ describe('dispatch settings', () => {
       },
       'admin',
     );
-    const [[upsert]] = prisma.dispatchSetting.upsert.mock.calls as [
+    const [[upsert]] = prisma.setting.upsert.mock.calls as [
       [{ update: unknown }],
     ];
     expect(upsert.update).toEqual(
       expect.objectContaining({
-        responseRate: 10,
-        workload: 0,
+        value: expect.objectContaining({
+          weights: expect.objectContaining({ responseRate: 10, workload: 0 }),
+        }),
         updatedById: 'admin',
       }),
     );
@@ -113,18 +118,23 @@ describe("refreshing partners' numbers", () => {
   it('keeps the saved weight of a factor an older admin page did not send', async () => {
     const { service, prisma } = build({
       isEnabled: false,
-      ...DEFAULT_WEIGHTS,
-      punctuality: 9,
+      weights: { ...DEFAULT_WEIGHTS, punctuality: 9 },
     });
     const { punctuality: _left, ...withoutPunctuality } = DEFAULT_WEIGHTS;
     await service.updateSettings(
       { isEnabled: false, weights: withoutPunctuality },
       'admin',
     );
-    const [[upsert]] = prisma.dispatchSetting.upsert.mock.calls as [
+    const [[upsert]] = prisma.setting.upsert.mock.calls as [
       [{ update: unknown }],
     ];
-    expect(upsert.update).toEqual(expect.objectContaining({ punctuality: 9 }));
+    expect(upsert.update).toEqual(
+      expect.objectContaining({
+        value: expect.objectContaining({
+          weights: expect.objectContaining({ punctuality: 9 }),
+        }),
+      }),
+    );
   });
 
   it('carries on with the others when one partner fails', async () => {

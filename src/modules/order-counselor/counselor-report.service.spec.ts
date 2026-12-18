@@ -13,7 +13,7 @@ const base = {
   service: { name: 'AC Repair', category: { name: 'AC' } },
   bookingDetail: null,
   client: { user: { name: 'Rahim', mobileNumber: '+8801700000001' } },
-  partnerReview: null,
+  reviews: [],
 };
 
 const orders = [
@@ -26,7 +26,7 @@ const orders = [
     totalPrice: 1000,
     adminCommission: 400,
     completedAt: new Date('2026-12-06T06:00:00Z'),
-    partnerReview: { clientRating: 5, publishedAt: new Date() },
+    reviews: [{ rating: 5, publishedAt: new Date() }],
   },
   {
     ...base,
@@ -35,7 +35,7 @@ const orders = [
     orderStatus: 'COMPLETED',
     totalPrice: 500,
     adminCommission: 50,
-    partnerReview: { clientRating: 1, publishedAt: new Date() },
+    reviews: [{ rating: 1, publishedAt: new Date() }],
   },
   // A blind review not published yet does not count.
   {
@@ -45,7 +45,7 @@ const orders = [
     orderStatus: 'COMPLETED',
     totalPrice: 300,
     adminCommission: 30,
-    partnerReview: { clientRating: 1, publishedAt: null },
+    reviews: [{ rating: 1, publishedAt: null }],
   },
   {
     ...base,

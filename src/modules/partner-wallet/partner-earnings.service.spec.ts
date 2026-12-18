@@ -4,7 +4,7 @@ import { PartnerEarningsService } from './partner-earnings.service';
 const NOW = new Date(2026, 10, 24, 12);
 
 function order(id: string, completedAt: Date, totalPrice: number, adminCommission: number, payment: { paymentMode: string; tipAmount: number } | null) {
-  return { id, referenceCode: id.toUpperCase(), totalPrice, adminCommission, commissionRate: 10, completedAt, updatedAt: completedAt, service: { name: 'AC servicing' }, paymentAndTip: payment };
+  return { id, referenceCode: id.toUpperCase(), totalPrice, adminCommission, commissionRate: 10, completedAt, updatedAt: completedAt, service: { name: 'AC servicing' }, paymentMode: payment?.paymentMode ?? null, tipAmount: payment?.tipAmount ?? 0 };
 }
 
 function build(walletBalance = -150, approvedClaims: Array<{ orderId: string; approvedTotal: number }> = []) {

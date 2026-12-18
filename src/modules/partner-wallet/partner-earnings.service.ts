@@ -49,7 +49,8 @@ export class PartnerEarningsService {
           completedAt: true,
           updatedAt: true,
           service: { select: { name: true } },
-          paymentAndTip: { select: { paymentMode: true, tipAmount: true } },
+          paymentMode: true,
+          tipAmount: true,
         },
       }),
       this.prisma.order.aggregate({
@@ -66,10 +67,10 @@ export class PartnerEarningsService {
         const isCancelled = order.orderStatus === OrderStatus.CANCELLED;
         const billed = isCancelled ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice);
         const commission = Number(order.adminCommission);
-        const tip = isCancelled ? 0 : Number(order.paymentAndTip?.tipAmount ?? 0);
+        const tip = isCancelled ? 0 : Number(order.tipAmount ?? 0);
         const costs = costsOf.get(order.id) ?? 0;
         // A cancelled order's money is the cash the partner took.
-        const paymentMode = isCancelled ? PaymentMode.CASH : (order.paymentAndTip?.paymentMode ?? PaymentMode.CASH);
+        const paymentMode = isCancelled ? PaymentMode.CASH : (order.paymentMode ?? PaymentMode.CASH);
         return {
           orderId: order.id,
           referenceCode: order.referenceCode,

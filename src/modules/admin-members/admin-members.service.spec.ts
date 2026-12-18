@@ -16,7 +16,7 @@ function build(
 ) {
   const tx = {
     user: { update: jest.fn() },
-    userModerationLog: { create: jest.fn() },
+    activityLog: { create: jest.fn() },
     refreshToken: { updateMany: jest.fn() },
     orderOffer: { updateMany: jest.fn() },
     partnerProfile: { update: jest.fn() },
@@ -86,11 +86,12 @@ describe('AdminMembersService.moderate', () => {
     });
     expect(tx.refreshToken.updateMany).toHaveBeenCalled();
     expect(tx.orderOffer.updateMany).toHaveBeenCalled();
-    expect(tx.userModerationLog.create).toHaveBeenCalledWith({
+    expect(tx.activityLog.create).toHaveBeenCalledWith({
       data: {
+        type: 'USER_MODERATION',
         userId: 'm1',
         actorId: 'admin-1',
-        action: 'BLOCK',
+        detail: 'BLOCK',
         reason: 'abuse',
       },
     });
@@ -139,7 +140,7 @@ describe('AdminMembersService.moderate on the partner side (owner, 2026-12-09)',
     expect(tx.user.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: expect.anything() }) }));
     expect(tx.refreshToken.updateMany).not.toHaveBeenCalled();
     expect(tx.orderOffer.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { partnerId: 'pp1', status: 'OFFERED' } }));
-    expect(tx.userModerationLog.create).toHaveBeenCalledWith({ data: { userId: 'm1', actorId: 'admin-1', action: 'PARTNER_BAN', reason: 'fraud' } });
+    expect(tx.activityLog.create).toHaveBeenCalledWith({ data: { type: 'USER_MODERATION', userId: 'm1', actorId: 'admin-1', detail: 'PARTNER_BAN', reason: 'fraud' } });
   });
 
   it('blocking a partner is partner-side too, and still needs no admin', async () => {
@@ -274,7 +275,7 @@ describe('AdminMembersService.getDetails for a specialist', () => {
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(memberRow) },
       specialistProfile: { upsert: jest.fn().mockResolvedValue(profile) },
-      partnerReview: { findMany: jest.fn().mockResolvedValue(reviews) },
+      orderReview: { findMany: jest.fn().mockResolvedValue(reviews) },
     };
     return {
       service: new AdminMembersService(
@@ -344,8 +345,8 @@ describe('AdminMembersService.getDetails for a specialist', () => {
       [
         {
           orderId: 'o-1',
-          clientRating: 5,
-          reviewComment: 'Good work',
+          rating: 5,
+          comment: 'Good work',
           createdAt: new Date('2026-11-01'),
           order: { referenceCode: 'A94K2B' },
           client: { user: { name: 'Rahim', username: null } },
@@ -355,8 +356,10 @@ describe('AdminMembersService.getDetails for a specialist', () => {
     const details = (await service.getDetails('t-user')) as unknown as {
       specialist: { reviews: unknown[] };
     };
-    expect(prisma.partnerReview.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { order: { specialistId: 'tp-1' } } }),
+    expect(prisma.orderReview.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { side: 'OF_PARTNER', order: { specialistId: 'tp-1' } },
+      }),
     );
     expect(details.specialist.reviews).toEqual([
       {

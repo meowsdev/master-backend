@@ -50,27 +50,33 @@ function build(
     client: { userId: CLIENT.id, user: { isVerified: true } },
     partner: { userId: PARTNER.id },
     specialist: null,
-    paymentAndTip: null,
+    // The settlement columns that were the OrderPaymentAndTip row; paymentCreatedAt null = not settled.
+    paymentMode: null,
+    serviceAmountPaid: 0,
+    tipAmount: 0,
+    hasTip: false,
+    confirmationStatus: 'PENDING',
+    confirmationDeadline: null,
+    clientConfirmedAt: null,
+    disputeReason: null,
+    varianceFlag: false,
+    isGuestOrder: false,
+    completedByPartner: false,
+    paymentCreatedAt: null,
+    paymentUpdatedAt: null,
     ...orderOverrides,
   };
   // The order as the settlement's own updates leave it (settleApprovedCompletion reads it back).
   let saved: Record<string, unknown> = {};
   const tx = {
     serviceRevision: { updateMany: jest.fn() },
-    orderPaymentAndTip: {
-      // Prisma answers an upsert with the row it saved; the service reads its confirmationStatus back.
-      upsert: jest.fn(
-        ({ update }: { update: Record<string, unknown> }) =>
-          Promise.resolve({ orderId: 'order-1', ...update }),
-      ),
-      update: jest.fn().mockResolvedValue({}),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-    },
     order: {
       update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         saved = { ...saved, ...data };
-        return Promise.resolve({});
+        return Promise.resolve({ id: 'order-1', ...data });
       }),
+      // The settle-once claim: a conditional update whose row count decides (count 0 = already paid).
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findUniqueOrThrow: jest.fn(() => Promise.resolve({ ...order, ...saved })),
     },
     orderExpenseClaim: { create: jest.fn() },
@@ -83,9 +89,9 @@ function build(
     walletCredit: { create: jest.fn() },
   };
   const prisma = {
-    order: { findUnique: jest.fn().mockResolvedValue(order) },
-    orderPaymentAndTip: {
-      upsert: jest.fn().mockResolvedValue({ paymentMode: 'ONLINE' }),
+    order: {
+      findUnique: jest.fn().mockResolvedValue(order),
+      update: jest.fn().mockResolvedValue({ paymentMode: 'ONLINE' }),
     },
     extraChargeRequest: { count: jest.fn().mockResolvedValue(0) },
     orderStatusRequest: {
@@ -318,9 +324,9 @@ describe('OrderCompletionService', () => {
         commissionAfter: 200,
       }),
     });
-    expect(tx.orderPaymentAndTip.upsert).toHaveBeenCalledWith(
+    expect(tx.order.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ tipAmount: 50, hasTip: true }),
+        data: expect.objectContaining({ tipAmount: 50, hasTip: true }),
       }),
     );
   });
@@ -341,7 +347,7 @@ describe('OrderCompletionService', () => {
   it('only records an online request and leaves the order running', async () => {
     const { service, prisma, tx } = build();
     await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
-    expect(prisma.orderPaymentAndTip.upsert).toHaveBeenCalled();
+    expect(prisma.order.update).toHaveBeenCalled();
     expect(tx.order.update).not.toHaveBeenCalled();
   });
 
@@ -352,7 +358,7 @@ describe('OrderCompletionService', () => {
     await expect(
       service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
     ).rejects.toThrow('cannot pay online');
-    expect(prisma.orderPaymentAndTip.upsert).not.toHaveBeenCalled();
+    expect(prisma.order.update).not.toHaveBeenCalled();
   });
 
   it('still takes cash from a client who never verified (sent to an admin)', async () => {
@@ -376,7 +382,9 @@ describe('OrderCompletionService', () => {
 
   it('refuses a second completion while the client has not paid', async () => {
     const { service } = build({
-      paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
     });
     await expect(
       service.complete('order-1', { paymentMode: 'CASH' }, PARTNER),
@@ -385,7 +393,9 @@ describe('OrderCompletionService', () => {
 
   it('refuses payment from anyone but the client', async () => {
     const { service } = build({
-      paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
     });
     await expect(
       service.payOnline('order-1', { method: 'BKASH' }, PARTNER),
@@ -401,7 +411,9 @@ describe('OrderCompletionService', () => {
 
   it("charges due + tip, completes the order and puts the partner's share in the wallet", async () => {
     const { service, gateway, tx, wallet } = build({
-      paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
     });
     const before = Date.now();
     await service.payOnline(
@@ -444,9 +456,11 @@ describe('OrderCompletionService', () => {
 
   it('does not complete twice when the payment was already claimed', async () => {
     const { service, tx } = build({
-      paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
     });
-    tx.orderPaymentAndTip.updateMany.mockResolvedValue({ count: 0 });
+    tx.order.updateMany.mockResolvedValue({ count: 0 });
     await expect(
       service.payOnline('order-1', { method: 'BKASH' }, CLIENT),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -458,7 +472,9 @@ describe('OrderCompletionService', () => {
     const firstCompletion = new Date('2026-11-18T10:00:00.000Z');
     const inRevision = {
       revisions: [{ revisionStatus: 'REQUESTED', createdAt: revisionStart }],
-      paymentAndTip: { paymentMode: 'CASH', tipAmount: 50 },
+      paymentMode: 'CASH',
+      tipAmount: 50,
+      paymentCreatedAt: firstCompletion,
       completedAt: firstCompletion,
       dueAmount: 0,
       advancePaid: 2900,
@@ -484,7 +500,11 @@ describe('OrderCompletionService', () => {
       expect(tx.order.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { orderStatus: 'COMPLETED' } }),
       );
-      expect(tx.orderPaymentAndTip.upsert).not.toHaveBeenCalled();
+      expect(tx.order.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ confirmationStatus: 'CONFIRMED' }),
+        }),
+      );
       expect(tx.partnerProfile.update).not.toHaveBeenCalled();
     });
 
@@ -531,9 +551,9 @@ describe('OrderCompletionService', () => {
         }),
       );
       expect(orderData.completedAt).toBeUndefined();
-      expect(tx.orderPaymentAndTip.upsert).toHaveBeenCalledWith(
+      expect(tx.order.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          update: expect.objectContaining({ tipAmount: 50 }),
+          data: expect.objectContaining({ tipAmount: 50 }),
         }),
       );
     });
@@ -549,12 +569,17 @@ describe('OrderCompletionService', () => {
         { ...finishDto, paymentMode: 'ONLINE' },
         PARTNER,
       );
-      expect(tx.orderPaymentAndTip.update).toHaveBeenCalledWith(
+      expect(tx.order.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ paymentMode: 'ONLINE' }),
         }),
       );
-      expect(tx.order.update).not.toHaveBeenCalled();
+      // The settlement is recorded, but the order itself must not be completed yet.
+      expect(tx.order.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ orderStatus: 'COMPLETED' }),
+        }),
+      );
     });
 
     it('pays revision extras online: the extras less their commission go into the wallet', async () => {
@@ -562,11 +587,10 @@ describe('OrderCompletionService', () => {
         ...inRevision,
         dueAmount: 1500,
         totalPrice: 4400,
-        paymentAndTip: {
-          paymentMode: 'ONLINE',
-          confirmationStatus: 'PENDING',
-          tipAmount: 50,
-        },
+        paymentMode: 'ONLINE',
+        confirmationStatus: 'PENDING',
+        tipAmount: 50,
+        paymentCreatedAt: firstCompletion,
       });
       tx.extraChargeRequest.findMany.mockResolvedValue([{ totalAmount: 1500 }]);
       await service.payOnline('order-1', { method: 'BKASH' }, CLIENT);
@@ -653,7 +677,9 @@ describe('completion notifications', () => {
 
   it('tells everyone when the client pays online', async () => {
     const { service, notifier } = build({
-      paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+      paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
     });
     await service.payOnline(
       'order-1',
@@ -710,7 +736,9 @@ describe('completion notifications', () => {
     it('frees an order already stuck waiting for a ৳0 payment', async () => {
       const { service, tx } = build({
         ...prepaid,
-        paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+        paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
       });
       await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).toHaveBeenCalledWith(
@@ -723,7 +751,7 @@ describe('completion notifications', () => {
     it('completes only once, however many times it is sent', async () => {
       const { service, tx } = build(prepaid);
       await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
-      tx.orderPaymentAndTip.updateMany.mockResolvedValueOnce({ count: 0 });
+      tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
       await expect(
         service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
       ).rejects.toBeInstanceOf(ConflictException);
@@ -749,9 +777,9 @@ describe('completion notifications', () => {
       const { service, tx, prisma } = build({ dueAmount: 1, advancePaid: 2899 });
       await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).not.toHaveBeenCalled();
-      expect(prisma.orderPaymentAndTip.upsert).toHaveBeenCalledWith(
+      expect(prisma.order.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          update: expect.objectContaining({ confirmationStatus: 'PENDING' }),
+          data: expect.objectContaining({ confirmationStatus: 'PENDING' }),
         }),
       );
     });
@@ -759,7 +787,9 @@ describe('completion notifications', () => {
     it('still refuses a second Work Complete while that payment is waiting', async () => {
       const { service } = build({
         dueAmount: 2900,
-        paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+        paymentMode: 'ONLINE',
+      confirmationStatus: 'PENDING',
+      paymentCreatedAt: new Date(),
       });
       await expect(
         service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
@@ -783,11 +813,10 @@ describe('an order completed while money was still due', () => {
     adminCommission: 2000,
     commissionRate: 100,
     revisions: [],
-    paymentAndTip: {
-      paymentMode: 'ONLINE',
-      confirmationStatus: 'PENDING',
-      tipAmount: 0,
-    },
+    paymentMode: 'ONLINE',
+    confirmationStatus: 'PENDING',
+    tipAmount: 0,
+    paymentCreatedAt: new Date('2026-11-18T10:00:00.000Z'),
   };
 
   it('lets the client pay it off', async () => {
@@ -829,7 +858,7 @@ describe('an order completed while money was still due', () => {
 
   it('refuses a second payment once it is settled', async () => {
     const { service, tx } = build(stuck);
-    tx.orderPaymentAndTip.updateMany.mockResolvedValue({ count: 0 });
+    tx.order.updateMany.mockResolvedValue({ count: 0 });
     await expect(
       service.payOnline('order-1', { method: 'BKASH' }, CLIENT),
     ).rejects.toBeInstanceOf(ConflictException);

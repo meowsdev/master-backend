@@ -58,7 +58,7 @@ function setup(opts: {
         ),
       ),
     },
-    orderCounselorLog: {
+    activityLog: {
       create: jest.fn(
         (args) => (logs.push(args.data), Promise.resolve(args.data)),
       ),
@@ -99,7 +99,7 @@ describe('OrderCounselorService', () => {
     });
     await service.assignNewOrder('o1', 'a');
     expect(orders.get('o1')?.counselorId).toBe('a');
-    expect(logs[0]).toEqual(expect.objectContaining({ kind: 'OWN' }));
+    expect(logs[0]).toEqual(expect.objectContaining({ detail: 'OWN' }));
   });
 
   it('never throws while placing an order, even when the database fails', async () => {

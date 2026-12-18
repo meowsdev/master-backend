@@ -3,9 +3,8 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 /**
  * Fetch a partner / specialist / client profile by id, or refuse.
  *
- * `assertPartner` existed twice, byte-identical, in `active-chat-slot` and `client-retention`, and
- * `partner-review` had a third near-copy. The message and the status code differ between callers, so
- * both stay the caller's choice and only the lookup is shared.
+ * The same lookup sat byte-identical in several services. The message and the status code differ
+ * between callers, so both stay the caller's choice and only the lookup is shared.
  */
 
 type ProfileFinder<K extends string> = Record<
@@ -18,20 +17,7 @@ type ProfileFinder<K extends string> = Record<
   }
 >;
 
-/** Throws `BadRequestException` — the wording and status the existing copies used. */
-export async function assertPartnerExists(
-  client: ProfileFinder<'partnerProfile'>,
-  partnerId: string,
-  message = 'Partner profile not found',
-): Promise<void> {
-  const partner = await client.partnerProfile.findUnique({
-    where: { id: partnerId },
-    select: { id: true },
-  });
-  if (!partner) throw new BadRequestException(message);
-}
-
-/** Same lookup, for callers that answer 404 rather than 400. */
+/** Throws `NotFoundException`; callers that want a 400 wrap the result themselves. */
 export async function requirePartnerExists(
   client: ProfileFinder<'partnerProfile'>,
   partnerId: string,
@@ -47,8 +33,8 @@ export async function requirePartnerExists(
 type ClientFinder = ProfileFinder<'clientProfile'>;
 
 /**
- * `assertClient` existed byte-identical in four services (`active-chat-slot`, `client-retention`,
- * `orders.helpers`, `partner-review`). One lookup now, the message still the caller's choice.
+ * `assertClient` existed byte-identical in `orders.helpers` and `partner-review`. One lookup now,
+ * the message still the caller's choice.
  */
 export async function assertClientExists(
   client: ClientFinder,
@@ -74,7 +60,7 @@ type ServiceFinder = {
 
 /**
  * "A service you may still order from": active and not deleted. The same three-condition lookup sat in
- * `active-chat-slot`, `orders.helpers` and `service-assignee`; if the rule ever changes, it changes here.
+ * `orders.helpers` and `service-assignee`; if the rule ever changes, it changes here.
  */
 export async function assertServiceAvailable(
   client: ServiceFinder,

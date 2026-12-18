@@ -29,6 +29,11 @@ import {
   handleCommissionBalance,
 } from '../orders/orders.helpers';
 import {
+  SETTLEMENT_SELECT,
+  hasSettlement,
+  settlementWrite,
+} from '../orders/order-payment-and-tip';
+import {
   changeWalletBalance,
   creditOnlineMoney,
 } from '../partner-wallet/wallet-ledger';
@@ -86,7 +91,7 @@ const ORDER_SELECT = {
   },
   partner: { select: { userId: true } },
   specialist: { select: { userId: true } },
-  paymentAndTip: true,
+  ...SETTLEMENT_SELECT,
   revisions: { select: { revisionStatus: true, createdAt: true } },
 } satisfies Prisma.OrderSelect;
 
@@ -197,10 +202,10 @@ export class OrderCompletionService {
   async requestOnlinePaymentForDelivery(orderId: string, actor: Actor) {
     const order = await this.loadOrder(orderId);
     const isWaiting =
-      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
-      order.paymentAndTip.confirmationStatus === ConfirmationStatus.PENDING;
+      order.paymentMode === PaymentMode.ONLINE &&
+      order.confirmationStatus === ConfirmationStatus.PENDING;
     const result = isWaiting
-      ? order.paymentAndTip
+      ? order
       : await this.completeWork(
           orderId,
           { paymentMode: 'ONLINE' } as CompleteOrderDto,
@@ -272,7 +277,7 @@ export class OrderCompletionService {
      * money still due is refused here exactly as before.
      */
     if (
-      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+      order.paymentMode === PaymentMode.ONLINE &&
       !this.nothingLeftToPay(order)
     ) {
       throw new ConflictException(
@@ -512,17 +517,16 @@ export class OrderCompletionService {
         throw new BadRequestException(
           'An online tip is paid by the client in the app',
         );
-      const waiting = await this.prisma.orderPaymentAndTip.upsert({
-        where: { orderId },
-        update: {
-          paymentMode: PaymentMode.ONLINE,
-          confirmationStatus: ConfirmationStatus.PENDING,
-        },
-        create: {
-          orderId,
-          paymentMode: PaymentMode.ONLINE,
-          confirmationStatus: ConfirmationStatus.PENDING,
-        },
+      const waiting = await this.prisma.order.update({
+        where: { id: orderId },
+        data: settlementWrite(
+          {
+            paymentMode: PaymentMode.ONLINE,
+            confirmationStatus: ConfirmationStatus.PENDING,
+          },
+          { first: !hasSettlement(order) },
+        ),
+        select: { id: true, ...SETTLEMENT_SELECT },
       });
       /*
        * Nothing is left to pay, so the order finishes here instead of waiting for a payment that can never
@@ -599,7 +603,7 @@ export class OrderCompletionService {
       throw new ConflictException(
         'The order is on hold: resume it before finishing the revision',
       );
-    if (order.paymentAndTip?.paymentMode === PaymentMode.ONLINE) {
+    if (order.paymentMode === PaymentMode.ONLINE) {
       throw new ConflictException(
         'Already waiting for the client to pay online',
       );
@@ -638,12 +642,15 @@ export class OrderCompletionService {
           where: openRevisions,
           data: record,
         });
-        await tx.orderPaymentAndTip.update({
-          where: { orderId },
-          data: {
-            paymentMode: PaymentMode.ONLINE,
-            confirmationStatus: ConfirmationStatus.PENDING,
-          },
+        await tx.order.update({
+          where: { id: orderId },
+          data: settlementWrite(
+            {
+              paymentMode: PaymentMode.ONLINE,
+              confirmationStatus: ConfirmationStatus.PENDING,
+            },
+            { first: !hasSettlement(order) },
+          ),
         });
       });
       void this.notifier?.notifyOrder(orderId, {
@@ -721,10 +728,10 @@ export class OrderCompletionService {
    */
   private isWaitingForOnlinePayment(order: {
     orderStatus: OrderStatus;
-    paymentAndTip?: { paymentMode: PaymentMode | null } | null;
+    paymentMode: PaymentMode | null;
   }): boolean {
     return (
-      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
+      order.paymentMode === PaymentMode.ONLINE &&
       (order.orderStatus === OrderStatus.IN_PROGRESS ||
         order.orderStatus === OrderStatus.COMPLETED)
     );
@@ -782,14 +789,21 @@ export class OrderCompletionService {
     tipAmount: number,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      // Claiming the PENDING payment first makes a double tap charge and complete only once.
-      const claimed = await tx.orderPaymentAndTip.updateMany({
+      /*
+       * Claiming the PENDING payment first makes a double tap charge and complete only once. The claim is one
+       * conditional UPDATE whose row count decides: the second tap matches no row, because the first already
+       * moved the order off PENDING, so it is refused instead of charging again. The settlement columns live on
+       * Order now, so the claim updates the order row itself — the same single statement, the same guarantee.
+       */
+      const claimed = await tx.order.updateMany({
         where: {
-          orderId: order.id,
+          id: order.id,
           paymentMode: PaymentMode.ONLINE,
           confirmationStatus: ConfirmationStatus.PENDING,
         },
-        data: { confirmationStatus: ConfirmationStatus.CONFIRMED },
+        data: settlementWrite({
+          confirmationStatus: ConfirmationStatus.CONFIRMED,
+        }),
       });
       if (claimed.count === 0)
         throw new ConflictException('This payment was already made');
@@ -833,7 +847,7 @@ export class OrderCompletionService {
     // settlement's commission, completed-orders count, tip and completion time all stay as they were.
     const isRevisionSettlement = Boolean(order.completedAt);
     const tipTotal =
-      (isRevisionSettlement ? Number(order.paymentAndTip?.tipAmount ?? 0) : 0) +
+      (isRevisionSettlement ? Number(order.tipAmount ?? 0) : 0) +
       settlement.tipAmount;
 
     // Online money in first, then the commission out (both set the negative-balance block on the result).
@@ -864,29 +878,25 @@ export class OrderCompletionService {
       data: { revisionStatus: 'COMPLETED', completedAt: new Date() },
     });
 
-    const payment = await tx.orderPaymentAndTip.upsert({
-      where: { orderId: order.id },
-      update: {
-        paymentMode: settlement.paymentMode,
-        serviceAmountPaid: totalPrice,
-        tipAmount: tipTotal,
-        hasTip: tipTotal > 0,
-        confirmationStatus: ConfirmationStatus.CONFIRMED,
-        clientConfirmedAt: isCash ? null : new Date(),
-      },
-      create: {
-        orderId: order.id,
-        paymentMode: settlement.paymentMode,
-        serviceAmountPaid: totalPrice,
-        tipAmount: settlement.tipAmount,
-        hasTip: settlement.tipAmount > 0,
-        confirmationStatus: ConfirmationStatus.CONFIRMED,
-      },
-    });
-
-    await tx.order.update({
+    /*
+     * The settlement and the order's own closing columns are written together now that both live on Order:
+     * one UPDATE instead of an upsert on a second table plus this one. On a first settlement `tipTotal` is
+     * just `settlement.tipAmount`, which is what the row used to be created with, so the figures are the same.
+     */
+    const payment = await tx.order.update({
       where: { id: order.id },
       data: {
+        ...settlementWrite(
+          {
+            paymentMode: settlement.paymentMode,
+            serviceAmountPaid: totalPrice,
+            tipAmount: tipTotal,
+            hasTip: tipTotal > 0,
+            confirmationStatus: ConfirmationStatus.CONFIRMED,
+            clientConfirmedAt: isCash ? null : new Date(),
+          },
+          { first: !hasSettlement(order) },
+        ),
         orderStatus: OrderStatus.COMPLETED,
         // The 7-day warranty counts from the first completion, never from a revision.
         ...(isRevisionSettlement ? {} : completionStamp(OrderStatus.COMPLETED)),
@@ -894,6 +904,7 @@ export class OrderCompletionService {
         dueAmount: 0,
         paymentStatus: PaymentStatus.PAID,
       },
+      select: { id: true, ...SETTLEMENT_SELECT },
     });
 
     // First settlement: the order's whole commission leaves the wallet and the completed count goes up.

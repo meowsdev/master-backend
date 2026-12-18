@@ -21,7 +21,7 @@ const ORDER = {
   partnerId: 'p1',
   partner: { userId: 'prov' },
   specialist: { userId: 'tech' },
-  paymentAndTip: null,
+  paymentMode: null,
   revisions: [],
 };
 

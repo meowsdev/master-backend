@@ -35,7 +35,8 @@ export class AdminEarningsService {
           adminCommission: true,
           completedAt: true,
           updatedAt: true,
-          paymentAndTip: { select: { paymentMode: true, tipAmount: true } },
+          paymentMode: true,
+          tipAmount: true,
         },
       }),
       this.prisma.order.aggregate({
@@ -56,9 +57,9 @@ export class AdminEarningsService {
         isCancelled,
         billed: isCancelled ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice),
         commission: Number(order.adminCommission),
-        tip: isCancelled ? 0 : Number(order.paymentAndTip?.tipAmount ?? 0),
+        tip: isCancelled ? 0 : Number(order.tipAmount ?? 0),
         // A cancelled order's money is the cash the partner took.
-        isCash: isCancelled || (order.paymentAndTip?.paymentMode ?? PaymentMode.CASH) === PaymentMode.CASH,
+        isCash: isCancelled || (order.paymentMode ?? PaymentMode.CASH) === PaymentMode.CASH,
         // An order completed before completedAt was recorded falls back to its last change.
         month: monthKey((isCancelled ? order.cancelSettledAt : order.completedAt) ?? order.updatedAt),
       };

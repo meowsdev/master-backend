@@ -359,7 +359,10 @@ function build(parsed, notes) {
 // ----------------------------------------------------------------- main ----
 
 function main() {
-  const src = fs.readFileSync(SCHEMA, 'utf8');
+  // The schema is saved with Windows line endings; every block regex below looks for "{\n", so the
+  // endings are normalised once here rather than in each pattern. Without it nothing matches and the
+  // diagram comes out empty.
+  const src = fs.readFileSync(SCHEMA, 'utf8').replace(/\r\n/g, '\n');
   const notes = JSON.parse(fs.readFileSync(NOTES, 'utf8'));
   const parsed = parseSchema(src);
   const { xml, unknown, coloured } = build(parsed, notes);

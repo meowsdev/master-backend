@@ -3,6 +3,7 @@ import {
   OfferStatus,
   OrderStatus,
   PartnerLevel,
+  ReviewSide,
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -32,8 +33,18 @@ import {
 } from './ranking-rules';
 import { punctualityStats, TIMING_SELECT } from '../order-timing/timing-rules';
 import { DAY_MS } from '../../common/time';
+import {
+  DISPATCH_SETTING_KEY,
+  readSetting,
+  writeSetting,
+} from '../../common/setting-store';
 
-const SETTINGS_ID = 'default';
+/** What is saved under the `dispatch` key. A factor missing from the weights keeps its default. */
+interface StoredDispatchSetting {
+  isEnabled?: boolean;
+  weights?: Partial<RankingWeights>;
+}
+
 /** How long a partner has to answer an offer (the same setting the dispatcher uses). */
 export const offerSeconds = () =>
   Number(process.env.DISPATCH_OFFER_SECONDS) || 90;
@@ -58,14 +69,18 @@ export class PartnerRankingService {
   ) {}
 
   async getSettings(): Promise<DispatchSettings> {
-    const row = await this.prisma.dispatchSetting.findUnique({
-      where: { id: SETTINGS_ID },
-    });
-    if (!row) return { isEnabled: false, weights: { ...DEFAULT_WEIGHTS } };
+    const saved = await readSetting<StoredDispatchSetting>(
+      this.prisma,
+      DISPATCH_SETTING_KEY,
+    );
+    if (!saved) return { isEnabled: false, weights: { ...DEFAULT_WEIGHTS } };
     const weights = Object.fromEntries(
-      RANKING_FACTORS.map((factor) => [factor, row[factor]]),
+      RANKING_FACTORS.map((factor) => [
+        factor,
+        saved.value.weights?.[factor] ?? DEFAULT_WEIGHTS[factor],
+      ]),
     ) as RankingWeights;
-    return { isEnabled: row.isEnabled, weights };
+    return { isEnabled: saved.value.isEnabled === true, weights };
   }
 
   /** Applies to the next wave of every order. Turning it on refreshes the numbers first, so nobody is ranked blind. */
@@ -89,16 +104,12 @@ export class PartnerRankingService {
     ) as RankingWeights;
     const wasEnabled = current.isEnabled;
     if (input.isEnabled && !wasEnabled) await this.refreshAllStats();
-    const data = {
-      isEnabled: input.isEnabled,
-      ...weights,
-      updatedById: adminId,
-    };
-    await this.prisma.dispatchSetting.upsert({
-      where: { id: SETTINGS_ID },
-      create: { id: SETTINGS_ID, ...data },
-      update: data,
-    });
+    await writeSetting(
+      this.prisma,
+      DISPATCH_SETTING_KEY,
+      { isEnabled: input.isEnabled, weights },
+      adminId,
+    );
     return this.getSettings();
   }
 
@@ -207,9 +218,10 @@ export class PartnerRankingService {
             },
           },
         }),
-        this.prisma.partnerReview.count({
+        this.prisma.orderReview.count({
           // Published reviews only (a blind review counts once both sides reviewed or 72 hours passed).
           where: {
+            side: ReviewSide.OF_PARTNER,
             partnerId: partner.id,
             isPublic: true,
             publishedAt: { not: null },

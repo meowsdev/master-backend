@@ -28,6 +28,7 @@ import { slotWindow } from '../order-timing/timing-rules';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { partnerBlockedReason } from '../../common/partner-eligibility';
 import { readPartnerDueLimit } from '../platform-settings/platform-settings.service';
+import { logAssignment } from '../orders/activity-log';
 
 interface PartnerRow {
   id: string;
@@ -261,8 +262,11 @@ export class OrderAssignmentService {
 
       if (partner) {
         await this.giveToOne(tx, orderId, partner.id);
-        await tx.orderAssignmentLog.create({
-          data: { orderId, actorId: actor.id, partnerId: partner.id, mode },
+        await logAssignment(tx, {
+          orderId,
+          actorId: actor.id,
+          partnerId: partner.id,
+          detail: mode,
         });
       }
       return {

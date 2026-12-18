@@ -1,6 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  readSetting,
+  readSettings,
+  SITE_PAGE_KEY_PREFIX,
+  sitePageSettingKey,
+  writeSetting,
+} from '../../common/setting-store';
 import { SaveSitePageDto } from './dto/site-page.dto';
 import {
   isSitePageKey,
@@ -20,27 +26,29 @@ export interface SitePageView {
   updatedAt: Date | null;
 }
 
-type SitePageRow = {
-  key: string;
-  title: string;
-  intro: string;
-  sections: Prisma.JsonValue;
-  contact: Prisma.JsonValue;
-  updatedAt: Date;
-};
+/** What is saved under a `page:<KEY>` key. Read defensively: a payload written by hand must not break the page. */
+interface StoredSitePage {
+  title?: string;
+  intro?: string;
+  sections?: unknown;
+  contact?: unknown;
+}
 
-const toView = (row: SitePageRow): SitePageView => ({
-  key: row.key as SitePageKey,
-  title: row.title,
-  intro: row.intro,
-  sections: Array.isArray(row.sections)
-    ? (row.sections as unknown as SitePageSection[])
+const toView = (
+  key: SitePageKey,
+  saved: { value: StoredSitePage; updatedAt: Date },
+): SitePageView => ({
+  key,
+  title: saved.value.title ?? '',
+  intro: saved.value.intro ?? '',
+  sections: Array.isArray(saved.value.sections)
+    ? (saved.value.sections as SitePageSection[])
     : [],
   contact:
-    row.contact && typeof row.contact === 'object'
-      ? (row.contact as unknown as SitePageContact)
+    saved.value.contact && typeof saved.value.contact === 'object'
+      ? (saved.value.contact as SitePageContact)
       : null,
-  updatedAt: row.updatedAt,
+  updatedAt: saved.updatedAt,
 });
 
 /*
@@ -61,14 +69,15 @@ export class SitePagesService {
   async list(): Promise<
     { key: SitePageKey; title: string | null; updatedAt: Date | null }[]
   > {
-    const rows = await this.prisma.sitePage.findMany({
-      select: { key: true, title: true, updatedAt: true },
-    });
+    const rows = await readSettings<StoredSitePage>(
+      this.prisma,
+      SITE_PAGE_KEY_PREFIX,
+    );
     return SITE_PAGE_KEYS.map((key) => {
-      const row = rows.find((item) => item.key === key);
+      const row = rows.find((item) => item.key === sitePageSettingKey(key));
       return {
         key,
-        title: row?.title ?? null,
+        title: row?.value.title ?? null,
         updatedAt: row?.updatedAt ?? null,
       };
     });
@@ -76,10 +85,12 @@ export class SitePagesService {
 
   /** One page as saved, or null when it was never written. */
   async get(key: string): Promise<SitePageView | null> {
-    const row = await this.prisma.sitePage.findUnique({
-      where: { key: this.assertKey(key) },
-    });
-    return row ? toView(row) : null;
+    const pageKey = this.assertKey(key);
+    const saved = await readSetting<StoredSitePage>(
+      this.prisma,
+      sitePageSettingKey(pageKey),
+    );
+    return saved ? toView(pageKey, saved) : null;
   }
 
   async save(
@@ -104,20 +115,17 @@ export class SitePagesService {
             hours: dto.contact.hours.trim(),
           }
         : null;
-    const data = {
-      title: dto.title.trim(),
-      intro: dto.intro.trim(),
-      sections: sections as unknown as Prisma.InputJsonValue,
-      contact: contact
-        ? (contact as unknown as Prisma.InputJsonValue)
-        : Prisma.DbNull,
-      updatedById: adminId,
-    };
-    const row = await this.prisma.sitePage.upsert({
-      where: { key: pageKey },
-      create: { key: pageKey, ...data },
-      update: data,
-    });
-    return toView(row);
+    const saved = await writeSetting<StoredSitePage>(
+      this.prisma,
+      sitePageSettingKey(pageKey),
+      {
+        title: dto.title.trim(),
+        intro: dto.intro.trim(),
+        sections,
+        contact,
+      },
+      adminId,
+    );
+    return toView(pageKey, saved);
   }
 }

@@ -6,6 +6,13 @@ import { revisionDeadline } from '../service-revision/revision-window';
 import { orderTiming, TimingSource } from '../order-timing/timing-rules';
 import { isOrderStaff } from '../auth/role-policy';
 import { reviewWindowEndsAt } from '../partner-review/review-publishing';
+import {
+  clientRatingOf,
+  clientRatingView,
+  OrderReviewRow,
+  partnerReviewOf,
+  partnerReviewView,
+} from '../partner-review/order-review';
 
 /** Stamp the moment an order is completed; it starts the revision window. Empty for other statuses. */
 export function completionStamp(status?: OrderStatus | string) {
@@ -131,8 +138,7 @@ type Viewer = { id?: string; role?: string } | undefined;
 type ReviewSource = {
   orderStatus?: OrderStatus;
   completedAt?: Date | null;
-  partnerReview?: { publishedAt?: Date | null } | null;
-  clientRating?: { publishedAt?: Date | null } | null;
+  reviews?: OrderReviewRow[] | null;
 };
 
 /**
@@ -141,17 +147,26 @@ type ReviewSource = {
  * `counterpartReviewed` tells a side the other one has reviewed (not what), so they know theirs unlocks it.
  */
 function reviewView(order: ReviewSource, viewer: Viewer) {
-  if (!('partnerReview' in order) && !('clientRating' in order)) return {};
+  if (!('reviews' in order)) return {};
   const windowEndsAt = reviewWindowEndsAt(order)?.toISOString() ?? null;
-  if (viewer?.role && isOrderStaff(viewer.role as UserRole)) return { reviewWindowEndsAt: windowEndsAt };
-  const review = order.partnerReview ?? null;
-  const rating = order.clientRating ?? null;
+  const review = partnerReviewOf(order.reviews);
+  const rating = clientRatingOf(order.reviews);
+  // The stored rows never go out as they are: both sides sit in one list now, so sending it would hand each side
+  // the other's unpublished review. They go out only as the two objects below, each already filtered.
+  const both = {
+    reviews: undefined,
+    partnerReview: review ? partnerReviewView(review) : null,
+    clientRating: rating ? clientRatingView(rating) : null,
+  };
+  if (viewer?.role && isOrderStaff(viewer.role as UserRole))
+    return { reviewWindowEndsAt: windowEndsAt, ...both };
   const isClient = viewer?.role === UserRole.CLIENT;
   const isWorker = viewer?.role === UserRole.PARTNER || viewer?.role === UserRole.SPECIALIST;
   return {
+    ...both,
     reviewWindowEndsAt: windowEndsAt,
-    partnerReview: isClient || review?.publishedAt ? review : null,
-    clientRating: isWorker || rating?.publishedAt ? rating : null,
+    partnerReview: isClient || review?.publishedAt ? both.partnerReview : null,
+    clientRating: isWorker || rating?.publishedAt ? both.clientRating : null,
     counterpartReviewed: isClient ? Boolean(rating) : isWorker ? Boolean(review) : false,
   };
 }

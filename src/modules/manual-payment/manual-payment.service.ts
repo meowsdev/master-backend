@@ -191,9 +191,8 @@ export class ManualPaymentService {
         isPricePending: true,
         dueAmount: true,
         client: { select: { userId: true } },
-        paymentAndTip: {
-          select: { paymentMode: true, confirmationStatus: true },
-        },
+        paymentMode: true,
+        confirmationStatus: true,
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -212,8 +211,8 @@ export class ManualPaymentService {
       const isWaiting =
         (order.orderStatus === OrderStatus.IN_PROGRESS ||
           (order.orderStatus === OrderStatus.COMPLETED && due > 0)) &&
-        order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
-        order.paymentAndTip?.confirmationStatus === ConfirmationStatus.PENDING;
+        order.paymentMode === PaymentMode.ONLINE &&
+        order.confirmationStatus === ConfirmationStatus.PENDING;
       if (!isWaiting)
         throw new BadRequestException(
           'This order is not waiting for an online payment',

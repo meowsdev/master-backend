@@ -8,7 +8,9 @@ const order = (partnerId: string, completedAt: Date, totalPrice: number, adminCo
   adminCommission,
   completedAt,
   updatedAt: completedAt,
-  paymentAndTip: payment,
+  // The settlement columns sit on the order itself now; no payment = cash default, no tip.
+  paymentMode: payment?.paymentMode ?? null,
+  tipAmount: payment?.tipAmount ?? 0,
 });
 
 function build() {

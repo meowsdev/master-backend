@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  COMPANY_SETTING_KEY,
+  readSetting,
+  writeSetting,
+} from '../../common/setting-store';
 import { UpdateCompanyProfileDto } from './dto/update-company-profile.dto';
 import { CompanyShowcase, cleanShowcase } from './company-showcase';
 import {
@@ -8,7 +13,14 @@ import {
   UpdateCompanyReviewDto,
 } from './dto/company-review.dto';
 
-const PROFILE_ID = 'default';
+/** What is saved under the `company` key. A field missing from it was never set. */
+interface StoredCompanyProfile {
+  name?: string | null;
+  tagline?: string | null;
+  bio?: string | null;
+  logoUrl?: string | null;
+  showcase?: unknown;
+}
 
 export interface CompanyProfileView {
   name: string | null;
@@ -39,18 +51,23 @@ export class CompanyProfileService {
 
   /** The company profile; every field null until an admin saves one. */
   async get(): Promise<CompanyProfileView> {
-    const row = await this.prisma.companyProfile.findUnique({
-      where: { id: PROFILE_ID },
-    });
-    if (!row) return EMPTY;
+    const saved = await readSetting<StoredCompanyProfile>(
+      this.prisma,
+      COMPANY_SETTING_KEY,
+    );
+    if (!saved) return EMPTY;
+    const profile = saved.value;
     return {
-      name: row.name,
-      tagline: row.tagline,
-      bio: row.bio,
-      logoUrl: row.logoUrl,
-      // Cleaned on the way out too, so a row written by hand can never break the drawer.
-      showcase: row.showcase === null ? null : cleanShowcase(row.showcase),
-      updatedAt: row.updatedAt,
+      name: profile.name ?? null,
+      tagline: profile.tagline ?? null,
+      bio: profile.bio ?? null,
+      logoUrl: profile.logoUrl ?? null,
+      // Cleaned on the way out too, so a value written by hand can never break the drawer.
+      showcase:
+        profile.showcase === undefined || profile.showcase === null
+          ? null
+          : cleanShowcase(profile.showcase),
+      updatedAt: saved.updatedAt,
     };
   }
 
@@ -58,23 +75,26 @@ export class CompanyProfileService {
     dto: UpdateCompanyProfileDto,
     adminId: string,
   ): Promise<CompanyProfileView> {
-    const data = {
-      name: clean(dto.name),
-      tagline: clean(dto.tagline),
-      bio: clean(dto.bio),
-      logoUrl: clean(dto.logoUrl),
-      // Left out = unchanged; sent = replaced whole by its cleaned copy.
-      showcase:
-        dto.showcase === undefined
-          ? undefined
-          : (cleanShowcase(dto.showcase) as unknown as Prisma.InputJsonValue),
-      updatedById: adminId,
+    const saved = await readSetting<StoredCompanyProfile>(
+      this.prisma,
+      COMPANY_SETTING_KEY,
+    );
+    /*
+     * A field the page did not send keeps what was saved, and a field it did send replaces it whole by its
+     * cleaned copy. The three text columns behaved exactly this way (Prisma left `undefined` alone); spelling it
+     * out is what one saved payload costs, and it is the only behaviour anything depends on here.
+     */
+    const value: StoredCompanyProfile = {
+      ...(saved?.value ?? {}),
+      ...(dto.name === undefined ? {} : { name: clean(dto.name) }),
+      ...(dto.tagline === undefined ? {} : { tagline: clean(dto.tagline) }),
+      ...(dto.bio === undefined ? {} : { bio: clean(dto.bio) }),
+      ...(dto.logoUrl === undefined ? {} : { logoUrl: clean(dto.logoUrl) }),
+      ...(dto.showcase === undefined
+        ? {}
+        : { showcase: cleanShowcase(dto.showcase) }),
     };
-    await this.prisma.companyProfile.upsert({
-      where: { id: PROFILE_ID },
-      create: { id: PROFILE_ID, ...data },
-      update: data,
-    });
+    await writeSetting(this.prisma, COMPANY_SETTING_KEY, value, adminId);
     return this.get();
   }
 

@@ -449,7 +449,6 @@ export class AuthService {
         clientProfile: {
           select: {
             id: true,
-            address: true,
             gender: true,
             dateOfBirth: true,
             // Average of the ratings partners gave this client; shown in the client's own header.

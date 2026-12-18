@@ -61,7 +61,7 @@ function build(
     },
     orderOffer: { createMany: jest.fn(), updateMany: jest.fn() },
     // A staff-started round (Send to a partner → Offer) is remembered by its first wave's log rows.
-    orderAssignmentLog: {
+    activityLog: {
       findFirst: jest
         .fn()
         .mockResolvedValue(
@@ -351,11 +351,11 @@ describe('OrderDispatchService', () => {
           },
         ]);
         expect(
-          tx.orderAssignmentLog.createMany.mock.calls[0][0].data,
+          tx.activityLog.createMany.mock.calls[0][0].data,
         ).toHaveLength(3);
         expect(
-          tx.orderAssignmentLog.createMany.mock.calls[0][0].data[0],
-        ).toMatchObject({ actorId: 'staff-1', mode: 'WAVES', createdAt: NOW });
+          tx.activityLog.createMany.mock.calls[0][0].data[0],
+        ).toMatchObject({ actorId: 'staff-1', detail: 'WAVES', createdAt: NOW });
       });
 
       it("lifts a staff Hold order's hold once someone is asked", async () => {

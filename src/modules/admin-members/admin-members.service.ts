@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
 import {
+  ActivityLogType,
   OfferStatus,
   OrderStatus,
   Prisma,
@@ -35,6 +36,7 @@ import { ServiceAssigneeService } from '../service-assignee/service-assignee.ser
 /** A company employee's share for the platform: the company keeps the whole job (tips stay theirs). */
 export const COMPANY_EMPLOYEE_COMMISSION = 100;
 import { ModerationAction } from './dto/moderate-member.dto';
+import { logModeration } from '../orders/activity-log';
 
 /** The people staff manage here. Staff accounts are never moderated through this screen. */
 const MANAGEABLE_ROLES: UserRole[] = [
@@ -69,8 +71,11 @@ const MEMBER_SELECT = {
     orderBy: { createdAt: 'asc' as const },
     take: 5,
   },
+  /// This member's moderation history out of the shared ActivityLog (the type filter is belt and braces: only
+  /// USER_MODERATION rows point at a user).
   moderationLog: {
-    select: { action: true, reason: true, createdAt: true },
+    where: { type: ActivityLogType.USER_MODERATION },
+    select: { detail: true, reason: true, createdAt: true },
     orderBy: { createdAt: 'desc' as const },
     take: 10,
   },
@@ -172,6 +177,11 @@ export class AdminMembersService {
 
     const base = {
       ...member,
+      // The page's field is still `action`; the column behind it is the shared log's `detail`.
+      moderationLog: member.moderationLog.map(({ detail, ...rest }) => ({
+        action: detail,
+        ...rest,
+      })),
       area: this.areaName(member.districtId, member.upazilaId),
     };
     if (member.role === UserRole.PARTNER)
@@ -362,13 +372,11 @@ export class AdminMembersService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id: memberId }, data: change });
-      await tx.userModerationLog.create({
-        data: {
-          userId: memberId,
-          actorId: actor.id,
-          action,
-          reason: reason?.trim() || null,
-        },
+      await logModeration(tx, {
+        userId: memberId,
+        actorId: actor.id,
+        detail: action,
+        reason: reason?.trim() || null,
       });
 
       // Locked-out people lose their sessions at once, so no refresh token keeps them signed in.
@@ -445,9 +453,7 @@ export class AdminMembersService {
           data: { status: OfferStatus.WITHDRAWN, respondedAt: new Date() },
         });
       }
-      await tx.userModerationLog.create({
-        data: { userId: member.id, actorId: actor.id, action: `PARTNER_${action}`, reason: reason?.trim() || null },
-      });
+      await logModeration(tx, { userId: member.id, actorId: actor.id, detail: `PARTNER_${action}`, reason: reason?.trim() || null });
     });
   }
 

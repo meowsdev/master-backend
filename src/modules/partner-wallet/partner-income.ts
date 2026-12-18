@@ -50,7 +50,7 @@ export const INCOME_ORDER_SELECT = {
   totalPrice: true,
   cancelPaidAmount: true,
   adminCommission: true,
-  paymentAndTip: { select: { tipAmount: true } },
+  tipAmount: true,
 } satisfies Prisma.OrderSelect;
 
 type IncomeOrder = Prisma.OrderGetPayload<{ select: typeof INCOME_ORDER_SELECT }>;
@@ -62,7 +62,7 @@ export function incomeJobOf(order: IncomeOrder, costs: Map<string, number>): Inc
     billed: isCancelled ? Number(order.cancelPaidAmount ?? 0) : Number(order.totalPrice),
     costs: costs.get(order.id) ?? 0,
     commission: Number(order.adminCommission),
-    tip: isCancelled ? 0 : Number(order.paymentAndTip?.tipAmount ?? 0),
+    tip: isCancelled ? 0 : Number(order.tipAmount ?? 0),
   };
 }
 

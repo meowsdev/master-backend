@@ -7,13 +7,20 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { OrderStatus, Prisma, UserRole, UserStatus } from '@prisma/client';
+import {
+  ActivityLogType,
+  OrderStatus,
+  Prisma,
+  UserRole,
+  UserStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { counselorMay } from '../auth/counselor-permissions';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import type { Actor } from '../../common/actor';
+import { logCounselorChange } from '../orders/activity-log';
 
 /** An order still being worked on: it counts toward a counselor's load and keeps a counselor. Hold stays here. */
 export const RUNNING_ORDER_STATUSES: OrderStatus[] = [
@@ -224,15 +231,15 @@ export class OrderCounselorService {
 
   /** Who held an order, newest first. */
   async history(orderId: string) {
-    const rows = await this.prisma.orderCounselorLog.findMany({
-      where: { orderId },
+    const rows = await this.prisma.activityLog.findMany({
+      where: { type: ActivityLogType.ORDER_COUNSELOR, orderId },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
     const ids = [
       ...new Set(
         rows
-          .flatMap((r) => [r.fromCounselorId, r.toCounselorId, r.actorId])
+          .flatMap((r) => [r.fromUserId, r.toUserId, r.actorId])
           .filter((id): id is string => Boolean(id)),
       ),
     ];
@@ -246,15 +253,14 @@ export class OrderCounselorService {
       id ? (users.find((u) => u.id === id)?.name ?? null) : null;
     return rows.map((r) => ({
       id: r.id,
-      kind: r.kind,
+      // The response keeps the name the admin page already reads: the column behind it is `detail` now.
+      kind: r.detail,
       reason: r.reason,
       createdAt: r.createdAt,
-      from: r.fromCounselorId
-        ? { id: r.fromCounselorId, name: nameOf(r.fromCounselorId) }
+      from: r.fromUserId
+        ? { id: r.fromUserId, name: nameOf(r.fromUserId) }
         : null,
-      to: r.toCounselorId
-        ? { id: r.toCounselorId, name: nameOf(r.toCounselorId) }
-        : null,
+      to: r.toUserId ? { id: r.toUserId, name: nameOf(r.toUserId) } : null,
       actor: r.actorId ? { id: r.actorId, name: nameOf(r.actorId) } : null,
     }));
   }
@@ -339,15 +345,13 @@ export class OrderCounselorService {
       data: { counselorId: toCounselorId },
     });
     if (changed.count !== 1) return [];
-    await tx.orderCounselorLog.create({
-      data: {
-        orderId: order.id,
-        fromCounselorId: from,
-        toCounselorId,
-        actorId,
-        kind,
-        reason,
-      },
+    await logCounselorChange(tx, {
+      orderId: order.id,
+      fromUserId: from,
+      toUserId: toCounselorId,
+      actorId,
+      detail: kind,
+      reason,
     });
     return [
       {

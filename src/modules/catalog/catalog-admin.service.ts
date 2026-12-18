@@ -17,6 +17,7 @@ import {
   UpdateSubServiceCatalogDto,
   UpdateVariantDto,
 } from './dto/catalog-admin.dto';
+import { CatalogLevel } from '@prisma/client';
 
 /** Admin writes for the four-level catalog. Deletes are soft, like the rest of the catalog. */
 @Injectable()
@@ -26,8 +27,8 @@ export class CatalogAdminService {
   /** Everything the admin catalog editor shows, including inactive rows. */
   tree() {
     const notDeleted = { isDeleted: false };
-    return this.prisma.serviceGroup.findMany({
-      where: notDeleted,
+    return this.prisma.serviceCategory.findMany({
+      where: { ...notDeleted, level: CatalogLevel.TOP_CATEGORY },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       include: {
         categories: {
@@ -54,6 +55,8 @@ export class CatalogAdminService {
     return this.prisma.serviceCategory.findMany({
       where: {
         isDeleted: false,
+        // A main service with no chip yet -- not a chip, which also has no parent (`level` is what tells them apart).
+        level: CatalogLevel.MAIN_SERVICE,
         groupId: null,
         slug: { not: 'admin-custom-order' },
       },
@@ -65,19 +68,25 @@ export class CatalogAdminService {
     const slug =
       slugify(dto.name, { lower: true, strict: true }) ||
       `category-${Date.now().toString(36)}`;
-    const clash = await this.prisma.serviceGroup.findFirst({
+    // Name and slug are unique across the whole catalog, so the clash check looks at both levels.
+    const clash = await this.prisma.serviceCategory.findFirst({
       where: { OR: [{ name: dto.name.trim() }, { slug }] },
     });
     if (clash)
       throw new BadRequestException('A category with this name already exists');
-    return this.prisma.serviceGroup.create({
-      data: { ...dto, name: dto.name.trim(), slug },
+    return this.prisma.serviceCategory.create({
+      data: {
+        ...dto,
+        level: CatalogLevel.TOP_CATEGORY,
+        name: dto.name.trim(),
+        slug,
+      },
     });
   }
 
   async updateGroup(id: string, dto: UpdateServiceGroupDto) {
     await this.mustExist('group', id);
-    const group = await this.prisma.serviceGroup.update({
+    const group = await this.prisma.serviceCategory.update({
       where: { id },
       data: dto,
     });
@@ -97,7 +106,7 @@ export class CatalogAdminService {
     });
     if (live > 0)
       throw new BadRequestException('Move or delete its main services first');
-    return this.prisma.serviceGroup.update({
+    return this.prisma.serviceCategory.update({
       where: { id },
       data: { isDeleted: true, deletedAt: new Date(), isActive: false },
     });
@@ -109,7 +118,7 @@ export class CatalogAdminService {
     // Moved into another chip, it takes that chip's tab (docs/digital-service.md): the admin never picks the tab.
     const kind = dto.groupId
       ? (
-          await this.prisma.serviceGroup.findUnique({
+          await this.prisma.serviceCategory.findUnique({
             where: { id: dto.groupId },
             select: { kind: true },
           })
@@ -208,7 +217,7 @@ export class CatalogAdminService {
     const updates = dto.items.map(({ id, sortOrder }) => {
       switch (dto.level) {
         case 'group':
-          return this.prisma.serviceGroup.update({
+          return this.prisma.serviceCategory.update({
             where: { id },
             data: { sortOrder },
           });
@@ -273,13 +282,21 @@ export class CatalogAdminService {
   ) {
     const found =
       level === 'group'
-        ? await this.prisma.serviceGroup.findFirst({
-            where: { id, isDeleted: false },
+        ? await this.prisma.serviceCategory.findFirst({
+            where: {
+              id,
+              isDeleted: false,
+              level: CatalogLevel.TOP_CATEGORY,
+            },
             select: { id: true },
           })
         : level === 'mainService'
           ? await this.prisma.serviceCategory.findFirst({
-              where: { id, isDeleted: false },
+              where: {
+                id,
+                isDeleted: false,
+                level: CatalogLevel.MAIN_SERVICE,
+              },
               select: { id: true },
             })
           : level === 'subService'

@@ -11,30 +11,47 @@ const NOW = new Date('2026-12-08T12:00:00Z');
 function build({ claimed = 1, stars = 2, withRating = true } = {}) {
   const tx = {
     order: { updateMany: jest.fn().mockResolvedValue({ count: claimed }) },
-    partnerReview: {
+    orderReview: {
       updateMany: jest.fn(),
-      findUnique: jest.fn().mockResolvedValue({
-        partnerId: 'pp-1',
-        clientId: 'cp-1',
-        clientRating: stars,
-      }),
-      aggregate: jest.fn().mockResolvedValue({ _avg: { clientRating: 3 } }),
-    },
-    clientRating: {
-      updateMany: jest.fn(),
-      findUnique: jest
-        .fn()
-        .mockResolvedValue(withRating ? { clientId: 'cp-1' } : null),
-      aggregate: jest.fn().mockResolvedValue({ _avg: { rating: 4 } }),
+      findMany: jest.fn().mockResolvedValue([
+        {
+          side: 'OF_PARTNER',
+          partnerId: 'pp-1',
+          clientId: 'cp-1',
+          rating: stars,
+        },
+        ...(withRating
+          ? [
+              {
+                side: 'OF_CLIENT',
+                partnerId: null,
+                clientId: 'cp-1',
+                rating: 3,
+              },
+            ]
+          : []),
+      ]),
+      // The partner's average and the client's are the same call on the same table, told apart by `side`.
+      aggregate: jest.fn(({ where }: { where: { side: string } }) =>
+        Promise.resolve({
+          _avg: { rating: where.side === 'OF_PARTNER' ? 3 : 4 },
+        }),
+      ),
     },
     partnerProfile: { update: jest.fn() },
     clientProfile: { update: jest.fn() },
     activeChatSlot: { updateMany: jest.fn() },
-    clientRetention: { updateMany: jest.fn() },
   };
   const prisma = {
-    partnerReview: { count: jest.fn().mockResolvedValue(1) },
-    clientRating: { count: jest.fn().mockResolvedValue(withRating ? 1 : 0) },
+    orderReview: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue(
+          withRating
+            ? [{ side: 'OF_PARTNER' }, { side: 'OF_CLIENT' }]
+            : [{ side: 'OF_PARTNER' }],
+        ),
+    },
     order: {
       findMany: jest.fn().mockResolvedValue([{ id: 'o1' }, { id: 'o2' }]),
     },
@@ -54,12 +71,11 @@ describe('publishing blind reviews', () => {
         where: { id: 'o1', reviewsPublishedAt: null },
       }),
     );
-    expect(tx.partnerReview.updateMany).toHaveBeenCalledWith(
+    // Both sides in one statement now that they are rows of one table.
+    expect(tx.orderReview.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { orderId: 'o1', publishedAt: null } }),
     );
-    expect(tx.clientRating.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { orderId: 'o1', publishedAt: null } }),
-    );
+    expect(tx.orderReview.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('waits while only one side reviewed', async () => {
@@ -72,9 +88,13 @@ describe('publishing blind reviews', () => {
     const { service, tx } = build({ stars: 2 });
     await expect(service.publish('o1', NOW)).resolves.toBe(true);
     expect(
-      (tx.partnerReview.aggregate.mock.calls as unknown[][])[0][0],
+      (tx.orderReview.aggregate.mock.calls as unknown[][])[0][0],
     ).toMatchObject({
-      where: { partnerId: 'pp-1', publishedAt: { not: null } },
+      where: {
+        side: 'OF_PARTNER',
+        partnerId: 'pp-1',
+        publishedAt: { not: null },
+      },
     });
     expect(tx.partnerProfile.update).toHaveBeenCalledWith({
       where: { id: 'pp-1' },
@@ -85,7 +105,6 @@ describe('publishing blind reviews', () => {
       data: { rating: 4 },
     });
     expect(tx.activeChatSlot.updateMany).toHaveBeenCalled();
-    expect(tx.clientRetention.updateMany).toHaveBeenCalled();
   });
 
   it('a good review keeps the chat', async () => {
@@ -97,7 +116,7 @@ describe('publishing blind reviews', () => {
   it('publishes only once', async () => {
     const { service, tx } = build({ claimed: 0 });
     await expect(service.publish('o1', NOW)).resolves.toBe(false);
-    expect(tx.partnerReview.updateMany).not.toHaveBeenCalled();
+    expect(tx.orderReview.updateMany).not.toHaveBeenCalled();
   });
 
   it('the clock publishes orders whose 72 hours are over', async () => {
@@ -130,18 +149,64 @@ describe('publishing blind reviews', () => {
 });
 
 describe("an order's reviews, as each viewer gets them", () => {
-  const unpublishedReview = {
-    clientRating: 2,
-    reviewComment: 'Was late',
+  /** One stored row of each side, as the order include now fetches them. */
+  const reviewRow = {
+    id: 'r1',
+    orderId: 'o1',
+    side: 'OF_PARTNER',
+    partnerId: 'pp-1',
+    clientId: 'cp-1',
+    ratedById: null,
+    rating: 2,
+    comment: 'Was late',
+    partnerRating: null,
+    continueWithPartner: false,
+    isPublic: true,
+    moderationStatus: 'APPROVED',
+    status: 'ACTIVE',
     publishedAt: null,
+    createdAt: NOW,
+    updatedAt: NOW,
   };
-  const unpublishedRating = { rating: 3, comment: 'Troublesome', publishedAt: null };
+  const ratingRow = {
+    ...reviewRow,
+    id: 'r2',
+    side: 'OF_CLIENT',
+    partnerId: null,
+    ratedById: 'u-partner',
+    rating: 3,
+    comment: 'Troublesome',
+  };
+  /** The two objects the app reads, which the answer must keep sending whatever the table looks like. */
+  const asReview = (row: typeof reviewRow) => ({
+    id: row.id,
+    orderId: row.orderId,
+    partnerId: row.partnerId,
+    clientId: row.clientId,
+    clientRating: row.rating,
+    partnerRating: row.partnerRating,
+    reviewComment: row.comment,
+    continueWithPartner: row.continueWithPartner,
+    isPublic: row.isPublic,
+    moderationStatus: row.moderationStatus,
+    status: row.status,
+    publishedAt: row.publishedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
+  const asRating = (row: typeof ratingRow) => ({
+    rating: row.rating,
+    comment: row.comment,
+    createdAt: row.createdAt,
+    publishedAt: row.publishedAt,
+  });
+  const unpublishedReview = asReview(reviewRow);
+  const unpublishedRating = asRating(ratingRow);
   const order = {
     referenceCode: 'A1B2C3',
     orderStatus: 'COMPLETED',
     completedAt: NOW,
-    partnerReview: unpublishedReview,
-    clientRating: unpublishedRating,
+    reviews: [reviewRow, ratingRow],
   };
 
   async function viewAs(role?: string, body: object = order) {
@@ -183,13 +248,15 @@ describe("an order's reviews, as each viewer gets them", () => {
   it('once published everyone sees both', async () => {
     const published = {
       ...order,
-      partnerReview: { ...unpublishedReview, publishedAt: NOW },
-      clientRating: { ...unpublishedRating, publishedAt: NOW },
+      reviews: [
+        { ...reviewRow, publishedAt: NOW },
+        { ...ratingRow, publishedAt: NOW },
+      ],
     };
     const view = await viewAs('PARTNER', published);
-    expect(view.partnerReview).toEqual(published.partnerReview);
+    expect(view.partnerReview).toEqual({ ...unpublishedReview, publishedAt: NOW });
     const clientView = await viewAs('CLIENT', published);
-    expect(clientView.clientRating).toEqual(published.clientRating);
+    expect(clientView.clientRating).toEqual({ ...unpublishedRating, publishedAt: NOW });
   });
 
   it('someone without a role sees nothing unpublished', async () => {

@@ -21,7 +21,7 @@ function makePrisma(sharedOrder: boolean) {
       findFirst: jest.fn().mockResolvedValue(sharedOrder ? { id: 'o1' } : null),
       count: jest.fn().mockResolvedValue(3),
     },
-    partnerReview: {
+    orderReview: {
       count: jest.fn().mockResolvedValue(1),
       findMany: jest.fn().mockResolvedValue([]),
     },
@@ -66,9 +66,14 @@ describe('PublicProfileService', () => {
       count: 1,
       completedOrders: 3,
     });
-    expect(prisma.partnerReview.count).toHaveBeenCalledWith({
+    expect(prisma.orderReview.count).toHaveBeenCalledWith({
       // Hidden by an admin, or not published yet (blind review): not shown.
-      where: { partnerId: 'p-prof', isPublic: true, publishedAt: { not: null } },
+      where: {
+        side: 'OF_PARTNER',
+        partnerId: 'p-prof',
+        isPublic: true,
+        publishedAt: { not: null },
+      },
     });
   });
 

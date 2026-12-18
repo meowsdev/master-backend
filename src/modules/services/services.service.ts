@@ -10,6 +10,7 @@ import slugify from 'slugify';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
 import { CreateServiceDto, UpdateServiceDto } from './dto/service.dto';
 import { DiscoverPartnersQueryDto } from './dto/discover-partners.dto';
+import { CatalogLevel } from '@prisma/client';
 
 @Injectable()
 export class ServicesService {
@@ -36,23 +37,28 @@ export class ServicesService {
       throw new BadRequestException('Category already exists');
     }
 
-    // The chip (ServiceGroup) the admin had open decides the tab (docs/digital-service.md), so a category made on
-    // the Digital tab is digital without anyone picking it. No chip: whatever was sent, else HOME as before.
+    // The chip (a TOP_CATEGORY row) the admin had open decides the tab (docs/digital-service.md), so a category
+    // made on the Digital tab is digital without anyone picking it. No chip: whatever was sent, else HOME as before.
     const group = data.groupId
-      ? await this.prisma.serviceGroup.findUnique({
-          where: { id: data.groupId },
+      ? await this.prisma.serviceCategory.findFirst({
+          where: { id: data.groupId, level: CatalogLevel.TOP_CATEGORY },
           select: { kind: true },
         })
       : null;
 
     return this.prisma.serviceCategory.create({
-      data: { ...data, slug, ...(group ? { kind: group.kind } : {}) },
+      data: {
+        ...data,
+        level: CatalogLevel.MAIN_SERVICE,
+        slug,
+        ...(group ? { kind: group.kind } : {}),
+      },
     });
   }
 
   async getAllCategory() {
     return this.prisma.serviceCategory.findMany({
-      where: { isActive: true, isDeleted: false },
+      where: { level: CatalogLevel.MAIN_SERVICE, isActive: true, isDeleted: false },
       include: {
         services: {
           where: { isActive: true, isDeleted: false, isCustom: false },
@@ -65,6 +71,7 @@ export class ServicesService {
   async getSingleCategory(identifier: string) {
     const category = await this.prisma.serviceCategory.findFirst({
       where: {
+        level: CatalogLevel.MAIN_SERVICE,
         OR: [{ id: identifier }, { slug: identifier }],
         isDeleted: false,
         isActive: true,
@@ -84,6 +91,9 @@ export class ServicesService {
   }
 
   async updateSingleCategory(id: string, data: UpdateCategoryDto) {
+    // A top-bar chip is edited on its own screen (catalog-admin), never through here: without this, its id would
+    // now reach this update, because both levels live in one table.
+    await this.mustBeMainService(id);
     try {
       return await this.prisma.serviceCategory.update({
         where: {
@@ -104,6 +114,7 @@ export class ServicesService {
   }
 
   async deleteSingleCategory(id: string) {
+    await this.mustBeMainService(id);
     return this.prisma.serviceCategory.update({
       where: {
         id,
@@ -112,6 +123,15 @@ export class ServicesService {
         isDeleted: true,
       },
     });
+  }
+
+  /** Refuses an id that is not a main service, the way a missing row did when the two levels were two tables. */
+  private async mustBeMainService(id: string) {
+    const found = await this.prisma.serviceCategory.findFirst({
+      where: { id, level: CatalogLevel.MAIN_SERVICE },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException('Main service not found');
   }
 
   async createService(data: CreateServiceDto) {

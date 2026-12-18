@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { assertValidSchedule } from '../order-placement/order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
+import { logFollowUpMiss } from './activity-log';
 
 /*
  * A running order's hold carries a follow-up with the client (owner, 2026-12-08): the day and slot the partner (or
@@ -26,20 +27,18 @@ export function followUpStartOf(followUp: { date: string; slot: string }, now = 
 
 export const RUNNING_STATUSES = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
 
-type MissClient = { orderFollowUpMiss: { createMany: (args: Prisma.OrderFollowUpMissCreateManyArgs) => Promise<unknown> } };
-
 /**
  * Records the order's follow-up as missed when it was the partner's and its time is over (once per follow-up time).
  * Called before the follow-up is moved or the order resumed, so a late action still counts as missed.
  */
 export async function recordMissIfDue(
-  client: MissClient,
+  client: Parameters<typeof logFollowUpMiss>[0],
   order: { id: string; partnerId: string | null; isOnHold?: boolean | null; followUpAt?: Date | null; followUpByWorker?: boolean | null; orderStatus: OrderStatus },
   now = new Date(),
 ): Promise<boolean> {
   if (!order.isOnHold || !order.followUpAt || !order.followUpByWorker || !order.partnerId) return false;
   if (!RUNNING_STATUSES.includes(order.orderStatus as (typeof RUNNING_STATUSES)[number])) return false;
   if (followUpDeadline(order.followUpAt) > now) return false;
-  await client.orderFollowUpMiss.createMany({ data: [{ orderId: order.id, partnerId: order.partnerId, followUpAt: order.followUpAt }], skipDuplicates: true });
+  await logFollowUpMiss(client, { orderId: order.id, partnerId: order.partnerId, at: order.followUpAt });
   return true;
 }

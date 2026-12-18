@@ -26,7 +26,8 @@ function build(
     completedAt: daysAgo(2),
     client: { userId: 'u-client' },
     revisions: [],
-    paymentAndTip: null,
+    paymentMode: null,
+    confirmationStatus: 'PENDING',
     _count: { deliveries: 0 },
     ...order,
   };
@@ -43,8 +44,11 @@ function build(
     },
   };
   const prisma = {
-    order: { findUnique: jest.fn().mockResolvedValue(found) },
-    orderPaymentAndTip: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    order: {
+      findUnique: jest.fn().mockResolvedValue(found),
+      // Taking the waiting payment back now clears the settlement columns on the order itself.
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     serviceRevision: {
       create: jest
         .fn()
@@ -151,7 +155,8 @@ describe('ServiceRevisionService.create (digital work, before it is accepted)', 
     orderStatus: 'IN_PROGRESS',
     completedAt: null,
     _count: { deliveries: 1 },
-    paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+    paymentMode: 'ONLINE',
+    confirmationStatus: 'PENDING',
   };
 
   it('opens the revision without touching the order, and takes the payment request back', async () => {
@@ -159,7 +164,11 @@ describe('ServiceRevisionService.create (digital work, before it is accepted)', 
     const revision = await service.create(request, client);
     expect(revision).toMatchObject({ issueDescription: 'AC is leaking again', revisionStatus: 'REQUESTED' });
     expect(tx.order.updateMany).not.toHaveBeenCalled();
-    expect(prisma.orderPaymentAndTip.deleteMany).toHaveBeenCalled();
+    expect(prisma.order.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paymentMode: null, paymentCreatedAt: null }),
+      }),
+    );
   });
 
   it('a digital order with nothing delivered yet is refused, as before', async () => {

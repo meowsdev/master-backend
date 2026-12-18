@@ -45,7 +45,7 @@ function build(
     partnerId: 'pp1',
     partner: { userId: PARTNER.id },
     specialist: { userId: SPECIALIST.id },
-    paymentAndTip: { paymentMode: 'CASH' },
+    paymentMode: 'CASH',
     revisions: [],
     ...orderOverrides,
   };
@@ -139,7 +139,7 @@ describe('costs after the order is closed', () => {
       orderStatus: 'CANCELLED',
       completedAt: null,
       cancelPaidAmount: 5000,
-      paymentAndTip: null,
+      paymentMode: null,
     });
     await service.submit('o1', parts, ADMIN);
     expect(prisma.orderExpenseClaim.create.mock.calls[0][0].data).toMatchObject(
@@ -173,7 +173,7 @@ describe('costs after the order is closed', () => {
       orderStatus: 'CANCELLED',
       completedAt: null,
       cancelPaidAmount: 1000,
-      paymentAndTip: null,
+      paymentMode: null,
     };
     const { service, prisma } = build(cancelled);
     // ৳2000 of costs on ৳1000 paid: refused, and the claim it made is removed again.
@@ -253,7 +253,7 @@ describe('admin approval', () => {
   });
 
   it('only changes the commission of an online job settled before wallet credits (the platform kept it)', async () => {
-    const { service, tx } = build({ paymentAndTip: { paymentMode: 'BKASH' } });
+    const { service, tx } = build({ paymentMode: 'BKASH' });
     await service.approve('c1', reviewed, ADMIN);
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: 'o1' },
@@ -264,7 +264,7 @@ describe('admin approval', () => {
 
   it('refunds the commission difference to the wallet of an online job whose commission left the wallet', async () => {
     const { service, tx } = build(
-      { paymentAndTip: { paymentMode: 'BKASH' } },
+      { paymentMode: 'BKASH' },
       { walletCredits: 1 },
     );
     await service.approve('c1', reviewed, ADMIN);
@@ -276,7 +276,7 @@ describe('admin approval', () => {
   it('holds the refunded commission of an online job with the rest of its money until clearance', async () => {
     // ৳6000 job paid by bKash: credit 6400 clearing. ৳2000 of parts approved → ৳200 back, which must clear with it.
     const { service, tx } = build(
-      { paymentAndTip: { paymentMode: 'BKASH' } },
+      { paymentMode: 'BKASH' },
       { walletCredits: 1 },
     );
     await service.approve('c1', reviewed, ADMIN);

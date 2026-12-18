@@ -7,7 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { OrderStatus, Prisma, UserRole } from '@prisma/client';
+import { OrderStatus, Prisma, ReviewSide, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import {
@@ -22,6 +22,12 @@ import {
   recomputePartnerRating,
 } from './review-publishing';
 import { assertClientExists } from '../../common/load-profile';
+import { OrderReviewRow, partnerReviewView } from './order-review';
+
+/** The one OF_PARTNER review of an order, by the unique that replaced `orderId @unique`. */
+const OF_PARTNER_ON = (orderId: string) => ({
+  orderId_side: { orderId, side: ReviewSide.OF_PARTNER },
+});
 
 @Injectable()
 export class PartnerReviewService {
@@ -75,8 +81,8 @@ export class PartnerReviewService {
     // Blind until both sides reviewed or the 72 hours are over (review-publishing.ts): saved unpublished, counted
     // nowhere public yet, and a low review closes the chat only when it is published. One review per order.
     assertReviewOpen(order);
-    const existing = await this.prisma.partnerReview.findUnique({
-      where: { orderId: data.orderId },
+    const existing = await this.prisma.orderReview.findUnique({
+      where: OF_PARTNER_ON(data.orderId),
       select: { id: true },
     });
     if (existing)
@@ -84,15 +90,16 @@ export class PartnerReviewService {
 
     const isPositive = data.clientRating >= 4;
     // Public once published; an admin can hide one (setVisibility).
-    const review = await this.prisma.partnerReview
+    const review = await this.prisma.orderReview
       .create({
         data: {
           orderId: data.orderId,
+          side: ReviewSide.OF_PARTNER,
           partnerId,
           clientId,
-          clientRating: data.clientRating,
+          rating: data.clientRating,
           partnerRating: data.partnerRating,
-          reviewComment: data.reviewComment,
+          comment: data.reviewComment,
           isPublic: true,
           moderationStatus: 'APPROVED',
           continueWithPartner: isPositive
@@ -116,7 +123,7 @@ export class PartnerReviewService {
       text: 'The client left a review',
       body: 'The reviews become visible once both sides have given one, or after 72 hours.',
     });
-    return review;
+    return this.asPartnerReview(review);
   }
 
   /**
@@ -126,7 +133,7 @@ export class PartnerReviewService {
   async setVisibility(id: string, isPublic: boolean) {
     await this.findOne(id);
     return this.prisma.$transaction(async (tx) => {
-      const review = await tx.partnerReview.update({
+      const review = await tx.orderReview.update({
         where: { id },
         data: {
           isPublic,
@@ -134,7 +141,8 @@ export class PartnerReviewService {
         },
         select: { id: true, isPublic: true, partnerId: true },
       });
-      await recomputePartnerRating(tx, review.partnerId);
+      // Only a client's review of a partner can be hidden, so it always has one.
+      if (review.partnerId) await recomputePartnerRating(tx, review.partnerId);
       return { id: review.id, isPublic: review.isPublic };
     });
   }
@@ -160,8 +168,12 @@ export class PartnerReviewService {
       });
       if (!profile) return empty;
       const [count, reviews, orders] = await Promise.all([
-        this.prisma.clientRating.count({
-          where: { clientId: profile.id, ...PUBLISHED },
+        this.prisma.orderReview.count({
+          where: {
+            side: ReviewSide.OF_CLIENT,
+            clientId: profile.id,
+            ...PUBLISHED,
+          },
         }),
         ratingsFromPartners(this.prisma, {
           clientId: profile.id,
@@ -186,8 +198,12 @@ export class PartnerReviewService {
       });
       if (!profile) return empty;
       const [count, reviews, income] = await Promise.all([
-        this.prisma.partnerReview.count({
-          where: { partnerId: profile.id, ...PUBLISHED },
+        this.prisma.orderReview.count({
+          where: {
+            side: ReviewSide.OF_PARTNER,
+            partnerId: profile.id,
+            ...PUBLISHED,
+          },
         }),
         reviewsFromClients(this.prisma, {
           partnerId: profile.id,
@@ -208,20 +224,21 @@ export class PartnerReviewService {
     if (user.role === UserRole.SPECIALIST) {
       // A specialist has no stored average, so it is worked out from the reviews of the orders they did.
       const where = {
+        side: ReviewSide.OF_PARTNER,
         order: { specialist: { userId: user.id } },
         ...PUBLISHED,
       };
       const [summary, reviews, income] = await Promise.all([
-        this.prisma.partnerReview.aggregate({
+        this.prisma.orderReview.aggregate({
           where,
-          _avg: { clientRating: true },
+          _avg: { rating: true },
           _count: true,
         }),
         reviewsFromClients(this.prisma, where),
         incomeTotals(this.prisma, { specialist: { userId: user.id } }),
       ]);
       return {
-        rating: Number((summary._avg.clientRating ?? 0).toFixed(2)),
+        rating: Number((summary._avg.rating ?? 0).toFixed(2)),
         count: summary._count,
         reviews,
         completedOrders: income.completedOrders,
@@ -249,51 +266,74 @@ export class PartnerReviewService {
     };
   }
 
-  findAll() {
-    return this.prisma.partnerReview.findMany({
+  async findAll() {
+    const rows = await this.prisma.orderReview.findMany({
+      where: { side: ReviewSide.OF_PARTNER },
       orderBy: { createdAt: 'desc' },
       include: this.includeRelations(),
     });
+    return rows.map((row) => this.asPartnerReview(row));
   }
 
-  findByPartner(partnerId: string) {
-    return this.prisma.partnerReview.findMany({
-      where: { partnerId },
+  async findByPartner(partnerId: string) {
+    const rows = await this.prisma.orderReview.findMany({
+      where: { side: ReviewSide.OF_PARTNER, partnerId },
       orderBy: { createdAt: 'desc' },
       include: this.includeRelations(),
     });
+    return rows.map((row) => this.asPartnerReview(row));
   }
 
-  findByClient(clientId: string) {
-    return this.prisma.partnerReview.findMany({
-      where: { clientId },
+  async findByClient(clientId: string) {
+    const rows = await this.prisma.orderReview.findMany({
+      where: { side: ReviewSide.OF_PARTNER, clientId },
       orderBy: { createdAt: 'desc' },
       include: this.includeRelations(),
     });
+    return rows.map((row) => this.asPartnerReview(row));
   }
 
   async findOne(id: string) {
-    const review = await this.prisma.partnerReview.findUnique({
-      where: { id },
+    const review = await this.prisma.orderReview.findFirst({
+      where: { id, side: ReviewSide.OF_PARTNER },
       include: this.includeRelations(),
     });
     if (!review) throw new NotFoundException('Partner review not found');
-    return review;
+    return this.asPartnerReview(review);
   }
 
   async update(id: string, data: UpdatePartnerReviewDto) {
     await this.findOne(id);
-    return this.prisma.partnerReview.update({
+    // The page still sends the old field names; they are this table's `rating` and `comment`.
+    const { clientRating, reviewComment, ...rest } = data;
+    const review = await this.prisma.orderReview.update({
       where: { id },
-      data,
+      data: {
+        ...rest,
+        ...(clientRating === undefined ? {} : { rating: clientRating }),
+        ...(reviewComment === undefined ? {} : { comment: reviewComment }),
+      },
       include: this.includeRelations(),
     });
+    return this.asPartnerReview(review);
   }
 
   async remove(id: string) {
     await this.findOne(id);
-    await this.prisma.partnerReview.delete({ where: { id } });
+    await this.prisma.orderReview.delete({ where: { id } });
     return { message: 'Partner review deleted successfully' };
+  }
+
+  /** One row under the names the app reads, with the order and people the answer carries. */
+  private asPartnerReview<Order, Partner, Client>(
+    row: OrderReviewRow & { order: Order; partner: Partner; client: Client },
+  ) {
+    return {
+      ...partnerReviewView(row),
+      order: row.order,
+      partner: row.partner,
+      client: row.client,
+    };
   }
 
   /**

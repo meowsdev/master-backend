@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { settlementOf } from '../orders/order-payment-and-tip';
 import { CreateLegalEscalationDto } from './dto/create-legal-escalation.dto';
+import { partnerReviewOf } from '../partner-review/order-review';
 
 export interface LegalDossier {
   incidentReportId: string;
@@ -161,9 +163,8 @@ export class LegalEscalationService {
             user: true,
           },
         },
-        paymentAndTip: true,
         revisions: true,
-        partnerReview: true,
+        reviews: true,
       },
     });
 
@@ -230,9 +231,9 @@ export class LegalEscalationService {
             phone: order.specialist.user?.mobileNumber,
           }
         : null,
-      payment: order.paymentAndTip,
+      payment: settlementOf(order),
       revisions: order.revisions,
-      reviews: order.partnerReview,
+      reviews: partnerReviewOf(order.reviews),
       chatEvidenceCount: messages.length,
       chatTranscript: messages.map((m) => ({
         sender: `${m.sender?.name || 'Unknown'} (${m.sender?.role || 'USER'})`,
@@ -273,7 +274,6 @@ export class LegalEscalationService {
             },
           },
         },
-        paymentAndTip: true,
       },
     });
   }

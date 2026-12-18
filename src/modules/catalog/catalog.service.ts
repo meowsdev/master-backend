@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, Prisma } from '@prisma/client';
+import { OrderStatus, Prisma, ReviewSide } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLISHED } from '../partner-review/review-publishing';
 import {
@@ -10,6 +10,7 @@ import {
   startingPrice,
   summarizeRatings,
 } from './catalog-view';
+import { CatalogLevel } from '@prisma/client';
 
 const LIVE = { isActive: true, isDeleted: false } as const;
 const VARIANT_SELECT = {
@@ -23,7 +24,8 @@ const VARIANT_SELECT = {
   durationMin: true,
 } satisfies Prisma.ServiceVariantSelect;
 /** Only reviews the platform shows publicly (published: both sides reviewed or 72 hours passed). */
-const PUBLIC_REVIEW: Prisma.PartnerReviewWhereInput = {
+const PUBLIC_REVIEW: Prisma.OrderReviewWhereInput = {
+  side: ReviewSide.OF_PARTNER,
   ...PUBLISHED,
   isPublic: true,
   moderationStatus: 'APPROVED',
@@ -32,7 +34,7 @@ const PUBLIC_REVIEW: Prisma.PartnerReviewWhereInput = {
 
 /**
  * Read side of the four-level catalog for the client app (public, no login):
- * Category (ServiceGroup) -> Main service (ServiceCategory, one chat) -> Sub-service (Service, a card) -> Variant.
+ * Category (level TOP_CATEGORY) -> Main service (level MAIN_SERVICE, one chat) -> Sub-service (Service) -> Variant.
  */
 @Injectable()
 export class CatalogService {
@@ -40,8 +42,8 @@ export class CatalogService {
 
   /** Top bar: every live category that has at least one live main service. */
   async listGroups() {
-    const groups = await this.prisma.serviceGroup.findMany({
-      where: LIVE,
+    const groups = await this.prisma.serviceCategory.findMany({
+      where: { ...LIVE, level: CatalogLevel.TOP_CATEGORY },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       select: {
         id: true,
@@ -66,7 +68,13 @@ export class CatalogService {
   /** Left chat list: the main services, optionally of one category, with rating and "starts from". */
   async listMainServices(groupId?: string) {
     const categories = await this.prisma.serviceCategory.findMany({
-      where: { ...LIVE, ...(groupId ? { groupId } : {}), group: { is: LIVE } },
+      // `group: { is: LIVE }` already keeps the chips themselves out (a chip has no chip), and `level` says so.
+      where: {
+        ...LIVE,
+        level: CatalogLevel.MAIN_SERVICE,
+        ...(groupId ? { groupId } : {}),
+        group: { is: LIVE },
+      },
       // Category by category (the top bar's order), then the main services inside each.
       orderBy: [{ group: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { name: 'asc' }],
       select: {
@@ -118,7 +126,7 @@ export class CatalogService {
   /** One main service's chat page: header numbers and its sub-service cards (the Custom card is drawn by the app). */
   async getMainService(id: string) {
     const category = await this.prisma.serviceCategory.findFirst({
-      where: { ...LIVE, OR: [{ id }, { slug: id }] },
+      where: { ...LIVE, level: CatalogLevel.MAIN_SERVICE, OR: [{ id }, { slug: id }] },
       select: {
         id: true,
         name: true,
@@ -327,20 +335,21 @@ export class CatalogService {
           ],
         }
       : { categoryId: scope.categoryId };
-    const where: Prisma.PartnerReviewWhereInput = {
+    const where: Prisma.OrderReviewWhereInput = {
       ...PUBLIC_REVIEW,
       order: orderScope,
     };
-    const listWhere: Prisma.PartnerReviewWhereInput = options.includeHidden
-      ? { status: 'ACTIVE', order: orderScope }
+    // Staff see hidden reviews too, but still only the client's side of the order.
+    const listWhere: Prisma.OrderReviewWhereInput = options.includeHidden
+      ? { side: ReviewSide.OF_PARTNER, status: 'ACTIVE', order: orderScope }
       : where;
 
     const [ratings, rows, totalItems] = await Promise.all([
-      this.prisma.partnerReview.findMany({
+      this.prisma.orderReview.findMany({
         where,
-        select: { clientRating: true },
+        select: { rating: true },
       }),
-      this.prisma.partnerReview.findMany({
+      this.prisma.orderReview.findMany({
         where: listWhere,
         orderBy: { createdAt: 'desc' },
         skip: (Math.max(1, page) - 1) * pageSize,
@@ -348,8 +357,8 @@ export class CatalogService {
         select: {
           id: true,
           isPublic: true,
-          clientRating: true,
-          reviewComment: true,
+          rating: true,
+          comment: true,
           createdAt: true,
           order: { select: { completedAt: true } },
           client: {
@@ -357,11 +366,11 @@ export class CatalogService {
           },
         },
       }),
-      this.prisma.partnerReview.count({ where: listWhere }),
+      this.prisma.orderReview.count({ where: listWhere }),
     ]);
 
     return {
-      summary: summarizeRatings(ratings.map((row) => row.clientRating)),
+      summary: summarizeRatings(ratings.map((row) => row.rating)),
       page,
       pageSize,
       /** How many reviews the list has in all (hidden ones included for staff). */
@@ -369,8 +378,8 @@ export class CatalogService {
       items: rows.map((row) => ({
         id: row.id,
         isPublic: row.isPublic,
-        rating: row.clientRating,
-        comment: row.reviewComment,
+        rating: row.rating,
+        comment: row.comment,
         createdAt: row.createdAt,
         takenOn: row.order.completedAt,
         reviewerName: reviewerName(row.client.user.name),
@@ -388,10 +397,10 @@ export class CatalogService {
     if (categoryIds.length === 0) return result;
 
     const [ratings, served] = await Promise.all([
-      this.prisma.partnerReview.findMany({
+      this.prisma.orderReview.findMany({
         where: { ...PUBLIC_REVIEW, order: { categoryId: { in: categoryIds } } },
         select: {
-          clientRating: true,
+          rating: true,
           order: { select: { categoryId: true } },
         },
       }),
@@ -409,7 +418,7 @@ export class CatalogService {
       const summary = summarizeRatings(
         ratings
           .filter((row) => row.order.categoryId === id)
-          .map((row) => row.clientRating),
+          .map((row) => row.rating),
       );
       const servedCount =
         served.find((row) => row.categoryId === id)?._count._all ?? 0;
@@ -424,13 +433,13 @@ export class CatalogService {
   private async subServiceRatings(serviceIds: string[]) {
     const result = new Map<string, { average: number | null; count: number }>();
     if (serviceIds.length === 0) return result;
-    const rows = await this.prisma.partnerReview.findMany({
+    const rows = await this.prisma.orderReview.findMany({
       where: {
         ...PUBLIC_REVIEW,
         order: { items: { some: { subServiceId: { in: serviceIds } } } },
       },
       select: {
-        clientRating: true,
+        rating: true,
         order: { select: { items: { select: { subServiceId: true } } } },
       },
     });
@@ -440,7 +449,7 @@ export class CatalogService {
           .filter((row) =>
             row.order.items.some((item) => item.subServiceId === id),
           )
-          .map((row) => row.clientRating),
+          .map((row) => row.rating),
       );
       result.set(id, { average: summary.average, count: summary.count });
     }

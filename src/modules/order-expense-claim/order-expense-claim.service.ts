@@ -176,7 +176,7 @@ const ORDER_SELECT = {
   partnerId: true,
   partner: { select: { userId: true } },
   specialist: { select: { userId: true } },
-  paymentAndTip: { select: { paymentMode: true } },
+  paymentMode: true,
   revisions: {
     where: {
       revisionStatus: {
@@ -747,7 +747,7 @@ export class OrderExpenseClaimService {
     // Cash (or a job closed without a payment record): the commission was taken into the partner's due.
     // Online: since online money reaches the wallet (a WalletCredit), its commission leaves the wallet too.
     // An online job settled before that only had the platform keep the commission, so only the order changes.
-    const paymentMode = order.paymentAndTip?.paymentMode;
+    const paymentMode = order.paymentMode;
     const wasChargedToWallet =
       !paymentMode ||
       paymentMode === 'CASH' ||

@@ -1,24 +1,19 @@
 import { NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { SitePagesService } from './site-pages.service';
 
 function build() {
   const prisma = {
-    sitePage: {
+    setting: {
       findMany: jest.fn().mockResolvedValue([
         {
-          key: 'ABOUT',
-          title: 'About Us',
+          key: 'page:ABOUT',
+          value: { title: 'About Us' },
           updatedAt: new Date('2026-12-07'),
         },
       ]),
       findUnique: jest.fn().mockResolvedValue(null),
       upsert: jest.fn(({ create }: { create: Record<string, unknown> }) =>
-        Promise.resolve({
-          ...create,
-          contact: create.contact === Prisma.DbNull ? null : create.contact,
-          updatedAt: new Date(),
-        }),
+        Promise.resolve({ ...create, updatedAt: new Date() }),
       ),
     },
   };
@@ -89,6 +84,6 @@ describe('SitePagesService', () => {
       email: 'a@b.c',
       hours: '10-8',
     });
-    expect(prisma.sitePage.upsert).toHaveBeenCalledTimes(2);
+    expect(prisma.setting.upsert).toHaveBeenCalledTimes(2);
   });
 });

@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderStatus, Prisma, UserRole } from '@prisma/client';
+import { OrderStatus, Prisma, ReviewSide, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { approvedCostsByOrder } from '../partner-wallet/partner-income';
 import { DHAKA_OFFSET_MS, dhakaMonth, dhakaMonthRange } from '../../common/time';
@@ -35,7 +35,11 @@ const ORDER_SELECT = {
   client: {
     select: { user: { select: { name: true, mobileNumber: true } } },
   },
-  partnerReview: { select: { clientRating: true, publishedAt: true } },
+  // The client's review of the partner, when it is published: the report shows its stars.
+  reviews: {
+    where: { side: ReviewSide.OF_PARTNER },
+    select: { rating: true, publishedAt: true },
+  },
 } satisfies Prisma.OrderSelect;
 type ReportOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
@@ -157,9 +161,8 @@ export class CounselorReportService {
         state === 'COMPLETED' ||
         (isCancelled && order.cancelSettledAt !== null);
       const isExpected = state === 'RUNNING' && !order.isPricePending;
-      const review = order.partnerReview?.publishedAt
-        ? order.partnerReview.clientRating
-        : null;
+      const clientReview = order.reviews[0];
+      const review = clientReview?.publishedAt ? clientReview.rating : null;
       return {
         orderId: order.id,
         referenceCode: order.referenceCode,

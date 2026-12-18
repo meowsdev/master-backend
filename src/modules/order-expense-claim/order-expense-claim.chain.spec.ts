@@ -33,7 +33,7 @@ function build(
     partnerId: 'pp1',
     partner: { userId: PARTNER.id },
     specialist: { userId: SPECIALIST.id },
-    paymentAndTip: { paymentMode: 'CASH' },
+    paymentMode: 'CASH',
     revisions: [],
     ...orderOverrides,
   };

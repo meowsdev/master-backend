@@ -15,6 +15,7 @@ import { ensureCategoryCustomService } from '../catalog/catalog-custom';
 import { calculateCartQuote, calculateQuote, PriceLine, PricedAnswer } from './order-pricing';
 import { assertValidSchedule, dhakaToday, TIME_SLOTS } from './order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
+import { CatalogLevel } from '@prisma/client';
 
 /** Only files this backend stored itself may be attached to an order. */
 const UPLOAD_URL_PATTERN = /^\/uploads\/order-images\/[\w-]+\.(jpg|jpeg|png|webp)$/i;
@@ -67,7 +68,7 @@ export class OrderPlacementService {
    */
   async getCatalog() {
     const categories = await this.prisma.serviceCategory.findMany({
-      where: { isActive: true, isDeleted: false },
+      where: { level: CatalogLevel.MAIN_SERVICE, isActive: true, isDeleted: false },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       select: {
         id: true,
@@ -579,7 +580,7 @@ export class OrderPlacementService {
    */
   async placeClientCustomOrder(dto: ClientCustomOrderDto, user: { id: string; role: UserRole }) {
     assertNoPhoneNumber(dto.description);
-    const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, isActive: true, isDeleted: false }, select: { id: true, name: true, kind: true } });
+    const category = await this.prisma.serviceCategory.findFirst({ where: { id: dto.categoryId, level: CatalogLevel.MAIN_SERVICE, isActive: true, isDeleted: false }, select: { id: true, name: true, kind: true } });
     if (!category) throw new NotFoundException('Service not found');
     const place = this.assertPlace(dto, category.kind);
     const isDigital = category.kind === ServiceKind.DIGITAL;
@@ -614,7 +615,7 @@ export class OrderPlacementService {
    */
   private async categoryOrFail(categoryId: string) {
     const category = await this.prisma.serviceCategory.findFirst({
-      where: { id: categoryId, isActive: true, isDeleted: false },
+      where: { id: categoryId, level: CatalogLevel.MAIN_SERVICE, isActive: true, isDeleted: false },
       select: { id: true, kind: true },
     });
     if (!category) throw new NotFoundException('Service not found');
@@ -717,7 +718,7 @@ export class OrderPlacementService {
     });
 
     const category = await this.prisma.serviceCategory.findFirst({
-      where: { id: dto.categoryId, isActive: true, isDeleted: false },
+      where: { id: dto.categoryId, level: CatalogLevel.MAIN_SERVICE, isActive: true, isDeleted: false },
       select: {
         // Which of the two kinds of service this cart is (docs/digital-service.md): HOME books a visit window,
         // DIGITAL a delivery deadline.

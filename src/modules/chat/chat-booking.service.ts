@@ -3,10 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MessageType, PaymentMode } from '@prisma/client';
+import { ConfirmationStatus, MessageType, PaymentMode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { findFreeReferenceCode } from '../orders/order-reference';
 import { commissionFor, partnerCommissionPercent } from '../orders/orders.helpers';
+import { settlementWrite } from '../orders/order-payment-and-tip';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { userDisplayName } from '../../common/contact-privacy';
 
@@ -138,14 +139,17 @@ export class ChatBookingService {
         },
       });
 
-      // 5. Create Order Payment Record
-      await tx.orderPaymentAndTip.create({
-        data: {
-          orderId: order.id,
-          paymentMode: (data.paymentMode as PaymentMode) ?? PaymentMode.CASH,
-          serviceAmountPaid: 0,
-          confirmationStatus: 'PENDING',
-        },
+      // 5. Record how this order is to be settled (the columns that were OrderPaymentAndTip).
+      await tx.order.update({
+        where: { id: order.id },
+        data: settlementWrite(
+          {
+            paymentMode: (data.paymentMode as PaymentMode) ?? PaymentMode.CASH,
+            serviceAmountPaid: 0,
+            confirmationStatus: ConfirmationStatus.PENDING,
+          },
+          { first: true },
+        ),
       });
 
       // 6. Save automated Confirmation Message in Chat

@@ -58,7 +58,7 @@ function build(
       aggregate: jest.fn().mockResolvedValue({ _max: { wave: 2 } }),
       upsert: jest.fn(),
     },
-    orderAssignmentLog: { create: jest.fn() },
+    activityLog: { create: jest.fn(), createMany: jest.fn() },
     orderBookingDetail: { updateMany: jest.fn() },
   };
   const prisma = {

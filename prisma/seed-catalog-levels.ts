@@ -7,6 +7,7 @@
  *                                                                    for each active partner, for local testing)
  */
 import { PriceUnit, PrismaClient } from '@prisma/client';
+import { CatalogLevel } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -276,10 +277,11 @@ async function main() {
   const seededServiceIds: string[] = [];
 
   for (const [groupIndex, group] of CATALOG.entries()) {
-    const groupRow = await prisma.serviceGroup.upsert({
+    const groupRow = await prisma.serviceCategory.upsert({
       where: { slug: slugify(group.name) },
       update: { name: group.name, nameBn: group.nameBn, sortOrder: groupIndex },
       create: {
+        level: CatalogLevel.TOP_CATEGORY,
         name: group.name,
         nameBn: group.nameBn,
         slug: slugify(group.name),
@@ -289,6 +291,7 @@ async function main() {
 
     for (const [mainIndex, main] of group.mains.entries()) {
       const mainData = {
+        level: CatalogLevel.MAIN_SERVICE,
         name: main.name,
         groupId: groupRow.id,
         iconUrl: main.icon ?? null,

@@ -32,7 +32,7 @@ function build(order: Record<string, unknown> = ORDER, request: Record<string, u
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
-    orderFollowUpMiss: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    activityLog: { create: jest.fn(), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   return { service: new OrdersService(prisma as never, {} as never), prisma };
 }
@@ -75,7 +75,7 @@ describe("a hold's follow-up with the client", () => {
     const held = { ...ORDER, isOnHold: true, followUpAt: new Date('2026-12-07T03:00:00Z'), followUpByWorker: true };
     const { service, prisma } = build(held);
     await service.setHoldFollowUp('o1', { date: '2026-12-09', slot: '09:00 AM - 11:00 AM' }, partner);
-    expect(prisma.orderFollowUpMiss.createMany).toHaveBeenCalledWith({ data: [{ orderId: 'o1', partnerId: 'pp1', followUpAt: held.followUpAt }], skipDuplicates: true });
+    expect(prisma.activityLog.createMany).toHaveBeenCalledWith({ data: [{ type: 'ORDER_FOLLOW_UP_MISS', orderId: 'o1', partnerId: 'pp1', at: held.followUpAt }], skipDuplicates: true });
     expect(prisma.order.update.mock.calls[0][0].data).toEqual({ followUpAt: new Date('2026-12-09T03:00:00Z'), followUpByWorker: true });
 
     await expect(build(held).service.setHoldFollowUp('o1', { date: '2026-12-09', slot: '09:00 AM - 11:00 AM' }, { id: 'cust', role: 'CLIENT' } as never)).rejects.toBeInstanceOf(ForbiddenException);
@@ -83,14 +83,14 @@ describe("a hold's follow-up with the client", () => {
   });
 
   it("counts a miss only for the partner's own follow-up once its slot is over", async () => {
-    const client = { orderFollowUpMiss: { createMany: jest.fn() } };
+    const client = { activityLog: { create: jest.fn(), createMany: jest.fn() } };
     const base = { id: 'o1', partnerId: 'pp1', isOnHold: true, orderStatus: 'IN_PROGRESS' as never, followUpByWorker: true };
     // Started 09:00, now 10:00: still on time.
     expect(await recordMissIfDue(client, { ...base, followUpAt: new Date('2026-12-08T03:00:00Z') }, NOW)).toBe(false);
     // The office's follow-up: not the partner's miss.
     expect(await recordMissIfDue(client, { ...base, followUpByWorker: false, followUpAt: new Date('2026-12-07T03:00:00Z') }, NOW)).toBe(false);
     expect(await recordMissIfDue(client, { ...base, followUpAt: new Date('2026-12-07T03:00:00Z') }, NOW)).toBe(true);
-    expect(client.orderFollowUpMiss.createMany).toHaveBeenCalledTimes(1);
+    expect(client.activityLog.createMany).toHaveBeenCalledTimes(1);
   });
 
   it('the sweep records the miss and hands the follow-up to the counselor', async () => {
@@ -99,7 +99,7 @@ describe("a hold's follow-up with the client", () => {
         findMany: jest.fn().mockResolvedValue([{ id: 'o1', partnerId: 'pp1', isOnHold: true, followUpAt: new Date('2026-12-07T03:00:00Z'), followUpByWorker: true, orderStatus: 'IN_PROGRESS' }]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
-      orderFollowUpMiss: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      activityLog: { create: jest.fn(), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     expect(await new HoldFollowUpScheduler(prisma as never).sweep(NOW)).toBe(1);
     expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', followUpAt: new Date('2026-12-07T03:00:00Z'), followUpByWorker: true }, data: { followUpByWorker: false } });

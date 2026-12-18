@@ -13,6 +13,10 @@ import {
 import { CallScopeAccess, CallScopeResolver, CallUser } from '../call.types';
 import { CallLog, callLogPreview, callLogText } from '../call-log';
 import { supportIdentityOf } from '../../company-profile/company-showcase';
+import {
+  COMPANY_SETTING_KEY,
+  readSetting,
+} from '../../../common/setting-store';
 
 /*
  * 1-to-1 call in a support thread (staff ⇄ one partner, specialist or client). Same rule as the support chat:
@@ -58,11 +62,13 @@ export class SupportCallScope implements CallScopeResolver {
      * Settings > Support alone (owner, 2026-12-18), so changing it there changes the call card, the ring and the
      * call's history line too. A ring cannot show a skeleton, so an unset head falls back to the word "Support".
      */
-    const profile = await this.prisma.companyProfile.findUnique({
-      where: { id: 'default' },
-      select: { showcase: true },
-    });
-    const support = supportIdentityOf(profile);
+    const saved = await readSetting<{ showcase?: unknown }>(
+      this.prisma,
+      COMPANY_SETTING_KEY,
+    );
+    const support = supportIdentityOf(
+      saved ? { showcase: saved.value.showcase ?? null } : null,
+    );
     const supportName = support.name || 'Support';
 
     if (isStaff) {

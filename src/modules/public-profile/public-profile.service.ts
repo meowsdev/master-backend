@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, PartnerLevel, UserRole } from '@prisma/client';
+import { Prisma, PartnerLevel, ReviewSide, UserRole } from '@prisma/client';
 import { canSeeContactDetails } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -133,7 +133,7 @@ export class PublicProfileService {
     }
 
     // A review an admin hid stays hidden from everyone but staff; an unpublished one (blind review) from everyone.
-    const visible: Prisma.PartnerReviewWhereInput = viewerIsStaff
+    const visible: Prisma.OrderReviewWhereInput = viewerIsStaff
       ? { ...PUBLISHED }
       : { isPublic: true, ...PUBLISHED };
     const [stats, services, areas] = await Promise.all([
@@ -160,7 +160,7 @@ export class PublicProfileService {
       partnerProfile: { id: string; rating: Prisma.Decimal } | null;
       clientProfile: { id: string; rating: Prisma.Decimal } | null;
     },
-    visible: Prisma.PartnerReviewWhereInput,
+    visible: Prisma.OrderReviewWhereInput,
   ) {
     const empty = { rating: 0, count: 0, completedOrders: 0, reviews: [] };
 
@@ -168,7 +168,9 @@ export class PublicProfileService {
       if (!target.partnerProfile) return empty;
       const partnerId = target.partnerProfile.id;
       const [count, reviews, completedOrders] = await Promise.all([
-        this.prisma.partnerReview.count({ where: { partnerId, ...visible } }),
+        this.prisma.orderReview.count({
+          where: { side: ReviewSide.OF_PARTNER, partnerId, ...visible },
+        }),
         reviewsFromClients(this.prisma, { partnerId, ...visible }),
         this.completed({ partnerId }),
       ]);
@@ -181,21 +183,22 @@ export class PublicProfileService {
     }
 
     if (target.role === UserRole.SPECIALIST) {
-      const where: Prisma.PartnerReviewWhereInput = {
+      const where: Prisma.OrderReviewWhereInput = {
+        side: ReviewSide.OF_PARTNER,
         order: { specialist: { userId: target.id } },
         ...visible,
       };
       const [summary, reviews, completedOrders] = await Promise.all([
-        this.prisma.partnerReview.aggregate({
+        this.prisma.orderReview.aggregate({
           where,
-          _avg: { clientRating: true },
+          _avg: { rating: true },
           _count: true,
         }),
         reviewsFromClients(this.prisma, where),
         this.completed({ specialist: { userId: target.id } }),
       ]);
       return {
-        rating: Number((summary._avg.clientRating ?? 0).toFixed(2)),
+        rating: Number((summary._avg.rating ?? 0).toFixed(2)),
         count: summary._count,
         completedOrders,
         reviews: reviews.map(stripVisibility),
@@ -206,7 +209,9 @@ export class PublicProfileService {
       if (!target.clientProfile) return empty;
       const clientId = target.clientProfile.id;
       const [count, reviews, completedOrders] = await Promise.all([
-        this.prisma.clientRating.count({ where: { clientId, ...PUBLISHED } }),
+        this.prisma.orderReview.count({
+          where: { side: ReviewSide.OF_CLIENT, clientId, ...PUBLISHED },
+        }),
         ratingsFromPartners(this.prisma, { clientId, ...PUBLISHED }),
         this.completed({ clientId }),
       ]);

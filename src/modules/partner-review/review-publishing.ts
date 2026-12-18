@@ -4,7 +4,7 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common';
-import { OrderStatus, Prisma } from '@prisma/client';
+import { OrderStatus, Prisma, ReviewSide } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ORDER_EVERYONE,
@@ -12,8 +12,9 @@ import {
 } from '../notifications/order-notifier.service';
 
 /*
- * Double-blind order reviews. After an order completes, the client reviews the partner side (PartnerReview) and
- * the partner or specialist rates the client (ClientRating). Neither sees the other's until both are published:
+ * Double-blind order reviews. After an order completes, the client reviews the partner side (OrderReview, side
+ * OF_PARTNER) and the partner or specialist rates the client (side OF_CLIENT). Neither sees the other's until
+ * both are published:
  * when both are given, or REVIEW_WINDOW_MS after completion (whatever exists then). Publishing closes the order for
  * reviews, and only then does a review count anywhere public (averages, service pages, profiles, level, ranking) and
  * does a low review close the client's chat with that partner.
@@ -61,20 +62,21 @@ export async function recomputePartnerRating(
   tx: Prisma.TransactionClient,
   partnerId: string,
 ) {
-  const agg = await tx.partnerReview.aggregate({
+  const agg = await tx.orderReview.aggregate({
     where: {
+      side: ReviewSide.OF_PARTNER,
       partnerId,
       isPublic: true,
       moderationStatus: 'APPROVED',
       status: 'ACTIVE',
       ...PUBLISHED,
     },
-    _avg: { clientRating: true },
+    _avg: { rating: true },
   });
-  if (agg._avg.clientRating !== null) {
+  if (agg._avg.rating !== null) {
     await tx.partnerProfile.update({
       where: { id: partnerId },
-      data: { rating: Number(agg._avg.clientRating.toFixed(2)) },
+      data: { rating: Number(agg._avg.rating.toFixed(2)) },
     });
   }
 }
@@ -84,8 +86,8 @@ async function recomputeClientRating(
   tx: Prisma.TransactionClient,
   clientId: string,
 ) {
-  const { _avg } = await tx.clientRating.aggregate({
-    where: { clientId, ...PUBLISHED },
+  const { _avg } = await tx.orderReview.aggregate({
+    where: { side: ReviewSide.OF_CLIENT, clientId, ...PUBLISHED },
     _avg: { rating: true },
   });
   if (_avg.rating !== null) {
@@ -107,11 +109,11 @@ export class ReviewPublishingService {
 
   /** After one side reviewed: publish at once when the other side already has. */
   async publishIfBoth(orderId: string) {
-    const [review, rating] = await Promise.all([
-      this.prisma.partnerReview.count({ where: { orderId } }),
-      this.prisma.clientRating.count({ where: { orderId } }),
-    ]);
-    if (review > 0 && rating > 0) await this.publish(orderId);
+    const sides = await this.prisma.orderReview.findMany({
+      where: { orderId },
+      select: { side: true },
+    });
+    if (sides.length === 2) await this.publish(orderId);
   }
 
   /**
@@ -127,32 +129,28 @@ export class ReviewPublishingService {
         });
         if (claimed.count === 0) return false;
 
-        await tx.partnerReview.updateMany({
-          where: { orderId, publishedAt: null },
-          data: { publishedAt: now },
-        });
-        await tx.clientRating.updateMany({
+        // Both sides at once now that they are rows of one table.
+        await tx.orderReview.updateMany({
           where: { orderId, publishedAt: null },
           data: { publishedAt: now },
         });
 
-        const [review, rating] = await Promise.all([
-          tx.partnerReview.findUnique({
-            where: { orderId },
-            select: {
-              partnerId: true,
-              clientId: true,
-              clientRating: true,
-            },
-          }),
-          tx.clientRating.findUnique({
-            where: { orderId },
-            select: { clientId: true },
-          }),
-        ]);
-        if (review) {
+        const rows = await tx.orderReview.findMany({
+          where: { orderId },
+          select: {
+            side: true,
+            partnerId: true,
+            clientId: true,
+            rating: true,
+          },
+        });
+        const review = rows.find(
+          (row) => row.side === ReviewSide.OF_PARTNER,
+        );
+        const rating = rows.find((row) => row.side === ReviewSide.OF_CLIENT);
+        if (review?.partnerId) {
           await recomputePartnerRating(tx, review.partnerId);
-          if (review.clientRating < POSITIVE_MIN_STARS)
+          if (review.rating < POSITIVE_MIN_STARS)
             await this.endChatAfterLowReview(
               tx,
               review.partnerId,
@@ -183,13 +181,6 @@ export class ReviewPublishingService {
     await tx.activeChatSlot.updateMany({
       where: { partnerId, clientId, status: { in: ['ACTIVE', 'PAUSED'] } },
       data: { status: 'CLOSED' },
-    });
-    await tx.clientRetention.updateMany({
-      where: { partnerId, clientId },
-      data: {
-        isChatActive: false,
-        removedReason: 'Auto-removed due to negative review (Rating <= 3)',
-      },
     });
   }
 

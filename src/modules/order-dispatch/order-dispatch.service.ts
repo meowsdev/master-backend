@@ -9,6 +9,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  ActivityLogType,
   OfferStatus,
   OrderStatus,
   Prisma,
@@ -31,6 +32,7 @@ import {
 import { RankingWeights, dispatchScore, rankPartners } from './ranking-rules';
 import { kycAllowsOrdersWhere } from '../partner-kyc/kyc-rules';
 import { acceptanceStamp } from '../orders/order-view';
+import { logAssignments } from '../orders/activity-log';
 
 /** How many partners hear about a new order at once. */
 const partnersPerWave = () =>
@@ -494,8 +496,12 @@ export class OrderDispatchService {
       const roundStart = isFreshRound
         ? now
         : (
-            await tx.orderAssignmentLog.findFirst({
-              where: { orderId, mode: WAVE_ROUND_MODE },
+            await tx.activityLog.findFirst({
+              where: {
+                type: ActivityLogType.ORDER_ASSIGNMENT,
+                orderId,
+                detail: WAVE_ROUND_MODE,
+              },
               orderBy: { createdAt: 'desc' },
               select: { createdAt: true },
             })
@@ -540,15 +546,16 @@ export class OrderDispatchService {
               followUpAt: null,
             },
           });
-        await tx.orderAssignmentLog.createMany({
-          data: partnerIds.map((partnerId) => ({
+        await logAssignments(
+          tx,
+          partnerIds.map((partnerId) => ({
             orderId,
             actorId: options.freshRoundBy!,
             partnerId,
-            mode: WAVE_ROUND_MODE,
+            detail: WAVE_ROUND_MODE,
             createdAt: now,
           })),
-        });
+        );
       }
 
       const wave = Math.max(0, ...order.offers.map((offer) => offer.wave)) + 1;

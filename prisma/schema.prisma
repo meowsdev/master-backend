@@ -136,13 +136,6 @@ enum RevisionStatus {
   COMPLETED
 }
 
-enum AuditFlowType {
-  CHAT
-  ORDER
-  PAYMENT
-  SYSTEM
-}
-
 enum CounselorActionType {
   ASSIGNED
   REASSIGNED
@@ -178,8 +171,8 @@ model User {
 
   addresses              UserAddress[]
   counselorProfile       CounselorProfile?
-  clientProfile        ClientProfile?
-  partnerProfile        PartnerProfile?
+  clientProfile          ClientProfile?
+  partnerProfile         PartnerProfile?
   specialistProfile      SpecialistProfile?
   refreshTokens          RefreshToken[]
   serviceAssignments     ServiceAssignee[]
@@ -191,17 +184,17 @@ model User {
   orderQuotes            OrderQuote[]         @relation("OrderQuoteRequester")
   expenseClaimsSubmitted OrderExpenseClaim[]  @relation("ExpenseClaimSubmitter")
   expenseClaimsReviewed  OrderExpenseClaim[]  @relation("ExpenseClaimReviewer")
-  sentChatAuditLogs      ChatAuditLog[]       @relation("ChatAuditSender")
-  clientChatSessions   ChatSession[]        @relation("ChatSessionClient")
+  clientChatSessions     ChatSession[]        @relation("ChatSessionClient")
   counselorChatSessions  ChatSession[]        @relation("ChatSessionCounselor")
   /// Orders this counselor is responsible for (Order.counselorId).
   counselorOrders        Order[]              @relation("OrderCounselor")
-  partnerChatSessions   ChatSession[]        @relation("ChatSessionPartner")
+  partnerChatSessions    ChatSession[]        @relation("ChatSessionPartner")
   supportThread          SupportThread?       @relation("SupportThreadMember")
   sentSupportMessages    SupportMessage[]     @relation("SupportMessageSender")
-  moderationLog          UserModerationLog[]  @relation("ModeratedUser")
-  moderationsDone        UserModerationLog[]  @relation("ModerationActor")
-  orderAssignmentsDone   OrderAssignmentLog[] @relation("OrderAssignmentActor")
+  moderationLog          ActivityLog[]        @relation("ActivityLogSubject")
+  activityLogsDone       ActivityLog[]        @relation("ActivityLogActor")
+  counselorLogsFrom      ActivityLog[]        @relation("ActivityLogFrom")
+  counselorLogsTo        ActivityLog[]        @relation("ActivityLogTo")
   ordersCreated          Order[]              @relation("OrderCreatedBy")
   notifications          Notification[]       @relation("UserNotifications")
   manualPayments         ManualPayment[]      @relation("ManualPaymentPayer")
@@ -228,91 +221,87 @@ model UserAddress {
 model ClientProfile {
   id          String    @id @default(uuid())
   userId      String    @unique
-  address     String?
   gender      Gender?
   dateOfBirth DateTime? @db.Date
-  /// Average of the ratings partners gave this client (ClientRating); 0 until the first one.
+  /// Average of the ratings partners gave this client (OrderReview, side OF_CLIENT); 0 until the first one.
   rating      Decimal   @default(0.0) @db.Decimal(3, 2)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  clientRatings    ClientRating[]
-  chatSessions       ChatSession[]       @relation("ClientProfileChatSessions")
-  activeChatSlots    ActiveChatSlot[]
-  orders             Order[]
-  partnerReviews    PartnerReview[]
-  clientRetentions ClientRetention[]
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewsAbout    OrderReview[]
+  chatSessions    ChatSession[]    @relation("ClientProfileChatSessions")
+  activeChatSlots ActiveChatSlot[]
+  orders          Order[]
 }
 
 model PartnerProfile {
-  id                   String        @id @default(uuid())
-  userId               String        @unique
+  id                   String       @id @default(uuid())
+  userId               String       @unique
   /// Which kind of work this partner does (docs/digital-service.md). One kind only (owner, 2026-12-12).
-  kind                 ServiceKind   @default(HOME)
+  kind                 ServiceKind  @default(HOME)
   bio                  String?
   /// Digital partners only (docs/digital-service.md), from their verification form: the work links they gave
   /// (the portfolio first, then LinkedIn and the rest) and their CV, as a link or as an uploaded private file.
   portfolioLinks       String[]
   cvLink               String?
-  cvFileKey            String?       @db.VarChar(120)
-  rating               Decimal       @default(0.0) @db.Decimal(3, 2)
+  cvFileKey            String?      @db.VarChar(120)
+  rating               Decimal      @default(0.0) @db.Decimal(3, 2)
   /// Shown to clients in order tabs; has priority over the username.
-  companyName          String?       @db.VarChar(120)
-  totalCompletedOrders Int           @default(0)
+  companyName          String?      @db.VarChar(120)
+  totalCompletedOrders Int          @default(0)
   level                PartnerLevel @default(LEVEL_0)
   /// Set by an admin: the monthly evaluation leaves this partner's level as it is.
-  isLevelLocked        Boolean       @default(false)
+  isLevelLocked        Boolean      @default(false)
   /// Why the admin set the level by hand (shown to the partner).
-  levelLockReason      String?       @db.VarChar(300)
-  experienceYears      Int           @default(0)
+  levelLockReason      String?      @db.VarChar(300)
+  experienceYears      Int          @default(0)
   /// This partner's charge on orders they create for their own clients (Partner created), in percent. Null:
   /// the admin's one rule for every partner (PlatformSetting.partnerOrderCharge*) applies.
-  ownOrderChargeRate   Decimal?      @db.Decimal(5, 2)
+  ownOrderChargeRate   Decimal?     @db.Decimal(5, 2)
   /// Partners who were working before KYC was required may still get orders until this moment without an
   /// approved KYC. Null (every new partner): no orders until the KYC is approved.
   kycGraceUntil        DateTime?
-  isAvailable          Boolean       @default(true)
-  monthlyEarnings      Decimal       @default(0.0) @db.Decimal(10, 2)
-  walletBalance        Decimal       @default(0.0) @db.Decimal(10, 2)
+  isAvailable          Boolean      @default(true)
+  monthlyEarnings      Decimal      @default(0.0) @db.Decimal(10, 2)
+  walletBalance        Decimal      @default(0.0) @db.Decimal(10, 2)
   /// The platform's share of the orders this partner gets from the platform, in percent (10 = 10%), set by an admin
   /// for this partner. Null: the global rate (PlatformSetting.platformOrderCommissionRate) applies. Partners from
   /// before the global rate kept the percent they had.
-  commissionRate       Decimal?      @db.Decimal(5, 2)
+  commissionRate       Decimal?     @db.Decimal(5, 2)
   /// This partner's own due limit in taka, set by an admin (owner, 2026-12-13). Empty = the limit everyone
   /// shares (PlatformSetting.partnerDueLimit).
   dueLimit             Int?
-  isBlockedForNegative Boolean       @default(false)
+  isBlockedForNegative Boolean      @default(false)
   /// Admin's toggle (off by default): this partner's (and their specialists') hold / cancel requests and job costs
   /// waiting for an admin are approved on their own after an hour without an answer.
-  autoApproveRequests  Boolean       @default(false)
+  autoApproveRequests  Boolean      @default(false)
   /// A company employee ("Permanent", owner 2026-12-09): commission 100% (the company keeps the job's money, tips are
   /// theirs), gets the orders of their own upazilas straight away (no offer), never has specialists. Set by an admin.
-  isCompanyEmployee    Boolean       @default(false)
+  isCompanyEmployee    Boolean      @default(false)
   /// Admin's toggle: may get orders without an approved KYC (and shows as verified). Mainly for company employees.
-  isAutoVerified       Boolean       @default(false)
+  isAutoVerified       Boolean      @default(false)
   /// The partner side's own Block / Ban (owner, 2026-12-09): SUSPENDED or BANNED closes the partner side only;
   /// the account (User.status) stays ACTIVE and works as a client. ACTIVE = may be a partner.
-  partnerStatus       UserStatus    @default(ACTIVE)
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  partnerStatus        UserStatus   @default(ACTIVE)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
-  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kyc                 PartnerKyc?
-  specialistProfiles  SpecialistProfile[]       @relation("PartnerAgencySpecialists")
-  activeChatSlots     ActiveChatSlot[]
-  orders              Order[]
-  orderOffers         OrderOffer[]
-  serviceAreas        PartnerServiceArea[]
-  assignmentsReceived OrderAssignmentLog[]
-  partnerReviews     PartnerReview[]
-  clientRetentions  ClientRetention[]
-  walletCredits       WalletCredit[]
-  withdrawalRequests  WithdrawalRequest[]
-  dueCashPayments     DueCashPayment[]
-  dueReminders        DueReminder[]
-  dispatchStats       PartnerDispatchStats?
-  termsAcceptances    PartnerTermsAcceptance[]
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kyc                PartnerKyc?
+  specialistProfiles SpecialistProfile[]      @relation("PartnerAgencySpecialists")
+  activeChatSlots    ActiveChatSlot[]
+  orders             Order[]
+  orderOffers        OrderOffer[]
+  serviceAreas       PartnerServiceArea[]
+  activityLog        ActivityLog[]
+  reviewsReceived    OrderReview[]
+  walletCredits      WalletCredit[]
+  withdrawalRequests WithdrawalRequest[]
+  dueCashPayments    DueCashPayment[]
+  dueReminders       DueReminder[]
+  dispatchStats      PartnerDispatchStats?
+  termsAcceptances   PartnerTermsAcceptance[]
 }
 
 model CounselorProfile {
@@ -334,28 +323,32 @@ model CounselorProfile {
 }
 
 model SpecialistProfile {
-  id               String    @id @default(uuid())
-  userId           String    @unique
+  id              String    @id @default(uuid())
+  userId          String    @unique
   partnerAgencyId String?
-  lastLoginAt      DateTime?
-  invitedAt        DateTime?
-  currentLat       Decimal?  @db.Decimal(10, 8)
-  currentLong      Decimal?  @db.Decimal(11, 8)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  lastLoginAt     DateTime?
+  invitedAt       DateTime?
+  currentLat      Decimal?  @db.Decimal(10, 8)
+  currentLong     Decimal?  @db.Decimal(11, 8)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   partnerAgency PartnerProfile? @relation("PartnerAgencySpecialists", fields: [partnerAgencyId], references: [id], onDelete: SetNull)
-  orders         Order[]
+  orders        Order[]
 
   @@index([partnerAgencyId])
 }
 
 /// A partner's identity check. PENDING once sent, until an admin approves or rejects it (with a reason).
 /// The NID pictures and the photo are private files (keys, not public URLs): only the partner and staff see them.
+///
+/// One row per partner, and still its own table on purpose: who may read it is not who may read a partner's
+/// profile. The profile is read all over the app; the NID files are the partner's and staff's alone, and a table
+/// of their own is what makes "do not select it by accident" the default (owner, 2026-12-19). Keep it here.
 model PartnerKyc {
   id                String    @id @default(uuid())
-  partnerId        String    @unique
+  partnerId         String    @unique
   fullName          String?   @db.VarChar(100)
   fatherName        String?   @db.VarChar(100)
   motherName        String?   @db.VarChar(100)
@@ -429,38 +422,62 @@ model RefreshToken {
   @@index([expiresAt])
 }
 
-/// Level 2 of the catalog, the MAIN SERVICE (e.g. "AC Servicing"). One chat per client per main service;
-/// its orders are tabs inside that chat. Belongs to a ServiceGroup (level 1, the top-bar category).
+/// Which level of the catalog a ServiceCategory row is.
+enum CatalogLevel {
+  /// Level 1: the chip in the top bar. Has no parent and is never ordered directly.
+  TOP_CATEGORY
+  /// Level 2: a main service with its own chat, sub-services and prices.
+  MAIN_SERVICE
+}
+
+/// Levels 1 and 2 of the catalog, in one table.
+///
+/// TOP_CATEGORY is the chip in the top bar ("AC Repair Services"); MAIN_SERVICE is a bookable main service
+/// ("AC Servicing"), one chat per client, its orders tabs inside that chat. A main service names its chip in
+/// `groupId`. These were two tables, ServiceGroup and ServiceCategory, and ten of ServiceGroup's twelve columns
+/// already existed here with the same meaning, so they are one table now (owner, 2026-12-19).
+///
+/// `level` is what tells them apart, never "has a parent": a main service an admin has not put in a chip yet
+/// also has no parent. Every query says which level it means. Only a MAIN_SERVICE is ever pointed at by a
+/// Service, a ServiceQuestion or a ChatSession.
 model ServiceCategory {
-  id               String      @id @default(uuid())
+  id               String       @id @default(uuid())
+  /// Which level of the catalog this row is. The default is MAIN_SERVICE: that is what every row was before the
+  /// two tables became one, and what an older caller that does not say means.
+  level            CatalogLevel @default(MAIN_SERVICE)
   /// Which of the two tabs this category belongs to (docs/digital-service.md). An admin picks it when creating it.
-  kind             ServiceKind @default(HOME)
+  kind             ServiceKind  @default(HOME)
+  /// MAIN_SERVICE: the TOP_CATEGORY row it sits under, null until an admin places it. Always null on a
+  /// TOP_CATEGORY: the catalog is two levels deep, never more.
   groupId          String?
-  imageUrl         String?     @db.VarChar(500)
+  /// TOP_CATEGORY: the chip's Bengali name, shown in the top bar.
+  nameBn           String?      @db.VarChar(150)
+  imageUrl         String?      @db.VarChar(500)
   /// Overview tab defaults for every sub-service of this main service ("What's included / excluded").
-  included         String[]    @default([])
-  excluded         String[]    @default([])
+  included         String[]     @default([])
+  excluded         String[]     @default([])
   /// Long text for the Details tab; a sub-service's own details win over this.
-  details          String?     @db.Text
+  details          String?      @db.Text
   /// "How to order" steps; empty = the app's standard three steps.
-  howToOrder       String[]    @default([])
-  name             String      @unique @db.VarChar(100)
-  slug             String      @unique
+  howToOrder       String[]     @default([])
+  name             String       @unique @db.VarChar(100)
+  slug             String       @unique
   description      String?
-  iconUrl          String?     @db.VarChar(255)
-  isFixedPrice     Boolean     @default(false)
-  basePrice        Decimal     @default(0.0) @db.Decimal(10, 2)
-  isActive         Boolean     @default(true)
-  isDeleted        Boolean     @default(false)
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
-  icon             String?     @db.VarChar(16)
-  shortDescription String?     @db.VarChar(160)
-  isPopular        Boolean     @default(false)
-  sortOrder        Int         @default(0)
+  iconUrl          String?      @db.VarChar(255)
+  isFixedPrice     Boolean      @default(false)
+  basePrice        Decimal      @default(0.0) @db.Decimal(10, 2)
+  isActive         Boolean      @default(true)
+  isDeleted        Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  icon             String?      @db.VarChar(16)
+  shortDescription String?      @db.VarChar(160)
+  isPopular        Boolean      @default(false)
+  sortOrder        Int          @default(0)
   deletedAt        DateTime?
 
-  group        ServiceGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group        ServiceCategory?  @relation("CatalogTree", fields: [groupId], references: [id], onDelete: SetNull)
+  categories   ServiceCategory[] @relation("CatalogTree")
   services     Service[]
   questions    ServiceQuestion[]
   chatSessions ChatSession[]
@@ -469,28 +486,6 @@ model ServiceCategory {
 
   @@index([sortOrder])
   @@index([groupId])
-}
-
-/// Level 1 of the catalog, the CATEGORY in the top bar (e.g. "AC Repair Services", "Cleaning Solution").
-model ServiceGroup {
-  id        String      @id @default(uuid())
-  /// Which of the two tabs this chip belongs to (docs/digital-service.md). A main service created under it takes
-  /// the same kind, so an admin never picks it by hand.
-  kind      ServiceKind @default(HOME)
-  name      String      @unique @db.VarChar(100)
-  nameBn    String?     @db.VarChar(150)
-  slug      String      @unique @db.VarChar(120)
-  iconUrl   String?     @db.VarChar(500)
-  sortOrder Int         @default(0)
-  isActive  Boolean     @default(true)
-  isDeleted Boolean     @default(false)
-  deletedAt DateTime?
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
-
-  categories ServiceCategory[]
-
-  @@index([sortOrder])
 }
 
 /// Level 4 of the catalog: a priced option of a sub-service (e.g. "1 - 2.5 Ton"). The client adds variants to the cart.
@@ -601,30 +596,29 @@ model ServiceAssignee {
 }
 
 model ChatSession {
-  id                String          @id @default(uuid())
+  id              String          @id @default(uuid())
   clientId        String
-  counselorId       String?
-  partnerId        String?
+  counselorId     String?
+  partnerId       String?
   clientProfileId String
-  serviceId         String
+  serviceId       String
   /// One chat per client per main service; orders of that service are tabs inside it.
-  categoryId        String
-  tabCategory       ChatTabCategory @default(SERVICE)
-  flowType          ChatFlowType    @default(CLIENT_PARTNER)
-  assignedAt        DateTime?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  categoryId      String
+  tabCategory     ChatTabCategory @default(SERVICE)
+  flowType        ChatFlowType    @default(CLIENT_PARTNER)
+  assignedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  clientUser       User                @relation("ChatSessionClient", fields: [clientId], references: [id], onDelete: Cascade)
+  clientUser         User                @relation("ChatSessionClient", fields: [clientId], references: [id], onDelete: Cascade)
   counselorUser      User?               @relation("ChatSessionCounselor", fields: [counselorId], references: [id], onDelete: SetNull)
-  partnerUser       User?               @relation("ChatSessionPartner", fields: [partnerId], references: [id], onDelete: SetNull)
-  clientProfile    ClientProfile     @relation("ClientProfileChatSessions", fields: [clientProfileId], references: [id], onDelete: Cascade)
+  partnerUser        User?               @relation("ChatSessionPartner", fields: [partnerId], references: [id], onDelete: SetNull)
+  clientProfile      ClientProfile       @relation("ClientProfileChatSessions", fields: [clientProfileId], references: [id], onDelete: Cascade)
   service            Service             @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   category           ServiceCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   participants       ChatParticipant[]
   readMarks          ChatReadMark[]
   messages           Message[]
-  chatAuditLogs      ChatAuditLog[]
   counselorAuditLogs CounselorAuditLog[]
 
   @@unique([clientProfileId, categoryId])
@@ -697,163 +691,145 @@ model ChatReadMark {
   @@index([sessionId])
 }
 
-model ChatAuditLog {
-  id             BigInt        @id @default(autoincrement())
-  sessionId      String
-  senderId       String?
-  flowType       AuditFlowType
-  messageType    MessageType?
-  messagePayload Json?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-
-  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  sender  User?       @relation("ChatAuditSender", fields: [senderId], references: [id], onDelete: SetNull)
-
-  @@index([sessionId])
-  @@index([senderId])
-}
-
 model ActiveChatSlot {
-  id         String         @id @default(uuid())
+  id        String         @id @default(uuid())
   partnerId String
-  clientId String
-  serviceId  String
-  status     ChatSlotStatus @default(ACTIVE)
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  clientId  String
+  serviceId String
+  status    ChatSlotStatus @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
 
   partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  service  Service         @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  client  ClientProfile  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  service Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
   @@index([partnerId])
   @@index([clientId])
   @@index([serviceId])
 }
 
-model ClientRetention {
-  id            String   @id @default(uuid())
-  partnerId    String
-  clientId    String
-  isChatActive  Boolean  @default(true)
-  removedReason String?  @db.VarChar(255)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
-
-  @@unique([partnerId, clientId])
-  @@index([partnerId])
-  @@index([clientId])
-}
-
 model Order {
-  id                      String        @id @default(uuid())
+  id                      String             @id @default(uuid())
   /// Copied from the order's category when it is placed, and never read from the category again: a category moved
   /// between the two tabs must not change how an order already running under the old rules behaves.
-  serviceKind             ServiceKind   @default(HOME)
+  serviceKind             ServiceKind        @default(HOME)
   /// Client-facing reference, e.g. A94K2B. Random, unique, never reused.
-  referenceCode           String        @unique @db.VarChar(6)
+  referenceCode           String             @unique @db.VarChar(6)
   completedAt             DateTime?
   /// The two reviews of this order were published (both given, or 72h after completion); no more reviews after it.
   reviewsPublishedAt      DateTime?
   /// When a partner first took the order; the client sees how long that took.
   acceptedAt              DateTime?
-  partnerId              String
-  clientId              String
+  partnerId               String
+  clientId                String
   specialistId            String?
   serviceId               String
   /// The main service (chat) this order is a tab of. serviceId is its first sub-service.
   categoryId              String?
   /// A client's custom order: no price until the partner visits and the client accepts a quote.
-  isPricePending          Boolean       @default(false)
-  originalPrice           Decimal       @db.Decimal(10, 2)
-  adminCommission         Decimal       @default(0.0) @db.Decimal(10, 2)
+  isPricePending          Boolean            @default(false)
+  originalPrice           Decimal            @db.Decimal(10, 2)
+  adminCommission         Decimal            @default(0.0) @db.Decimal(10, 2)
   /// The partner's commission percent when they got the order. Extras and quotes on this order use it,
   /// so an admin changing the partner's rate later does not change a running order.
-  commissionRate          Decimal       @default(10.0) @db.Decimal(5, 2)
-  additionalPrice         Decimal       @default(0.0) @db.Decimal(10, 2)
-  totalPrice              Decimal       @db.Decimal(10, 2)
-  priceEditCount          Int           @default(0)
+  commissionRate          Decimal            @default(10.0) @db.Decimal(5, 2)
+  additionalPrice         Decimal            @default(0.0) @db.Decimal(10, 2)
+  totalPrice              Decimal            @db.Decimal(10, 2)
+  priceEditCount          Int                @default(0)
   /// Who created the order: the client in the app, a partner for their own client, or staff for a
   /// client. Orders made before this was recorded are all CLIENT.
-  createdByRole           OrderCreator  @default(CLIENT)
+  createdByRole           OrderCreator       @default(CLIENT)
   /// The account that created it (the client, the partner or the staff member). Null on old orders.
   createdById             String?
   /// The counselor responsible for this order (order-counselor module): the one with the fewest running orders when
   /// it was made, or the counselor who made it, or who it was handed over to. Null until one is assigned.
   counselorId             String?
-  advancePaid             Decimal       @default(0.0) @db.Decimal(10, 2)
-  dueAmount               Decimal       @default(0.0) @db.Decimal(10, 2)
-  paymentStatus           PaymentStatus @default(UNPAID)
-  orderStatus             OrderStatus   @default(PENDING)
+  advancePaid             Decimal            @default(0.0) @db.Decimal(10, 2)
+  dueAmount               Decimal            @default(0.0) @db.Decimal(10, 2)
+  paymentStatus           PaymentStatus      @default(UNPAID)
+  /// The settlement of this order: how it was paid, the bill that was paid, the tip, and whether the client has
+  /// confirmed it. These were the table OrderPaymentAndTip, one row per order, folded in here (owner, 2026-12-18).
+  /// `paymentCreatedAt` null means NO settlement has been recorded yet: that is the check which replaced asking
+  /// whether the row existed (hasSettlement() in order-payment-and-tip.ts, isSettled() in master-web).
+  /// Amounts stay typed Decimal columns, never JSON (AGENTS.md rule 9).
+  paymentMode             PaymentMode?
+  serviceAmountPaid       Decimal            @default(0.0) @db.Decimal(10, 2)
+  tipAmount               Decimal            @default(0.0) @db.Decimal(10, 2)
+  hasTip                  Boolean            @default(false)
+  confirmationStatus      ConfirmationStatus @default(PENDING)
+  confirmationDeadline    DateTime?
+  clientConfirmedAt       DateTime?
+  disputeReason           String?            @db.Text
+  varianceFlag            Boolean            @default(false)
+  isGuestOrder            Boolean            @default(false)
+  completedByPartner      Boolean            @default(false)
+  /// The settlement's own timestamps, kept apart from the order's: the order's updatedAt moves on every edit, and
+  /// the chat timeline dates the payment by these (master-web useOrderTimeline).
+  paymentCreatedAt        DateTime?
+  paymentUpdatedAt        DateTime?
+  orderStatus             OrderStatus        @default(PENDING)
   /// Paused by its specialist, its partner or an admin (parts late, client away...). A flag, not a status:
   /// orderStatus stays as it was, so payments and completion are untouched and resuming carries on from there.
-  isOnHold                Boolean       @default(false)
+  isOnHold                Boolean            @default(false)
   /// A held order's next follow-up with the client (the slot's start): staff's Unassigned hold, or a running order
   /// held by its partner / staff (owner, 2026-12-08). Not shown to the client; cleared on resume or assignment.
   followUpAt              DateTime?
   /// The running order's follow-up was set by its partner / specialist (their hold): missing it counts against them.
-  followUpByWorker        Boolean       @default(false)
+  followUpByWorker        Boolean            @default(false)
   /// Placed where no partner serves the area for its service (owner, 2026-12-08): kept as a Hold order, offered to
   /// nobody, its chat closed, in staff's Unserved list until staff assign a partner. Kept afterwards as a record.
   unservedAt              DateTime?
   /// When the client agreed to the notice shown right after confirming (owner, 2026-12-17); null = not yet.
   noticeAgreedAt          DateTime?
   /// Why it was paused; required when holding, cleared on resume.
-  holdReason              String?       @db.VarChar(300)
+  holdReason              String?            @db.VarChar(300)
   heldAt                  DateTime?
   /// Cancelled after the client paid the partner cash: the platform's commission is taken on this amount (once,
   /// at cancelSettledAt) and the rest stays with the partner. Parts costs can then be claimed against it.
-  cancelPaidAmount        Decimal?      @db.Decimal(10, 2)
+  cancelPaidAmount        Decimal?           @db.Decimal(10, 2)
   cancelSettledAt         DateTime?
   /// When the order went to legal escalation (the order is held and the partner suspended). Replaces the old
   /// DISPUTED status: the escalated cases list and partner levels read this.
   legalEscalatedAt        DateTime?
   /// On time (order-timing/timing-rules.ts). False for orders made before it existed: they never show late.
-  isTimed                 Boolean       @default(true)
+  isTimed                 Boolean            @default(true)
   /// When the partner / specialist pressed "arrived, work started". The work deadline counts from here.
   arrivedAt               DateTime?
   /// The work time fixed at arrival, in minutes (the order lines' times, or the default).
   workMinutes             Int?
   /// Minutes the arrival / work deadline moved: accepted extensions and time on hold.
-  arrivalShiftMin         Int           @default(0)
-  workShiftMin            Int           @default(0)
+  arrivalShiftMin         Int                @default(0)
+  workShiftMin            Int                @default(0)
   /// The client said the partner did not come; an admin decides (true = they really did not come).
   arrivalDisputedAt       DateTime?
   arrivalDisputeConfirmed Boolean?
-  createdAt               DateTime      @default(now())
-  updatedAt               DateTime      @updatedAt
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
-  partner        PartnerProfile       @relation(fields: [partnerId], references: [id], onDelete: Restrict)
-  client        ClientProfile       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  partner         PartnerProfile        @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  client          ClientProfile         @relation(fields: [clientId], references: [id], onDelete: Restrict)
   specialist      SpecialistProfile?    @relation(fields: [specialistId], references: [id], onDelete: SetNull)
   /// The account that created the order, for its "created by" tag.
   createdBy       User?                 @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   counselor       User?                 @relation("OrderCounselor", fields: [counselorId], references: [id], onDelete: SetNull)
-  counselorLog    OrderCounselorLog[]
+  activityLog     ActivityLog[]
   service         Service               @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   category        ServiceCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   quotes          OrderQuote[]
-  paymentAndTip   OrderPaymentAndTip?
   revisions       ServiceRevision[]
   statusLogs      OrderStatusLog[]
   statusRequests  OrderStatusRequest[]
   scheduleChanges OrderScheduleChange[]
-  followUpMisses  OrderFollowUpMiss[]
   timeExtensions  OrderTimeExtension[]
   expenseClaims   OrderExpenseClaim[]
-  partnerReview  PartnerReview?
+  reviews         OrderReview[]
   bookingDetail   OrderBookingDetail?
   items           OrderItem[]
   messages        Message[]
   extraCharges    ExtraChargeRequest[]
-  clientRating  ClientRating?
   advancePayments OrderAdvancePayment[]
   offers          OrderOffer[]
-  assignmentLog   OrderAssignmentLog[]
   reassignments   OrderReassignment[]
   walletCredits   WalletCredit[]
 
@@ -877,24 +853,66 @@ model Order {
   @@index([orderStatus, isOnHold])
 }
 
-/// Every change of an order's counselor: who it went to, from whom, why and by whom.
-model OrderCounselorLog {
-  id              String   @id @default(uuid())
-  orderId         String
-  /// User ids; plain columns so the history never holds an account back.
-  fromCounselorId String?
-  toCounselorId   String?
-  /// Who did it (null: the system).
-  actorId         String?
-  /// AUTO (fewest running orders), OWN (the counselor made it), HANDOVER (staff), REBALANCE (their account was turned off).
-  kind            String   @db.VarChar(12)
-  reason          String?  @db.VarChar(300)
-  createdAt       DateTime @default(now())
+/// The order and member history that nothing in the app changes afterwards: who an order was offered or assigned
+/// to, which counselor held it, a held order's follow-up time that passed with nothing done, and an admin's
+/// moderation of a member. These were four tables of the same shape -- what it happened to, who did it, one word
+/// for which kind, a reason, a time -- so they are one table now (owner, 2026-12-19), and reading one order's whole
+/// history is one query instead of three.
+///
+/// Every id is still its own typed foreign key, never a "subjectType" string, so the database keeps refusing a row
+/// that points at nothing (AGENTS.md rule 9). Which columns a type fills is the one thing the database cannot check
+/// here, so every write goes through activity-log.ts and nothing else writes to this table.
+///
+/// No money is ever recorded here: OrderStatusLog stays its own table because it carries clientPaidAmount, and an
+/// amount stays a typed Decimal column where SQL can add it up (rule 9 point 4).
+model ActivityLog {
+  id         String          @id @default(uuid())
+  type       ActivityLogType
+  /// What it happened to: the order (the three order types), or the member (USER_MODERATION).
+  orderId    String?
+  userId     String?
+  /// Who did it; null = the app itself.
+  actorId    String?
+  /// The partner it is about: who the order went to (ORDER_ASSIGNMENT), whose follow-up passed (FOLLOW_UP_MISS).
+  partnerId  String?
+  /// ORDER_COUNSELOR: which counselor it moved from and to. User ids as plain columns, so the history never holds
+  /// an account back from being removed.
+  fromUserId String?
+  toUserId   String?
+  /// The one word saying which kind of this type it was: ASSIGN / OFFER / WAVE_ROUND, AUTO / OWN / HANDOVER /
+  /// REBALANCE, RESTRICT / BAN / PARTNER_BAN and the rest. Each type's words are listed where it is written.
+  detail     String?         @db.VarChar(20)
+  reason     String?         @db.VarChar(300)
+  /// ORDER_FOLLOW_UP_MISS: the follow-up time that passed. The unique below counts each time once, however many
+  /// times a late action is taken.
+  at         DateTime?
+  createdAt  DateTime        @default(now())
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   Order?          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user    User?           @relation("ActivityLogSubject", fields: [userId], references: [id], onDelete: Cascade)
+  actor   User?           @relation("ActivityLogActor", fields: [actorId], references: [id], onDelete: Cascade)
+  partner PartnerProfile? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  from    User?           @relation("ActivityLogFrom", fields: [fromUserId], references: [id], onDelete: SetNull)
+  to      User?           @relation("ActivityLogTo", fields: [toUserId], references: [id], onDelete: SetNull)
 
-  @@index([orderId])
-  @@index([toCounselorId, createdAt])
+  @@unique([type, orderId, at])
+  @@index([type, orderId, createdAt])
+  @@index([type, userId, createdAt])
+  @@index([type, partnerId, createdAt])
+  @@index([type, toUserId, createdAt])
+}
+
+/// Which history an ActivityLog row is. The name says which columns it fills; activity-log.ts is the only writer.
+enum ActivityLogType {
+  /// An admin or counselor sent a pending order to one partner (detail ASSIGN / OFFER), or opened a fresh offer
+  /// round (detail WAVE_ROUND). orderId, actorId, partnerId.
+  ORDER_ASSIGNMENT
+  /// The order changed counselor. orderId, fromUserId, toUserId, actorId (null = the app), detail, reason.
+  ORDER_COUNSELOR
+  /// A held order's follow-up time passed with nothing done. orderId, partnerId, at.
+  ORDER_FOLLOW_UP_MISS
+  /// An admin restricted, banned or freed a member. userId, actorId, detail, reason.
+  USER_MODERATION
 }
 
 enum QuoteStatus {
@@ -924,26 +942,6 @@ model OrderQuote {
   @@index([orderId, status])
 }
 
-model OrderPaymentAndTip {
-  id                   String             @id @default(uuid())
-  orderId              String             @unique
-  paymentMode          PaymentMode
-  serviceAmountPaid    Decimal            @default(0.0) @db.Decimal(10, 2)
-  tipAmount            Decimal            @default(0.0) @db.Decimal(10, 2)
-  hasTip               Boolean            @default(false)
-  confirmationStatus   ConfirmationStatus @default(PENDING)
-  confirmationDeadline DateTime?
-  clientConfirmedAt  DateTime?
-  disputeReason        String?            @db.Text
-  varianceFlag         Boolean            @default(false)
-  isGuestOrder         Boolean            @default(false)
-  completedByPartner   Boolean            @default(false)
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
-
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-}
-
 model ServiceRevision {
   id                String         @id @default(uuid())
   orderId           String
@@ -967,24 +965,24 @@ model ServiceRevision {
 
 /// Every status change and hold / resume made from an order's status box, with who did it and why.
 model OrderStatusLog {
-  id                 String      @id @default(uuid())
-  orderId            String
+  id               String      @id @default(uuid())
+  orderId          String
   /// The account that made the change, and its role and name at that moment.
-  changedById        String
-  changedByRole      UserRole
-  changedByName      String?     @db.VarChar(120)
-  fromStatus         OrderStatus
-  toStatus           OrderStatus
+  changedById      String
+  changedByRole    UserRole
+  changedByName    String?     @db.VarChar(120)
+  fromStatus       OrderStatus
+  toStatus         OrderStatus
   /// The hold flag before and after (a hold or resume keeps the status as it was).
-  wasOnHold          Boolean     @default(false)
-  isOnHold           Boolean     @default(false)
-  reason             String      @db.VarChar(500)
+  wasOnHold        Boolean     @default(false)
+  isOnHold         Boolean     @default(false)
+  reason           String      @db.VarChar(500)
   /// Set when the change was a partner's / specialist's request that an admin approved.
-  approvedByName     String?     @db.VarChar(120)
+  approvedByName   String?     @db.VarChar(120)
   /// Hold / cancel: whether the client had paid (cash) and how much. Null when not asked.
   clientPaid       Boolean?
   clientPaidAmount Decimal?    @db.Decimal(10, 2)
-  createdAt          DateTime    @default(now())
+  createdAt        DateTime    @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -1033,34 +1031,34 @@ enum OrderStatusRequestState {
 
 /// A partner's or specialist's ask to hold or cancel their order. Nothing changes until an admin approves it.
 model OrderStatusRequest {
-  id                 String                  @id @default(uuid())
-  orderId            String
-  requestedById      String
-  requestedByRole    UserRole
-  requestedByName    String?                 @db.VarChar(120)
+  id               String                  @id @default(uuid())
+  orderId          String
+  requestedById    String
+  requestedByRole  UserRole
+  requestedByName  String?                 @db.VarChar(120)
   /// What is asked: CANCELLED, or hold (onHold true, toStatus null).
-  toStatus           OrderStatus?
-  onHold             Boolean                 @default(false)
-  reason             String                  @db.VarChar(500)
+  toStatus         OrderStatus?
+  onHold           Boolean                 @default(false)
+  reason           String                  @db.VarChar(500)
   /// Whether the client had paid (cash, to the partner) and how much. Null on requests made before this was asked.
   clientPaid       Boolean?
   clientPaidAmount Decimal?                @db.Decimal(10, 2)
   /// Cancel: the parts / costs written with the request; they become an expense claim when an admin approves it.
-  expenseItems       Json?
+  expenseItems     Json?
   /// Work Complete (toStatus COMPLETED, cash): the bill the job was finished for and the cash tip. Null otherwise.
-  billAmount         Decimal?                @db.Decimal(10, 2)
-  tipAmount          Decimal?                @db.Decimal(10, 2)
+  billAmount       Decimal?                @db.Decimal(10, 2)
+  tipAmount        Decimal?                @db.Decimal(10, 2)
   /// Hold: when the requester will follow up with the client (the slot's start); goes on the order when approved.
-  followUpAt         DateTime?
+  followUpAt       DateTime?
   /// Set by the admin on approval: the requester gave wrong figures (a warning was sent and counted).
-  flaggedWrongInfo   Boolean                 @default(false)
-  state              OrderStatusRequestState @default(PENDING)
-  decidedById        String?
-  decidedByName      String?                 @db.VarChar(120)
+  flaggedWrongInfo Boolean                 @default(false)
+  state            OrderStatusRequestState @default(PENDING)
+  decidedById      String?
+  decidedByName    String?                 @db.VarChar(120)
   /// The admin's note, required when rejecting.
-  decisionNote       String?                 @db.VarChar(500)
-  decidedAt          DateTime?
-  createdAt          DateTime                @default(now())
+  decisionNote     String?                 @db.VarChar(500)
+  decidedAt        DateTime?
+  createdAt        DateTime                @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -1102,30 +1100,57 @@ model OrderScheduleChange {
   @@index([state, autoApproveAt])
 }
 
-model PartnerReview {
-  id                   String           @id @default(uuid())
-  orderId              String           @unique
-  partnerId           String
-  clientId           String
-  clientRating       Int
+/// One side's review of a finished order. Both sides are written blind: neither is published until the other
+/// arrives, or 72 hours pass after completion (review-publishing.ts). Only a published review counts anywhere
+/// public -- averages, service pages, profiles, level, ranking.
+///
+/// These were two tables, PartnerReview (the client's review of the partner) and ClientRating (the partner side's
+/// rating of the client), with the same shape and the same lifetime, so they are one table told apart by `side`
+/// (owner, 2026-12-19). The API still sends them as the two objects the app reads, `partnerReview` and
+/// `clientRating`: order-review.ts is where one row becomes one of those.
+model OrderReview {
+  id                  String           @id @default(uuid())
+  orderId             String
+  side                ReviewSide
+  /// OF_PARTNER: the partner being reviewed. OF_CLIENT leaves it null -- the order says who did the work.
+  partnerId           String?
+  /// The order's client: who wrote an OF_PARTNER review, and who an OF_CLIENT rating is about.
+  clientId            String
+  /// OF_CLIENT: whoever of the partner and the specialist rated first (a user id, not a profile).
+  ratedById           String?
+  /// The stars, as the side that wrote it gave them. 1 to 5.
+  rating              Int
+  comment             String?          @db.Text
+  /// OF_PARTNER only, saved exactly as the review form sends it. Nothing reads it yet; it is kept because the
+  /// form sends it, and a field the app sends is never dropped on the floor (AGENTS.md rule 9 point 5).
   partnerRating       Int?
-  reviewComment        String?          @db.Text
+  /// OF_PARTNER only: the client wants to keep working with this partner.
   continueWithPartner Boolean          @default(false)
-  isPublic             Boolean          @default(true)
-  moderationStatus     ModerationStatus @default(PENDING)
-  status               UserStatus       @default(ACTIVE)
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
-  /// Null while hidden from the partner side and from every public place: published when both sides reviewed,
-  /// or 72h after completion.
-  publishedAt          DateTime?
+  /// OF_PARTNER only: whether clients see it (an admin can hide a client review) and whether it passed moderation.
+  isPublic            Boolean          @default(true)
+  moderationStatus    ModerationStatus @default(PENDING)
+  status              UserStatus       @default(ACTIVE)
+  /// Null while hidden from the other side and from every public place.
+  publishedAt         DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partner PartnerProfile? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  client  ClientProfile   @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
+  /// One review per side per order: the partner and the specialist share the one OF_CLIENT rating.
+  @@unique([orderId, side])
   @@index([partnerId])
   @@index([clientId])
+}
+
+/// Which way round a review of an order goes.
+enum ReviewSide {
+  /// The client's review of the partner side: the stars, the words, whether they want this partner again.
+  OF_PARTNER
+  /// The partner side's rating of the client: stars and a short comment, never edited.
+  OF_CLIENT
 }
 
 model CounselorAuditLog {
@@ -1184,6 +1209,11 @@ model ServiceQuestionOption {
 }
 
 /// What the client asked for, plus the price breakdown frozen at order time.
+///
+/// One row per order, and still its own table on purpose: it is written once and read on one order's page, while
+/// Order itself is read in every list, every sidebar and every count. The wide values here (the picture urls and
+/// the price breakdown) would be dragged along by those reads if they sat on Order (owner, 2026-12-19). Keep it
+/// here.
 model OrderBookingDetail {
   id                String   @id @default(uuid())
   orderId           String   @unique
@@ -1270,24 +1300,6 @@ model ExtraChargeRequest {
   @@index([status, autoApproveAt])
 }
 
-/// The partner's rating of the client once an order is done. One per order, never edited.
-model ClientRating {
-  id          String    @id @default(uuid())
-  orderId     String    @unique
-  clientId  String
-  ratedById   String
-  rating      Int
-  comment     String?   @db.VarChar(300)
-  createdAt   DateTime  @default(now())
-  /// Null while hidden from the client: published when both sides reviewed, or 72h after completion.
-  publishedAt DateTime?
-
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  client ClientProfile @relation(fields: [clientId], references: [id], onDelete: Cascade)
-
-  @@index([clientId])
-}
-
 /// Money the client paid before the final settlement (before the work starts or in the middle of it).
 /// The final payment is the order's due, so these amounts are already subtracted from it.
 /// A digital order's delivered work: the drive / document / repository link the partner sends when the work is
@@ -1338,14 +1350,14 @@ enum OfferStatus {
 model OrderOffer {
   id          String      @id @default(uuid())
   orderId     String
-  partnerId  String
+  partnerId   String
   wave        Int
   status      OfferStatus @default(OFFERED)
   expiresAt   DateTime
   respondedAt DateTime?
   createdAt   DateTime    @default(now())
 
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
   partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@unique([orderId, partnerId])
@@ -1398,7 +1410,7 @@ model SupportMessage {
 /// upazila first, then to those who cover its district. A partner with no area is offered nothing.
 model PartnerServiceArea {
   id         String   @id @default(uuid())
-  partnerId String
+  partnerId  String
   districtId Int
   upazilaId  Int
   createdAt  DateTime @default(now())
@@ -1408,21 +1420,6 @@ model PartnerServiceArea {
   @@unique([partnerId, upazilaId])
   @@index([upazilaId])
   @@index([districtId])
-}
-
-/// Who restricted, blocked or banned whom, when and why. Never edited, only appended.
-model UserModerationLog {
-  id        String   @id @default(uuid())
-  userId    String
-  actorId   String
-  action    String   @db.VarChar(20)
-  reason    String?  @db.VarChar(300)
-  createdAt DateTime @default(now())
-
-  user  User @relation("ModeratedUser", fields: [userId], references: [id], onDelete: Cascade)
-  actor User @relation("ModerationActor", fields: [actorId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
 }
 
 /// An admin sent a not-yet-accepted order to one partner: OFFER (they may accept or decline) or ASSIGN (theirs at once).
@@ -1441,9 +1438,9 @@ model OrderReassignment {
   id               String                 @id @default(uuid())
   orderId          String
   /// PartnerProfile ids; plain columns so a partner's profile is never held back by this history.
-  fromPartnerId   String
+  fromPartnerId    String
   fromSpecialistId String?
-  toPartnerId     String
+  toPartnerId      String
   actorId          String
   /// ASSIGN (moved at once) or OFFER (moves when the new partner accepts).
   mode             String                 @db.VarChar(10)
@@ -1460,21 +1457,6 @@ model OrderReassignment {
 
   @@index([orderId, state])
   @@index([fromPartnerId, doneAt])
-}
-
-model OrderAssignmentLog {
-  id         String   @id @default(uuid())
-  orderId    String
-  actorId    String
-  partnerId String
-  mode       String   @db.VarChar(10)
-  createdAt  DateTime @default(now())
-
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  actor    User            @relation("OrderAssignmentActor", fields: [actorId], references: [id], onDelete: Cascade)
-  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-
-  @@index([orderId, createdAt])
 }
 
 /// A claim moves between hands until an admin approves it:
@@ -1505,7 +1487,7 @@ model OrderExpenseClaim {
   /// Every step: [{ action, byId, byRole, items, total, note, at }], oldest first. Empty on older claims.
   history          Json               @default("[]")
   /// The partner's last note (to the specialist when sending it back, or to the admin when accepting).
-  partnerNote     String?            @db.VarChar(300)
+  partnerNote      String?            @db.VarChar(300)
   /// [{ label, amount }] after the admin review; set on approval.
   approvedItems    Json?
   approvedTotal    Decimal?           @db.Decimal(10, 2)
@@ -1548,14 +1530,14 @@ enum WithdrawalStatus {
 /// (the clearance period), like "pending clearance" on Fiverr.
 model WalletCredit {
   id          String   @id @default(uuid())
-  partnerId  String
+  partnerId   String
   orderId     String
   amount      Decimal  @db.Decimal(10, 2)
   availableAt DateTime
   createdAt   DateTime @default(now())
 
   partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([partnerId, availableAt])
   @@index([orderId])
@@ -1565,7 +1547,7 @@ model WalletCredit {
 /// outside the app and marks it paid, or rejects it.
 model WithdrawalRequest {
   id             String           @id @default(uuid())
-  partnerId     String
+  partnerId      String
   amount         Decimal          @db.Decimal(10, 2)
   method         PayoutMethod
   accountNumber  String           @db.VarChar(40)
@@ -1593,7 +1575,7 @@ model WithdrawalRequest {
 /// and live to their open app, by staff or by the daily automatic run.
 model DueReminder {
   id          String   @id @default(uuid())
-  partnerId  String
+  partnerId   String
   /// The due when the reminder went out.
   amount      Decimal  @db.Decimal(10, 2)
   message     String   @db.Text
@@ -1611,28 +1593,27 @@ model DueReminder {
 /// the monthly evaluation and every Level page read them. Meanings in partner-leveling/level-rules.ts.
 model LevelSetting {
   level         PartnerLevel @id
-  successScore  Decimal       @db.Decimal(3, 1)
-  rating        Decimal       @db.Decimal(3, 2)
+  successScore  Decimal      @db.Decimal(3, 1)
+  rating        Decimal      @db.Decimal(3, 2)
   responseRate  Int
   orders        Int
   uniqueClients Int
   /// Net earnings in taka.
   earnings      Int
-  updatedAt     DateTime      @updatedAt
+  updatedAt     DateTime     @updatedAt
   updatedById   String?
 }
 
-/// The company's public profile an admin edits (logo, name, tagline, about). One row only, id "default"; missing
-/// means nothing set yet. Clients, specialists and partners see it in their Support chat.
-model CompanyProfile {
-  id          String   @id @default("default")
-  name        String?
-  tagline     String?
-  bio         String?
-  logoUrl     String?
-  /// The admin-edited sections of the Support drawer (numbers, why choose us, how it works, stories, app, hotline);
-  /// shape and limits in company-profile/company-showcase.ts. null = none set yet.
-  showcase    Json?
+/// One saved setting, found by its key: the company profile (`company`), the dispatch ranking switch and weights
+/// (`dispatch`), and each written site page (`page:ABOUT`, `page:CONTACT`, ...). These were three tables of the
+/// same shape -- a key, a payload, who saved it and when -- so they are one table now (owner, 2026-12-19).
+/// A key with no row means "never saved": every reader falls back to its own defaults in code, nothing is invented
+/// here. Money rates are NOT settings in this sense: they stay typed columns on PlatformSetting, where SQL can add
+/// them up (AGENTS.md rule 9). Shapes: company-profile/company-showcase.ts, order-dispatch/ranking-rules.ts,
+/// site-pages/site-pages.constants.ts.
+model Setting {
+  key         String   @id @db.VarChar(60)
+  value       Json
   updatedAt   DateTime @updatedAt
   updatedById String?
 }
@@ -1661,9 +1642,9 @@ model CompanyReview {
 model PlatformSetting {
   id                          String   @id @default("default")
   /// Whether the platform takes a charge on orders a partner creates for their own client.
-  partnerOrderChargeEnabled  Boolean  @default(true)
+  partnerOrderChargeEnabled   Boolean  @default(true)
   /// That charge, in percent (10 = 10%). Ignored while the charge is off.
-  partnerOrderChargeRate     Decimal  @default(10.0) @db.Decimal(5, 2)
+  partnerOrderChargeRate      Decimal  @default(10.0) @db.Decimal(5, 2)
   /// The platform's share of orders from the platform for every partner without their own rate, in percent.
   platformOrderCommissionRate Decimal  @default(50.0) @db.Decimal(5, 2)
   /// What counselors may do beyond orders and their chat, switched by an admin: { canManagePayouts: true, ... }.
@@ -1690,44 +1671,28 @@ model PlatformSetting {
   updatedById                 String?
 }
 
-/// How new orders are shared out among partners. One row only, id "default". Off: the old order (rating, then
-/// completed orders). On: each partner's dispatch score, made of the factors below, each counted as much as its
-/// weight (0 = left out, 10 = counts the most). Meanings in order-dispatch/ranking-rules.ts.
-model DispatchSetting {
-  id            String   @id @default("default")
-  isEnabled     Boolean  @default(false)
-  responseRate  Int      @default(8)
-  responseSpeed Int      @default(5)
-  successScore  Int      @default(8)
-  rating        Int      @default(6)
-  behaviour     Int      @default(7)
-  level         Int      @default(4)
-  experience    Int      @default(3)
-  workload      Int      @default(5)
-  newcomer      Int      @default(3)
-  punctuality   Int      @default(7)
-  updatedAt     DateTime @updatedAt
-  updatedById   String?
-}
-
 /// A partner's numbers for the dispatch score, worked out every 15 minutes so placing an order stays fast.
 /// null = no data yet (no offer, no finished order); the score then counts that factor as middling.
+///
+/// One row per partner, so it looks like it belongs on PartnerProfile -- it deliberately does not. Every one of
+/// these numbers is rewritten every 15 minutes for every partner; on PartnerProfile that would rewrite the whole
+/// partner row, name, rating, wallet and all, four times an hour (owner, 2026-12-19). Keep it here.
 model PartnerDispatchStats {
-  partnerId         String        @id
+  partnerId          String       @id
   responseRate       Int?
   /// Average seconds from an offer to the partner's answer (accept or decline), last 60 days.
   avgResponseSeconds Int?
-  successScore       Decimal?      @db.Decimal(3, 1)
+  successScore       Decimal?     @db.Decimal(3, 1)
   /// Public review average; null before the first review.
-  rating             Decimal?      @db.Decimal(3, 2)
+  rating             Decimal?     @db.Decimal(3, 2)
   /// 0-100: dues paid on time. Lower for a negative wallet now and for due reminders in the last 60 days.
-  behaviour          Int           @default(100)
+  behaviour          Int          @default(100)
   level              PartnerLevel @default(LEVEL_0)
-  completedOrders    Int           @default(0)
-  activeOrders       Int           @default(0)
+  completedOrders    Int          @default(0)
+  activeOrders       Int          @default(0)
   /// 0-100: on time to arrive and to finish, last 60 days. null before any timed order.
   punctuality        Int?
-  refreshedAt        DateTime      @default(now())
+  refreshedAt        DateTime     @default(now())
 
   partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 }
@@ -1747,7 +1712,7 @@ model PartnerTermsVersion {
 /// Each time a partner accepted the terms: with their KYC, or again after the admin published a new version.
 model PartnerTermsAcceptance {
   id         String   @id @default(uuid())
-  partnerId String
+  partnerId  String
   version    Int
   acceptedAt DateTime @default(now())
 
@@ -1759,32 +1724,32 @@ model PartnerTermsAcceptance {
 /// An order no partner could take: nobody covers that area for that service yet. The order itself is not made;
 /// this keeps the request so staff can see the demand and tell the client once the area is covered.
 model UnservedOrderRequest {
-  id             String    @id @default(uuid())
+  id            String    @id @default(uuid())
   /// The client (a User id) the order was for.
-  clientUserId String
-  categoryId     String?
-  serviceId      String?
+  clientUserId  String
+  categoryId    String?
+  serviceId     String?
   /// What was asked for, as the client or staff saw it.
-  serviceName    String
-  districtId     Int
-  upazilaId      Int
-  addressDetail  String?
-  scheduledDate  DateTime?
-  timeSlot       String?
-  description    String?
+  serviceName   String
+  districtId    Int
+  upazilaId     Int
+  addressDetail String?
+  scheduledDate DateTime?
+  timeSlot      String?
+  description   String?
   /// The priced lines of the order that could not be placed (empty for custom / quotation orders).
-  lines          Json      @default("[]")
-  totalAmount    Decimal?  @db.Decimal(10, 2)
+  lines         Json      @default("[]")
+  totalAmount   Decimal?  @db.Decimal(10, 2)
   /// Who tried to place it: CLIENT, ADMIN or PARTNER.
-  createdByRole  String
-  createdById    String?
+  createdByRole String
+  createdById   String?
   /// OPEN (nobody handled it yet), NOTIFIED (the client was told the area is covered) or CLOSED.
-  status         String    @default("OPEN")
-  adminNote      String?
-  handledById    String?
-  handledAt      DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  status        String    @default("OPEN")
+  adminNote     String?
+  handledById   String?
+  handledAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([status, createdAt])
   @@index([districtId, upazilaId])
@@ -1875,42 +1840,12 @@ model SmsLog {
   @@index([status, createdAt])
 }
 
-/// The website's information pages an admin writes in Settings (owner, 2026-12-07; needed for the SSLCommerz
-/// application): ABOUT, CONTACT, TERMS, PRIVACY, REFUND, DELIVERY. One row per page, created on its first save.
-model SitePage {
-  key         String   @id @db.VarChar(40)
-  title       String   @db.VarChar(200)
-  /// The opening paragraph(s), before the sections.
-  intro       String   @default("")
-  /// [{ heading, body }]: each part of the page, its text as written (line breaks kept).
-  sections    Json     @default("[]")
-  /// CONTACT only: { address, phone, email, hours }.
-  contact     Json?
-  updatedAt   DateTime @updatedAt
-  updatedById String?
-}
-
-/// A partner's held order whose follow-up time passed with nothing done (still held, time not moved): their
-/// punctuality (dispatch ranking) loses a little for each (owner, 2026-12-08). One row per order and follow-up time.
-model OrderFollowUpMiss {
-  id         String   @id @default(uuid())
-  orderId    String
-  partnerId String
-  followUpAt DateTime
-  createdAt  DateTime @default(now())
-
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@unique([orderId, followUpAt])
-  @@index([partnerId, createdAt])
-}
-
 /// A partner's due paid in cash: any amount up to the due, to the counselor of their latest cash order (owner,
 /// 2026-12-09; docs/permanent-partners.md). PENDING until the counselor (or an admin) accepts; only CONFIRMED lowers
 /// the due (by at most what is still owed).
 model DueCashPayment {
   id           String    @id @default(uuid())
-  partnerId   String
+  partnerId    String
   /// The partner's latest cash order that still owes when it was paid (its details show who took the cash).
   orderId      String?
   amount       Decimal   @db.Decimal(10, 2)
@@ -1927,7 +1862,7 @@ model DueCashPayment {
   updatedAt    DateTime  @updatedAt
 
   partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  order    Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  order   Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([partnerId, status])
   @@index([orderId])

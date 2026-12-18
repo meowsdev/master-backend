@@ -86,14 +86,14 @@ describe('PartnerLevelingService.metricsFor: earnings', () => {
   it('counts net earnings as on the earnings page: approved parts / costs are not income', async () => {
     const completed = [
       // ৳1000 bill, ৳200 parts, ৳400 commission, ৳50 tip: 450.
-      { clientId: 'c1', totalPrice: '1000', adminCommission: '400', paymentAndTip: { tipAmount: '50' }, expenseClaims: [{ approvedTotal: '150' }, { approvedTotal: '50' }] },
+      { clientId: 'c1', totalPrice: '1000', adminCommission: '400', tipAmount: '50', expenseClaims: [{ approvedTotal: '150' }, { approvedTotal: '50' }] },
       // No parts: 2000 - 200 = 1800.
-      { clientId: 'c2', totalPrice: '2000', adminCommission: '200', paymentAndTip: null, expenseClaims: [] },
+      { clientId: 'c2', totalPrice: '2000', adminCommission: '200', tipAmount: '0', expenseClaims: [] },
     ];
     const prisma = {
       order: { findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(completed) },
       orderOffer: { groupBy: jest.fn().mockResolvedValue([]) },
-      partnerReview: { aggregate: jest.fn().mockResolvedValue({ _avg: { clientRating: null }, _count: 0 }) },
+      orderReview: { aggregate: jest.fn().mockResolvedValue({ _avg: { rating: null }, _count: 0 }) },
     };
     const service = new PartnerLevelingService(prisma as unknown as PrismaService);
     const metrics = await service.metricsFor({ id: 'p1', rating: 0 });

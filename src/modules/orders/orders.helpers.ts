@@ -84,7 +84,6 @@ export const ORDER_RELATIONS_INCLUDE = {
   service: { include: { category: true } },
   items: true,
   bookingDetail: true,
-  paymentAndTip: true,
   advancePayments: { select: { amount: true, method: true, totalAtPayment: true, dueAfter: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
   // Online payments that did NOT go through (docs/online-payment.md): they stay in the chat as their own card, so
   // the client, the partner and the office can see later that one attempt failed and a later one worked. A payment
@@ -95,9 +94,9 @@ export const ORDER_RELATIONS_INCLUDE = {
     orderBy: { createdAt: 'asc' },
   },
   revisions: true,
-  partnerReview: true,
-  // The partner's rating of the client: the client, the partner side and admins all see it on the order.
-  clientRating: { select: { rating: true, comment: true, createdAt: true, publishedAt: true } },
+  // Both sides' reviews of the order, in one list. order-review.ts turns them back into the `partnerReview`
+  // and `clientRating` objects the app reads, so this include covers both.
+  reviews: true,
   // A partner's / specialist's hold, cancel or cash Work Complete waiting for an admin (at most one at a time).
   statusRequests: {
     where: { state: 'PENDING' },

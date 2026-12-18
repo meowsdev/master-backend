@@ -31,6 +31,7 @@ import {
 } from './revision-window';
 import type { Actor } from '../../common/actor';
 import { ORDER_PARTY_SELECT } from '../../common/order-party';
+import { settlementClear } from '../orders/order-payment-and-tip';
 
 
 /** Who may send a completed order back for revision: its client, or an admin. */
@@ -64,9 +65,8 @@ export class ServiceRevisionService {
         completedAt: true,
         client: { select: { userId: true } },
         revisions: { select: { revisionStatus: true } },
-        paymentAndTip: {
-          select: { paymentMode: true, confirmationStatus: true },
-        },
+        paymentMode: true,
+        confirmationStatus: true,
         _count: { select: { deliveries: true } },
       },
     });
@@ -156,7 +156,7 @@ export class ServiceRevisionService {
    * being redone — and the partner's next delivery asks for it again (order-delivery).
    */
   private async openBeforePayment(
-    order: { id: string; paymentAndTip: { paymentMode: PaymentMode; confirmationStatus: ConfirmationStatus } | null },
+    order: { id: string; paymentMode: PaymentMode | null; confirmationStatus: ConfirmationStatus },
     data: CreateServiceRevisionDto,
     actor: Actor,
   ) {
@@ -169,14 +169,17 @@ export class ServiceRevisionService {
       },
     });
     if (
-      order.paymentAndTip?.paymentMode === PaymentMode.ONLINE &&
-      order.paymentAndTip.confirmationStatus === ConfirmationStatus.PENDING
+      order.paymentMode === PaymentMode.ONLINE &&
+      order.confirmationStatus === ConfirmationStatus.PENDING
     ) {
-      await this.prisma.orderPaymentAndTip.deleteMany({
+      // Take the waiting payment back, the way deleting the settlement row used to. Still guarded by
+      // PENDING, so a payment that arrived in the meantime is never undone.
+      await this.prisma.order.updateMany({
         where: {
-          orderId: order.id,
+          id: order.id,
           confirmationStatus: ConfirmationStatus.PENDING,
         },
+        data: settlementClear(),
       });
     }
     void this.notifier?.notifyOrder(order.id, {
@@ -267,17 +270,6 @@ export class ServiceRevisionService {
             status: { in: ['ACTIVE', 'PAUSED'] },
           },
           data: { status: 'CLOSED' },
-        });
-
-        await tx.clientRetention.updateMany({
-          where: {
-            partnerId: revision.order.partnerId,
-            clientId: revision.order.clientId,
-          },
-          data: {
-            isChatActive: false,
-            removedReason: 'Client opted out after service revision',
-          },
         });
       }
       return {

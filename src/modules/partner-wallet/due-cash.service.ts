@@ -48,7 +48,7 @@ export class DueCashService {
         partnerId,
         adminCommission: { gt: 0 },
         OR: [
-          { orderStatus: OrderStatus.COMPLETED, paymentAndTip: { paymentMode: PaymentMode.CASH } },
+          { orderStatus: OrderStatus.COMPLETED, paymentMode: PaymentMode.CASH },
           { orderStatus: OrderStatus.CANCELLED, cancelSettledAt: { not: null } },
         ],
       },

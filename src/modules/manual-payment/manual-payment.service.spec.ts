@@ -5,7 +5,8 @@ const PENDING_ORDER = {
   orderStatus: 'IN_PROGRESS',
   dueAmount: 4500,
   client: { userId: 'cust-user' },
-  paymentAndTip: { paymentMode: 'ONLINE', confirmationStatus: 'PENDING' },
+  paymentMode: 'ONLINE',
+  confirmationStatus: 'PENDING',
 };
 
 const PROOF = {

@@ -23,8 +23,6 @@ import { UserAddressModule } from './modules/user-address/user-address.module';
 import { SpecialistProfileModule } from './modules/specialist-profile/specialist-profile.module';
 import { PartnerKycModule } from './modules/partner-kyc/partner-kyc.module';
 import { ServiceAssigneeModule } from './modules/service-assignee/service-assignee.module';
-import { ActiveChatSlotModule } from './modules/active-chat-slot/active-chat-slot.module';
-import { ClientRetentionModule } from './modules/client-retention/client-retention.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { OrderCounselorModule } from './modules/order-counselor/order-counselor.module';
 import { OrderPlacementModule } from './modules/order-placement/order-placement.module';
@@ -35,7 +33,6 @@ import { UnservedOrderRequestsModule } from './modules/unserved-order-requests/u
 import { PartnerTermsModule } from './modules/partner-terms/partner-terms.module';
 import { SitePagesModule } from './modules/site-pages/site-pages.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
-import { OrderPaymentTipModule } from './modules/order-payment-tip/order-payment-tip.module';
 import { OrderExtraChargeModule } from './modules/order-extra-charge/order-extra-charge.module';
 import { OrderExpenseClaimModule } from './modules/order-expense-claim/order-expense-claim.module';
 import { OrderCompletionModule } from './modules/order-completion/order-completion.module';
@@ -47,8 +44,6 @@ import { ClientRatingModule } from './modules/client-rating/client-rating.module
 import { PartnerWalletModule } from './modules/partner-wallet/partner-wallet.module';
 import { ServiceRevisionModule } from './modules/service-revision/service-revision.module';
 import { PartnerReviewModule } from './modules/partner-review/partner-review.module';
-import { ChatAuditLogModule } from './modules/chat-audit-log/chat-audit-log.module';
-import { CounselorAuditLogModule } from './modules/counselor-audit-log/counselor-audit-log.module';
 import { PartnerLevelingModule } from './modules/partner-leveling/partner-leveling.module';
 import { LegalEscalationModule } from './modules/legal-escalation/legal-escalation.module';
 import { LocationsModule } from './modules/locations/locations.module';
@@ -93,8 +88,6 @@ import { CallsModule } from './modules/calls/calls.module';
     SpecialistProfileModule,
     PartnerKycModule,
     ServiceAssigneeModule,
-    ActiveChatSlotModule,
-    ClientRetentionModule,
     OrdersModule,
     OrderCounselorModule,
     OrderPlacementModule,
@@ -105,7 +98,6 @@ import { CallsModule } from './modules/calls/calls.module';
     PartnerTermsModule,
     SitePagesModule,
     UploadsModule,
-    OrderPaymentTipModule,
     OrderExtraChargeModule,
     OrderExpenseClaimModule,
     OrderCompletionModule,
@@ -117,8 +109,6 @@ import { CallsModule } from './modules/calls/calls.module';
     PartnerWalletModule,
     ServiceRevisionModule,
     PartnerReviewModule,
-    ChatAuditLogModule,
-    CounselorAuditLogModule,
     PartnerLevelingModule,
     LegalEscalationModule,
     LocationsModule,

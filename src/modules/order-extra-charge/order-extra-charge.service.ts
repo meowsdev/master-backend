@@ -70,7 +70,7 @@ export class OrderExtraChargeService {
       throw new BadRequestException(`The price can be changed at most ${MAX_APPROVED_EXTRA_CHARGES} times`);
     }
 
-    const payment = await this.prisma.orderPaymentAndTip.findUnique({ where: { orderId }, select: { paymentMode: true } });
+    const payment = await this.prisma.order.findUnique({ where: { id: orderId }, select: { paymentMode: true } });
     if (payment?.paymentMode === 'ONLINE') throw new BadRequestException('The work is finished and waiting for payment');
 
     const pending = await this.prisma.extraChargeRequest.findFirst({ where: { orderId, status: ExtraChargeStatus.PENDING } });
