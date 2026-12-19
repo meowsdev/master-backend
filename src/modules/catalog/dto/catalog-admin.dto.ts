@@ -170,11 +170,14 @@ export class CreateVariantDto {
   @MaxLength(150)
   nameBn?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      "The option's own picture. null (or left out) means it keeps showing its package's.",
+  })
   @IsOptional()
   @IsString()
   @MaxLength(500)
-  imageUrl?: string;
+  imageUrl?: string | null;
 
   @ApiProperty({ example: 299.63 })
   @Type(() => Number)
