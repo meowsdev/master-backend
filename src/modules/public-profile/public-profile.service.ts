@@ -1,12 +1,16 @@
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, PartnerLevel, ReviewSide, UserRole } from '@prisma/client';
 import { canSeeContactDetails } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
+import { USER_PRESENCE } from '../chat/user-presence';
+import type { UserPresence } from '../chat/user-presence';
 import {
   ratingsFromPartners,
   ReceivedReview,
@@ -44,6 +48,8 @@ export interface PublicProfile {
   isPayVerified: boolean;
   /** Still in the app. False means they logged out, and the tick is shown faded (owner, 2026-12-19). */
   isLoggedIn: boolean;
+  /** Connected right now, so a notification reaches them: the blue dot. Offline shows grey. */
+  isOnline: boolean;
   /** null for staff: they have no orders or reviews. */
   stats: {
     rating: number;
@@ -73,7 +79,12 @@ export interface PublicProfile {
  */
 @Injectable()
 export class PublicProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(USER_PRESENCE)
+    private readonly presence?: UserPresence,
+  ) {}
 
   async get(
     viewer: { id: string; role: string },
@@ -114,6 +125,8 @@ export class PublicProfileService {
       isPayVerified: target.isPayVerified,
       // Logged out: the tick fades, so the other side knows to send an SMS instead of a message.
       isLoggedIn: isLoggedIn(target),
+      // Open socket = their app or page is running with working data: a notification will reach them now.
+      isOnline: this.presence?.isUserOnline(target.id) ?? false,
     };
 
     if (STAFF_TARGET_ROLES.includes(target.role)) {

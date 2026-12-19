@@ -2,11 +2,15 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
 import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
+import { USER_PRESENCE } from '../chat/user-presence';
+import type { UserPresence } from '../chat/user-presence';
 import {
   ActivityLogType,
   OfferStatus,
@@ -94,6 +98,9 @@ export class AdminMembersService {
     private readonly locations: LocationsService,
     private readonly areas: PartnerServiceAreasService,
     private readonly skills: ServiceAssigneeService,
+    @Optional()
+    @Inject(USER_PRESENCE)
+    private readonly presence?: UserPresence,
   ) {}
 
   /**
@@ -185,6 +192,8 @@ export class AdminMembersService {
       ...memberFields,
       // Still in the app, or logged out and only reachable by SMS (owner, 2026-12-19).
       isLoggedIn: isLoggedIn({ _count }),
+      // Connected right now (open socket), so a notification reaches them: the blue dot on their picture.
+      isOnline: this.presence?.isUserOnline(memberId) ?? false,
       // The page's field is still `action`; the column behind it is the shared log's `detail`.
       moderationLog: memberFields.moderationLog.map(({ detail, ...rest }) => ({
         action: detail,

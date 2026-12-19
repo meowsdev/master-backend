@@ -20,6 +20,7 @@ import { getAccessSecret, getFrontendOrigins } from '../auth/auth.config';
 import { ACCESS_COOKIE, readCookieFromHeader } from '../auth/auth-cookies.util';
 import { isAccessTokenRevoked } from '../auth/access-token-revocation';
 import { ChatService } from './chat.service';
+import { UserPresence, userRoom } from './user-presence';
 import { ChatReadService } from './chat-read.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import {
@@ -76,7 +77,11 @@ export class MessageHistoryDto extends ConversationRoomDto {
   }),
 )
 export class ChatGateway
-  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+  implements
+    OnGatewayInit,
+    OnGatewayConnection,
+    OnGatewayDisconnect,
+    UserPresence
 {
   @WebSocketServer()
   server!: Namespace;
@@ -108,13 +113,31 @@ export class ChatGateway
   handleConnection(client: Socket) {
     const userId = client.data?.userId || 'unknown';
     this.logger.log(`Socket client connected: ${client.id} (user: ${userId})`);
-    // One private room per user: order offers and other personal alerts are addressed to it.
-    if (client.data?.userId) void client.join(`user:${client.data.userId}`);
+    // One private room per user: order offers and other personal alerts are addressed to it, and the room
+    // existing is what "this person is online" means (user-presence.ts).
+    if (client.data?.userId) void client.join(userRoom(client.data.userId));
   }
 
   /** Sends an event to every open tab of one user, and to nobody else. */
   publishToUser(userId: string, event: string, payload: unknown) {
-    this.server.to(`user:${userId}`).emit(event, payload);
+    this.server.to(userRoom(userId)).emit(event, payload);
+  }
+
+  /*
+   * UserPresence. Read straight off the rooms the sockets are already in, so there is no second list to keep in
+   * step and nothing to leak when a connection dies: socket.io removes a socket from its rooms on disconnect.
+   *
+   * The rooms of one Node process. The app runs as a single instance (ecosystem.config.cjs, `instances: 1`); were
+   * it ever to run as several, this would see only its own connections and would have to ask the Redis adapter
+   * instead (`await this.server.adapter.sockets(new Set([room]))`, which is slower but cluster-wide).
+   */
+  isUserOnline(userId: string): boolean {
+    const room = this.server?.adapter?.rooms?.get(userRoom(userId));
+    return (room?.size ?? 0) > 0;
+  }
+
+  onlineUserIds(candidateIds: string[]): Set<string> {
+    return new Set(candidateIds.filter((id) => this.isUserOnline(id)));
   }
 
   handleDisconnect(client: Socket) {

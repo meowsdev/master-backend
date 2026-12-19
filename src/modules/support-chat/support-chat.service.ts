@@ -1,6 +1,8 @@
 import { callLogPreview, parseCallLog } from '../calls/call-log';
 import { counselorMay } from '../auth/counselor-permissions';
 import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
+import { USER_PRESENCE } from '../chat/user-presence';
+import type { UserPresence } from '../chat/user-presence';
 import {
   BadRequestException,
   ConflictException,
@@ -163,6 +165,9 @@ export class SupportChatService {
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
+    @Optional()
+    @Inject(USER_PRESENCE)
+    private readonly presence?: UserPresence,
   ) {}
 
   /** Staff list of every partner or client, each with the latest message and how many they have not read. */
@@ -282,6 +287,11 @@ export class SupportChatService {
         : [],
     );
 
+    // One look at the open sockets for the whole list, not one per row.
+    const online =
+      this.presence?.onlineUserIds(members.map((m) => m.id)) ??
+      new Set<string>();
+
     const rows = await Promise.all(
       members.map(
         async ({ supportThread, partnerProfile, _count, ...member }) => {
@@ -301,6 +311,7 @@ export class SupportChatService {
           return {
             ...member,
             isLoggedIn: isLoggedIn({ _count }),
+            isOnline: online.has(member.id),
             // Partners only: their verification, so the list can show requests and unverified partners.
             ...(isPartners
               ? {
