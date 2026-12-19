@@ -60,10 +60,17 @@ function build(kind: 'HOME' | 'DIGITAL') {
     locations as never,
     {} as never,
   );
-  jest.spyOn(service as never, 'resolveClientForAdmin').mockResolvedValue('c1');
-  jest
-    .spyOn(service as never, 'createOrder')
-    .mockResolvedValue({ id: 'order-1' });
+  /*
+   * The two private steps these tests stand in for. Named through one typed view of the service rather than
+   * `service as never`, which left jest.spyOn with no return type to check the mock against (the mocks compiled
+   * only by accident, and stopped compiling at all under a stricter check).
+   */
+  const internals = service as unknown as {
+    resolveClientForAdmin: (phone: string, name?: string) => Promise<string>;
+    createOrder: (...args: unknown[]) => Promise<{ id: string }>;
+  };
+  jest.spyOn(internals, 'resolveClientForAdmin').mockResolvedValue('c1');
+  jest.spyOn(internals, 'createOrder').mockResolvedValue({ id: 'order-1' });
   return { service, prisma, locations, created };
 }
 

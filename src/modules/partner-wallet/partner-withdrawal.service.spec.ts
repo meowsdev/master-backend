@@ -17,18 +17,29 @@ const bkash = {
   accountName: ' Rahim ',
 };
 
+/* The row withdrawalRequest reads back. null stands for "no such request of this partner's": the tests for
+   cancelling and paying somebody else's request pass it. */
+type WithdrawalRow = {
+  id: string;
+  partnerId: string;
+  amount: number;
+  status: string;
+} | null;
+
+const PENDING_REQUEST: WithdrawalRow = {
+  id: 'w1',
+  partnerId: 'p1',
+  amount: 1000,
+  status: 'PENDING',
+};
+
 function build({
   balance = 3000,
   clearing = 0,
   credits = [] as Array<{ amount: number; availableAt: Date }>,
   openRequests = 0,
   held = 1,
-  request = {
-    id: 'w1',
-    partnerId: 'p1',
-    amount: 1000,
-    status: 'PENDING',
-  },
+  request = PENDING_REQUEST,
   claimed = 1,
 } = {}) {
   const tx = {
