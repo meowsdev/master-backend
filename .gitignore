@@ -55,3 +55,14 @@ pids
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 text.txt
+# Test fixtures for the private KYC folder (created by jest, never real pictures)
+/private-uploads-test
+
+# Uploaded files: they live on the server's disk, never in git. A partner's NID, a payment proof,
+# a profile photo and a service picture are the clients' own data, not source code. The app creates
+# both folders itself (mkdirSync recursive), so nothing here needs to exist in a fresh clone.
+/uploads
+/private-uploads
+
+# Leftover from the npm -> pnpm switch. pnpm-lock.yaml is the lockfile; nothing reads this one.
+package-lock.json.unused-npm

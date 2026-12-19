@@ -63,8 +63,16 @@ export const partnerAccountWhere = (): Prisma.PartnerProfileWhereInput => ({
 /**
  * NID pictures and the partner's photo live here, outside the public `uploads` folder: nothing serves this folder,
  * so a file is reachable only through GET /partner-kyc/files/:key, which checks who is asking.
+ *
+ * Under the tests it is a folder of its own. A test writes fixture pictures here and removes them afterwards, and
+ * it must never be able to reach a real partner's NID (owner, 2026-12-19). `jest` is the only thing that sets
+ * NODE_ENV to "test"; `npm start`, the build and production all use private-uploads as before.
  */
-export const KYC_FILE_DIR = join(process.cwd(), 'private-uploads', 'kyc');
+export const KYC_FILE_DIR = join(
+  process.cwd(),
+  process.env.NODE_ENV === 'test' ? 'private-uploads-test' : 'private-uploads',
+  'kyc',
+);
 // .pdf is for a digital partner's CV only (docs/digital-service.md); the picture fields still ask for pictures.
 export const KYC_FILE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
 
