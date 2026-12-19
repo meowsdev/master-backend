@@ -12,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 /** The company profile shown in the Support drawer. */
 export const COMPANY_SETTING_KEY = 'company';
+/** The title, wording and pictures a shared link shows, and the browser tab's icon. */
+export const SITE_META_SETTING_KEY = 'siteMeta';
 /** The admin's dispatch ranking switch and weights. */
 export const DISPATCH_SETTING_KEY = 'dispatch';
 /** Every site page's key starts with this, so one query lists them all. */

@@ -28,6 +28,7 @@ import { OrderCounselorModule } from './modules/order-counselor/order-counselor.
 import { OrderPlacementModule } from './modules/order-placement/order-placement.module';
 import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module';
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
+import { SiteMetaModule } from './modules/site-meta/site-meta.module';
 import { OrderConfirmFlowModule } from './modules/order-confirm-flow/order-confirm-flow.module';
 import { UnservedOrderRequestsModule } from './modules/unserved-order-requests/unserved-order-requests.module';
 import { PartnerTermsModule } from './modules/partner-terms/partner-terms.module';
@@ -93,6 +94,7 @@ import { CallsModule } from './modules/calls/calls.module';
     OrderPlacementModule,
     PlatformSettingsModule,
     CompanyProfileModule,
+    SiteMetaModule,
     UnservedOrderRequestsModule,
     OrderConfirmFlowModule,
     PartnerTermsModule,
