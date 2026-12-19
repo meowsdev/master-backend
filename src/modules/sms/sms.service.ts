@@ -24,6 +24,8 @@ export type SmsPurpose =
   | 'OTP'
   /** An order exists for somebody the app cannot reach at all (re-engagement/app-reach.ts). */
   | 'ORDER_CREATED'
+  /** An admin's offer or notice, sent by hand from the broadcast panel. */
+  | 'BROADCAST'
   | 'PROMO'
   | 'SUPPORT'
   | 'ORDER_UPDATE'
@@ -38,6 +40,29 @@ export interface SendSmsInput {
   text: string;
   /** Parts of the text never to be stored or logged (the OTP): replaced by ****** in SmsLog and in log lines. */
   secrets?: string[];
+}
+
+/** How long one balance reading is reused before the gateway is asked again. */
+const BALANCE_CACHE_MS = 60_000;
+
+/** The sending account's balance in taka, as the gateway last reported it. */
+export interface SmsBalance {
+  /** Which account was asked (A or B), null when none is configured. */
+  account: string | null;
+  /** In taka; null when the gateway could not be read. */
+  balance: number | null;
+  error: string | null;
+  checkedAt: Date;
+}
+
+/** Of a list of numbers, the ones an SMS would really reach, and why the others would not. */
+export interface DeliverablePreview {
+  /** Valid, allowed, de-duplicated numbers in the gateway's form (8801XXXXXXXXX). */
+  ok: string[];
+  /** Not a Bangladeshi mobile number. */
+  invalid: number;
+  /** SMS_TEST_NUMBERS is set and this number is not in it, so nothing would go out. */
+  notInTestList: number;
 }
 
 export interface SendSmsResult {
@@ -76,6 +101,9 @@ const maskNumber = (number: string) =>
 @Injectable()
 export class SmsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(SmsService.name);
+
+  /** The last balance read, kept for BALANCE_CACHE_MS so the admin panel does not call the gateway per keystroke. */
+  private balanceCache: SmsBalance | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -380,6 +408,70 @@ export class SmsService implements OnApplicationBootstrap {
       skipped,
       ...(firstProblem ? { reason: firstProblem } : {}),
     };
+  }
+
+  /**
+   * The sending account's balance in taka, read at most once a minute. The gateway call can take seconds, and the
+   * admin's broadcast panel asks for it on every keystroke of the audience, so the answer is kept briefly. `force`
+   * skips the cache for the moment before money is actually spent.
+   */
+  async activeBalance(force = false): Promise<SmsBalance> {
+    const fresh =
+      this.balanceCache &&
+      Date.now() - this.balanceCache.checkedAt.getTime() < BALANCE_CACHE_MS;
+    if (fresh && !force && this.balanceCache) return this.balanceCache;
+    const config = getSmsConfig();
+    if (!config.active) {
+      return {
+        account: null,
+        balance: null,
+        error: 'NO_ACCOUNT',
+        checkedAt: new Date(),
+      };
+    }
+    const read = await this.gateway.balance(
+      config.baseUrl,
+      config.timeoutMs,
+      config.active,
+    );
+    const value: SmsBalance = {
+      account: config.active.name,
+      balance: read.balance,
+      error: read.error ?? null,
+      checkedAt: new Date(),
+    };
+    // A balance that could not be read is not cached: the next question asks the gateway again.
+    if (read.balance !== null) this.balanceCache = value;
+    return value;
+  }
+
+  /**
+   * Of these numbers, which would really get an SMS, and why the rest would not. The same rules `send()` applies
+   * (sms-text.util's normalising and SMS_TEST_NUMBERS), so the count shown before sending is the count sent.
+   */
+  deliverable(numbers: readonly string[]): DeliverablePreview {
+    const config = getSmsConfig();
+    const testNumbers = new Set(
+      [...config.testNumbers].map(
+        (number) => toGatewayNumber(number) ?? number,
+      ),
+    );
+    const ok = new Set<string>();
+    let invalid = 0;
+    let notInTestList = 0;
+    for (const raw of numbers) {
+      const number = toGatewayNumber(raw);
+      if (!number) {
+        invalid += 1;
+        continue;
+      }
+      if (testNumbers.size && !testNumbers.has(number)) {
+        notInTestList += 1;
+        continue;
+      }
+      ok.add(number);
+    }
+    return { ok: [...ok], invalid, notInTestList };
   }
 
   /** Both accounts' balances as the gateway reports them (null = could not be read). No SMS, no cost. */

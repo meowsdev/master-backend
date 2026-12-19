@@ -15,6 +15,7 @@ import {
   AUDIENCE_ROLES,
   AudienceRole,
   BroadcastAudienceDto,
+  BroadcastSmsPlanDto,
   CreateBroadcastDto,
   PRESENCES,
   Presence,
@@ -71,6 +72,15 @@ export class BroadcastController {
   })
   preview(@Body() dto: BroadcastAudienceDto) {
     return this.broadcasts.preview(dto);
+  }
+
+  @Post('sms-plan')
+  @ApiOperation({
+    summary:
+      'What the SMS half would cost, the gateway balance, and whether it may go out',
+  })
+  smsPlan(@Body() dto: BroadcastSmsPlanDto) {
+    return this.broadcasts.smsPlan(dto);
   }
 
   @Post()

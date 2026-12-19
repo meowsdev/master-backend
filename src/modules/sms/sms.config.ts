@@ -33,6 +33,13 @@ export interface SmsConfig {
   maxSegments: number;
   /** The daily balance check warns below this. */
   lowBalanceWarning: number;
+  /** What the gateway charges for one SMS part, in taka (owner, 2026-12-19: 35 paisa). */
+  costPerSms: number;
+  /**
+   * The floor, in taka. Below it a broadcast SMS is refused and the admins are reminded to recharge, so a notice can
+   * never eat the balance the login OTP depends on (owner, 2026-12-19). OTP itself is never blocked by this.
+   */
+  minBalance: number;
 }
 
 const DEFAULT_BASE_URL = 'https://smsapi.fastsmsbd.com';
@@ -51,6 +58,11 @@ function firstUrl(value: string | undefined): string | null {
     }
   }
   return null;
+}
+
+function readPositiveNumber(name: string, fallback: number): number {
+  const parsed = Number(process.env[name]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 function readPositiveInt(name: string, fallback: number): number {
@@ -98,6 +110,8 @@ export function getSmsConfig(): SmsConfig {
     timeoutMs: readPositiveInt('SMS_TIMEOUT_MS', 10000),
     maxSegments: readPositiveInt('SMS_MAX_SEGMENTS', 3),
     lowBalanceWarning: readPositiveInt('SMS_LOW_BALANCE_WARNING', 50),
+    costPerSms: readPositiveNumber('SMS_COST_PER_SMS', 0.35),
+    minBalance: readPositiveNumber('SMS_MIN_BALANCE', 100),
   };
 }
 

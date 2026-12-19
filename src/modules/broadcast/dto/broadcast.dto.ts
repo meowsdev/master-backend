@@ -99,6 +99,29 @@ export class BroadcastAudienceDto {
   excludeIds?: string[];
 }
 
+/** The audience plus the message: everything the cost of one send depends on (POST /broadcasts/sms-plan). */
+export class BroadcastSmsPlanDto extends BroadcastAudienceDto {
+  @ApiPropertyOptional({ enum: BROADCAST_CHANNELS, default: 'MESSAGE' })
+  @IsOptional()
+  @IsIn(BROADCAST_CHANNELS)
+  channel?: BroadcastChannel;
+
+  @ApiProperty()
+  @IsString()
+  @MaxLength(2000)
+  message!: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  viaApp?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  viaSms?: boolean;
+}
+
 export class CreateBroadcastDto extends BroadcastAudienceDto {
   @ApiPropertyOptional({ enum: BROADCAST_CHANNELS, default: 'MESSAGE' })
   @IsOptional()
@@ -127,11 +150,23 @@ export class CreateBroadcastDto extends BroadcastAudienceDto {
 
   @ApiPropertyOptional({
     default: false,
-    description: 'SMS (waits until a gateway exists)',
+    description: 'Also send it as an SMS to their mobile (costs money)',
   })
   @IsOptional()
   @IsBoolean()
   viaSms?: boolean;
+
+  /**
+   * The admin saw the cost worked out (POST /broadcasts/sms-plan) and pressed OK. Required with viaSms, so no SMS
+   * can ever be charged for by a stray request or an older app that never showed the figures (owner, 2026-12-19).
+   */
+  @ApiPropertyOptional({
+    default: false,
+    description: 'viaSms only: the admin confirmed the cost shown to them',
+  })
+  @IsOptional()
+  @IsBoolean()
+  smsConfirmed?: boolean;
 
   @ApiPropertyOptional({ description: 'ISO time to send at; empty = now' })
   @IsOptional()

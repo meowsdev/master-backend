@@ -14,7 +14,18 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { liveSessionWhere } from '../auth/session-presence';
 import { USER_PRESENCE } from '../chat/user-presence';
 import type { UserPresence } from '../chat/user-presence';
-import { BroadcastAudienceDto, CreateBroadcastDto } from './dto/broadcast.dto';
+import { SmsService } from '../sms/sms.service';
+import {
+  BROADCAST_SMS_STATUS,
+  BroadcastSmsPlan,
+  buildSmsPlan,
+  sendBroadcastSms,
+} from './broadcast-sms';
+import {
+  BroadcastAudienceDto,
+  BroadcastSmsPlanDto,
+  CreateBroadcastDto,
+} from './dto/broadcast.dto';
 
 const MEMBER_ROLES: UserRole[] = [
   UserRole.CLIENT,
@@ -43,7 +54,7 @@ function rolesOf(
 const SEND_BATCH = 50;
 /** A broadcast stuck in SENDING longer than this (the server restarted mid-send) is picked up again. */
 const STUCK_SENDING_MS = 15 * 60 * 1000;
-/** There is no SMS gateway yet: SMS is recorded as waiting for one. */
+/** Older rows only: what an SMS broadcast was recorded as before the gateway was wired in (2026-12-19). */
 export const SMS_NO_GATEWAY = 'NO_GATEWAY';
 
 export interface BroadcastRecipient {
@@ -62,7 +73,8 @@ const shortPreview = (text: string) =>
 /**
  * Admin broadcasts: one offer or notice to many clients, partners and/or specialists. In the app it is written into
  * each person's Support chat (the same thread as due reminders), so it stays there with an unread badge and a live
- * `supportNotification`. SMS has no gateway yet, so an SMS broadcast is kept with smsStatus NO_GATEWAY.
+ * `supportNotification`. An SMS broadcast also goes out through the gateway, but only once the admin has confirmed
+ * the cost and the balance is above the floor (broadcast-sms.ts).
  * Verified = KYC approved for a partner, a verified phone for a client or specialist. Banned people never get one.
  */
 @Injectable()
@@ -72,6 +84,7 @@ export class BroadcastService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly sms: SmsService,
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
@@ -79,6 +92,32 @@ export class BroadcastService {
     @Inject(USER_PRESENCE)
     private readonly presence?: UserPresence,
   ) {}
+
+  /**
+   * What an SMS broadcast would cost and whether it may go out at all: the figures behind the admin's confirmation
+   * popup (owner, 2026-12-19). `sms` is null when this send has no SMS half, so the panel shows no money at all.
+   */
+  async smsPlan(
+    dto: BroadcastSmsPlanDto,
+  ): Promise<{ recipients: number; sms: BroadcastSmsPlan | null }> {
+    const message = dto.message?.trim() ?? '';
+    // A notification lives in the app only, exactly as create() decides it.
+    const viaSms =
+      (dto.channel ?? 'MESSAGE') === 'NOTIFICATION'
+        ? false
+        : (dto.viaSms ?? false);
+    const recipients = await this.resolveRecipients(dto);
+    if (!viaSms || !message)
+      return { recipients: recipients.length, sms: null };
+    return {
+      recipients: recipients.length,
+      sms: await buildSmsPlan(
+        this.sms,
+        message,
+        recipients.map((person) => person.mobileNumber),
+      ),
+    };
+  }
 
   /** People an admin can pick from: most completed orders first. */
   async candidates(
@@ -156,6 +195,25 @@ export class BroadcastService {
     const recipients = await this.resolveRecipients(dto);
     if (recipients.length === 0)
       throw new BadRequestException('Nobody matches this selection.');
+
+    /*
+     * SMS costs money, so it needs two things the app half does not: the admin must have seen the figures and
+     * pressed OK (smsConfirmed), and the balance must still be above the floor. Both are checked here, on the
+     * server, not only in the popup — an older app or a stray request must never be able to spend the balance
+     * (owner, 2026-12-19).
+     */
+    if (viaSms) {
+      if (!dto.smsConfirmed)
+        throw new BadRequestException(
+          'Check the SMS cost and confirm it before sending.',
+        );
+      const plan = await buildSmsPlan(
+        this.sms,
+        message,
+        recipients.map((person) => person.mobileNumber),
+      );
+      if (!plan.canSend) throw new BadRequestException(plan.blockers[0]);
+    }
 
     /*
      * Online / logged out is true of a person at one moment, not of a saved audience, and the broadcast row has no
@@ -361,6 +419,15 @@ export class BroadcastService {
         }
       }
 
+      // The SMS half, after the app half: a failed or blocked SMS never undoes messages already written in the app.
+      const smsStatus = broadcast.viaSms
+        ? await sendBroadcastSms(
+            { prisma: this.prisma, sms: this.sms, logger: this.logger },
+            broadcast,
+            recipients.map((person) => person.mobileNumber),
+          )
+        : BROADCAST_SMS_STATUS.none;
+
       await this.prisma.broadcast.update({
         where: { id },
         data: {
@@ -368,7 +435,7 @@ export class BroadcastService {
           sentAt: new Date(),
           recipientCount: recipients.length,
           appSent,
-          smsStatus: broadcast.viaSms ? SMS_NO_GATEWAY : 'NONE',
+          smsStatus,
           error: null,
         },
       });

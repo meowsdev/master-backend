@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { BroadcastService, SMS_NO_GATEWAY } from './broadcast.service';
+import { BroadcastService } from './broadcast.service';
 
 const person = (
   id: string,
@@ -86,10 +86,29 @@ function build(
     },
     supportMessage: { findMany: jest.fn().mockResolvedValue([]) },
     notification: { findMany: jest.fn().mockResolvedValue([]) },
+    smsLog: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
   const notifications = { notify: jest.fn().mockResolvedValue({ id: 'n1' }) };
+  // The gateway, with enough balance for these three and nothing left out: the money rules have their own tests
+  // in broadcast-sms.spec.ts, so these only check that the SMS half is reached and recorded.
+  const sms = {
+    send: jest
+      .fn()
+      .mockResolvedValue({ ok: true, sent: 3, failed: 0, skipped: 0 }),
+    deliverable: jest.fn((numbers: string[]) => ({
+      ok: numbers.map((number) => number.replace('+', '')),
+      invalid: 0,
+      notInTestList: 0,
+    })),
+    activeBalance: jest.fn().mockResolvedValue({
+      account: 'A',
+      balance: 500,
+      error: null,
+      checkedAt: new Date(),
+    }),
+  };
   // Who has an open socket. By default nobody is proven online, which is what a worker with no gateway sees.
   const onlineIds = new Set<string>(
     (storedExtra.onlineIds as string[] | undefined) ?? [],
@@ -105,9 +124,11 @@ function build(
     events,
     notifications,
     presence,
+    sms,
     service: new BroadcastService(
       prisma as never,
       notifications as never,
+      sms as never,
       events,
       presence,
     ),
@@ -188,7 +209,7 @@ describe('BroadcastService', () => {
     expect(prisma.broadcast.updateMany).not.toHaveBeenCalled();
   });
 
-  it("writes into each person's Support chat, alerts them, and marks SMS as waiting for a gateway", async () => {
+  it("writes into each person's Support chat, alerts them, and sends the SMS half", async () => {
     const { service, prisma, tx, events } = build();
     await expect(service.sendDue()).resolves.toBe(1);
     expect(tx.supportMessage.create).toHaveBeenCalledTimes(3);
@@ -205,7 +226,7 @@ describe('BroadcastService', () => {
         data: expect.objectContaining({
           status: 'SENT',
           appSent: 3,
-          smsStatus: SMS_NO_GATEWAY,
+          smsStatus: 'SENT',
         }),
       }),
     );
