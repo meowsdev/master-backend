@@ -137,9 +137,9 @@ describe('ranking partners', () => {
       ['busy', { ...base, activeOrders: 4 }],
       ['free', { ...base, activeOrders: 0 }],
     ]);
-    expect(
-      rankPartners(['busy', 'free'], stats, only('workload'), 90),
-    ).toEqual(['free', 'busy']);
+    expect(rankPartners(['busy', 'free'], stats, only('workload'), 90)).toEqual(
+      ['free', 'busy'],
+    );
   });
 
   it('keeps the incoming (rating) order on a tie, and never drops a partner without stats', () => {

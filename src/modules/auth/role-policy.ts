@@ -44,21 +44,34 @@ export const ORDER_STAFF_ROLES: readonly UserRole[] = [
  * Staff who may put any running order on hold or resume it. The order's own partner and specialist may too
  * (checked in the orders service).
  */
-export const ORDER_HOLD_STAFF_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.MANAGER];
+export const ORDER_HOLD_STAFF_ROLES: readonly UserRole[] = [
+  UserRole.ADMIN,
+  UserRole.MANAGER,
+];
 
 /** Staff who may set an order to any status at any time, with a reason (the order's status box). */
 export const ORDER_STATUS_STAFF_ROLES: readonly UserRole[] = [UserRole.ADMIN];
 
 /** May hold / resume any running order: ADMIN, MANAGER, or a counselor while the admin allows it. */
 export const isHoldStaff = (role?: UserRole | string | null): boolean =>
-  Boolean(role && ((ORDER_HOLD_STAFF_ROLES as readonly string[]).includes(role) || counselorMay(role, 'canHoldOrders')));
+  Boolean(
+    role &&
+    ((ORDER_HOLD_STAFF_ROLES as readonly string[]).includes(role) ||
+      counselorMay(role, 'canHoldOrders')),
+  );
 
 /** May set any status and decide status requests: ADMIN, or a counselor while the admin allows it. */
 export const isStatusStaff = (role?: UserRole | string | null): boolean =>
-  Boolean(role && ((ORDER_STATUS_STAFF_ROLES as readonly string[]).includes(role) || counselorMay(role, 'canChangeOrderStatus')));
+  Boolean(
+    role &&
+    ((ORDER_STATUS_STAFF_ROLES as readonly string[]).includes(role) ||
+      counselorMay(role, 'canChangeOrderStatus')),
+  );
 
 export const isOrderStaff = (role?: UserRole | string | null): boolean =>
-  role !== undefined && role !== null && (ORDER_STAFF_ROLES as readonly string[]).includes(role);
+  role !== undefined &&
+  role !== null &&
+  (ORDER_STAFF_ROLES as readonly string[]).includes(role);
 
 /**
  * Only these roles may create a specialist for any partner, move one between partners, or put one on an
@@ -69,7 +82,10 @@ export const isOrderStaff = (role?: UserRole | string | null): boolean =>
 export const SPECIALIST_MANAGER_ROLES: readonly UserRole[] = [UserRole.ADMIN];
 
 export const canManageSpecialists = (role?: UserRole | null): boolean =>
-  role !== undefined && role !== null && (SPECIALIST_MANAGER_ROLES.includes(role) || counselorMay(role, 'canManageSpecialists'));
+  role !== undefined &&
+  role !== null &&
+  (SPECIALIST_MANAGER_ROLES.includes(role) ||
+    counselorMay(role, 'canManageSpecialists'));
 
 export const SPECIALIST_MANAGEMENT_DENIED_MESSAGE =
   'Only an administrator can create specialists or assign them to a partner or an order';

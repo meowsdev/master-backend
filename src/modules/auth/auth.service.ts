@@ -15,7 +15,13 @@ import { getOtpConfig } from './otp.config';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { CompleteProfileDto } from './dto/complete-profile.dto';
 import { SpecialistLoginDto } from './dto/specialist-login.dto';
-import { OrderStatus, Prisma, RevisionStatus, UserRole, UserStatus } from '@prisma/client';
+import {
+  OrderStatus,
+  Prisma,
+  RevisionStatus,
+  UserRole,
+  UserStatus,
+} from '@prisma/client';
 import { SessionContext, SessionsService } from './sessions.service';
 import { LocationsService } from '../locations/locations.service';
 import { SELF_SERVICE_SIGNUP_ROLES } from './role-policy';
@@ -46,11 +52,22 @@ const USER_SELECT = {
 } as const;
 
 /** A specialist's jobs still running: accepted / in progress, or completed with a revision open. */
-const specialistRunningJobsWhere = (specialistId: string): Prisma.OrderWhereInput => ({
+const specialistRunningJobsWhere = (
+  specialistId: string,
+): Prisma.OrderWhereInput => ({
   specialistId,
   OR: [
     { orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } },
-    { orderStatus: OrderStatus.COMPLETED, revisions: { some: { revisionStatus: { in: [RevisionStatus.REQUESTED, RevisionStatus.ACCEPTED] } } } },
+    {
+      orderStatus: OrderStatus.COMPLETED,
+      revisions: {
+        some: {
+          revisionStatus: {
+            in: [RevisionStatus.REQUESTED, RevisionStatus.ACCEPTED],
+          },
+        },
+      },
+    },
   ],
 });
 
@@ -106,8 +123,19 @@ export class AuthService {
     // Signing in must never lift a block or a ban: only staff can (admin-members moderation).
     if (existingId) await this.assertNotBlocked(existingId);
     const user = existingId
-      ? await this.prisma.user.update({ where: { id: existingId }, data: { isVerified: true, status: 'ACTIVE' }, select: USER_SELECT })
-      : await this.prisma.user.create({ data: { mobileNumber: data.phoneNumber, isVerified: true, status: 'ACTIVE' }, select: USER_SELECT });
+      ? await this.prisma.user.update({
+          where: { id: existingId },
+          data: { isVerified: true, status: 'ACTIVE' },
+          select: USER_SELECT,
+        })
+      : await this.prisma.user.create({
+          data: {
+            mobileNumber: data.phoneNumber,
+            isVerified: true,
+            status: 'ACTIVE',
+          },
+          select: USER_SELECT,
+        });
 
     // Profile fields are optional, so a client who only verified a number still needs the
     // profile row that orders hang off.
@@ -128,9 +156,18 @@ export class AuthService {
 
   /** A blocked (SUSPENDED) or BANNED account cannot sign in; INACTIVE accounts are reactivated by signing in. */
   private async assertNotBlocked(userId: string) {
-    const account = await this.prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
-    if (account?.status === 'BANNED') throw new ForbiddenException('This account is banned. Please contact support.');
-    if (account?.status === 'SUSPENDED') throw new ForbiddenException('This account is blocked. Please contact support.');
+    const account = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true },
+    });
+    if (account?.status === 'BANNED')
+      throw new ForbiddenException(
+        'This account is banned. Please contact support.',
+      );
+    if (account?.status === 'SUSPENDED')
+      throw new ForbiddenException(
+        'This account is blocked. Please contact support.',
+      );
   }
 
   /** The account for a phone number, matching the exact stored form first and the other known forms after it. */
@@ -139,7 +176,10 @@ export class AuthService {
       where: { mobileNumber: { in: phoneLookupVariants(phone) } },
       select: { id: true, mobileNumber: true },
     });
-    return (matches.find((match) => match.mobileNumber === phone) ?? matches[0])?.id ?? null;
+    return (
+      (matches.find((match) => match.mobileNumber === phone) ?? matches[0])
+        ?.id ?? null
+    );
   }
 
   async specialistLogin(data: SpecialistLoginDto, ctx: SessionContext = {}) {
@@ -161,7 +201,10 @@ export class AuthService {
 
     const existingId = await this.findUserIdByPhone(data.phoneNumber);
     let user = existingId
-      ? await this.prisma.user.findUnique({ where: { id: existingId }, include: { specialistProfile: true } })
+      ? await this.prisma.user.findUnique({
+          where: { id: existingId },
+          include: { specialistProfile: true },
+        })
       : null;
 
     if (!user) {
@@ -171,7 +214,9 @@ export class AuthService {
     }
 
     // A specialist who switched to their client side still signs in here (they switch back with Switch Account).
-    const isSpecialist = user.role === UserRole.SPECIALIST || Boolean(user.specialistProfile?.partnerAgencyId);
+    const isSpecialist =
+      user.role === UserRole.SPECIALIST ||
+      Boolean(user.specialistProfile?.partnerAgencyId);
     if (!isSpecialist) {
       throw new UnauthorizedException(
         `This phone number is registered as ${user.role}. Each phone number can only have one role and cannot be used as a specialist.`,
@@ -251,7 +296,11 @@ export class AuthService {
 
     // ADMIN, MANAGER, SUPPORT and SPECIALIST accounts are created by an administrator;
     // nobody may pick them for themselves while signing up.
-    if (!user.name && data.role && !SELF_SERVICE_SIGNUP_ROLES.includes(data.role)) {
+    if (
+      !user.name &&
+      data.role &&
+      !SELF_SERVICE_SIGNUP_ROLES.includes(data.role)
+    ) {
       throw new ForbiddenException(
         `The ${data.role} role can only be granted by an administrator`,
       );
@@ -295,9 +344,7 @@ export class AuthService {
       const hasDistrict = data.districtId != null;
       const hasUpazila = data.upazilaId != null;
       if (hasDistrict !== hasUpazila) {
-        throw new BadRequestException(
-          'Send districtId and upazilaId together',
-        );
+        throw new BadRequestException('Send districtId and upazilaId together');
       }
       if (
         hasDistrict &&
@@ -373,7 +420,14 @@ export class AuthService {
       select: {
         id: true,
         role: true,
-        partnerProfile: { select: { kycGraceUntil: true, isAutoVerified: true, partnerStatus: true, kyc: { select: { status: true } } } },
+        partnerProfile: {
+          select: {
+            kycGraceUntil: true,
+            isAutoVerified: true,
+            partnerStatus: true,
+            kyc: { select: { status: true } },
+          },
+        },
         specialistProfile: { select: { id: true, partnerAgencyId: true } },
       },
     });
@@ -397,27 +451,51 @@ export class AuthService {
      */
     const hasSpecialistSide = this.hasSpecialistSide(user);
     const canSwitch =
-      (role === UserRole.CLIENT && (user.role === UserRole.PARTNER || user.role === UserRole.SPECIALIST)) ||
-      (role === UserRole.PARTNER && (user.role === UserRole.CLIENT || user.role === UserRole.SPECIALIST)) ||
-      (role === UserRole.SPECIALIST && (user.role === UserRole.CLIENT || user.role === UserRole.PARTNER) && hasSpecialistSide);
+      (role === UserRole.CLIENT &&
+        (user.role === UserRole.PARTNER ||
+          user.role === UserRole.SPECIALIST)) ||
+      (role === UserRole.PARTNER &&
+        (user.role === UserRole.CLIENT || user.role === UserRole.SPECIALIST)) ||
+      (role === UserRole.SPECIALIST &&
+        (user.role === UserRole.CLIENT || user.role === UserRole.PARTNER) &&
+        hasSpecialistSide);
     if (!canSwitch) {
-      throw new BadRequestException(`This account is registered as ${user.role} and cannot switch to ${role}.`);
+      throw new BadRequestException(
+        `This account is registered as ${user.role} and cannot switch to ${role}.`,
+      );
     }
     // Staff blocked / banned the partner side (owner, 2026-12-09): the client side stays, the partner side does not open.
-    if (role === UserRole.PARTNER && (user.partnerProfile?.partnerStatus === UserStatus.BANNED || user.partnerProfile?.partnerStatus === UserStatus.SUSPENDED)) {
+    if (
+      role === UserRole.PARTNER &&
+      (user.partnerProfile?.partnerStatus === UserStatus.BANNED ||
+        user.partnerProfile?.partnerStatus === UserStatus.SUSPENDED)
+    ) {
       throw new ForbiddenException(
         user.partnerProfile.partnerStatus === UserStatus.BANNED
           ? 'Your partner account is banned. You can keep using the app as a client.'
           : 'Your partner account is blocked for now. You can keep using the app as a client.',
       );
     }
-    if (role === UserRole.PARTNER && !(user.partnerProfile && kycAllowsOrders(user.partnerProfile))) {
-      throw new ForbiddenException('Your partner verification (KYC) must be approved before you can switch to partner.');
+    if (
+      role === UserRole.PARTNER &&
+      !(user.partnerProfile && kycAllowsOrders(user.partnerProfile))
+    ) {
+      throw new ForbiddenException(
+        'Your partner verification (KYC) must be approved before you can switch to partner.',
+      );
     }
-    if (role === UserRole.PARTNER && user.role === UserRole.SPECIALIST && user.specialistProfile) {
-      const runningJobs = await this.prisma.order.count({ where: specialistRunningJobsWhere(user.specialistProfile.id) });
+    if (
+      role === UserRole.PARTNER &&
+      user.role === UserRole.SPECIALIST &&
+      user.specialistProfile
+    ) {
+      const runningJobs = await this.prisma.order.count({
+        where: specialistRunningJobsWhere(user.specialistProfile.id),
+      });
       if (runningJobs > 0) {
-        throw new ConflictException(`You have ${runningJobs} running job(s). Finish them first, then become a partner.`);
+        throw new ConflictException(
+          `You have ${runningJobs} running job(s). Finish them first, then become a partner.`,
+        );
       }
     }
 
@@ -425,8 +503,14 @@ export class AuthService {
       // A partner switching to client for the first time gets their client side now.
       await this.ensureProfile(tx, userId, role);
       // A specialist who becomes a partner leaves their partner's team: no specialist side any more.
-      if (role === UserRole.PARTNER && user.specialistProfile?.partnerAgencyId) {
-        await tx.specialistProfile.update({ where: { id: user.specialistProfile.id }, data: { partnerAgencyId: null } });
+      if (
+        role === UserRole.PARTNER &&
+        user.specialistProfile?.partnerAgencyId
+      ) {
+        await tx.specialistProfile.update({
+          where: { id: user.specialistProfile.id },
+          data: { partnerAgencyId: null },
+        });
       }
       await tx.user.update({ where: { id: userId }, data: { role } });
     });
@@ -504,12 +588,29 @@ export class AuthService {
     // The sides this number can switch to: a partner can always be a client too; a client can be a partner once
     // their KYC is approved (or they were a partner before KYC and are in their grace period). Others: one role.
     const availableRoles: UserRole[] = [user.role];
-    const isSwitchable = user.role === UserRole.PARTNER || user.role === UserRole.CLIENT || user.role === UserRole.SPECIALIST;
+    const isSwitchable =
+      user.role === UserRole.PARTNER ||
+      user.role === UserRole.CLIENT ||
+      user.role === UserRole.SPECIALIST;
     if (isSwitchable) {
-      const specialistSide = await this.prisma.specialistProfile.findUnique({ where: { userId }, select: { id: true, partnerAgencyId: true } });
+      const specialistSide = await this.prisma.specialistProfile.findUnique({
+        where: { userId },
+        select: { id: true, partnerAgencyId: true },
+      });
       if (user.role !== UserRole.CLIENT) availableRoles.push(UserRole.CLIENT);
-      if (user.role !== UserRole.PARTNER && (await this.canActAsPartner(userId))) availableRoles.push(UserRole.PARTNER);
-      if (user.role !== UserRole.SPECIALIST && this.hasSpecialistSide({ role: user.role, specialistProfile: specialistSide })) availableRoles.push(UserRole.SPECIALIST);
+      if (
+        user.role !== UserRole.PARTNER &&
+        (await this.canActAsPartner(userId))
+      )
+        availableRoles.push(UserRole.PARTNER);
+      if (
+        user.role !== UserRole.SPECIALIST &&
+        this.hasSpecialistSide({
+          role: user.role,
+          specialistProfile: specialistSide,
+        })
+      )
+        availableRoles.push(UserRole.SPECIALIST);
     }
 
     return {
@@ -532,22 +633,41 @@ export class AuthService {
     clientProfile: { id: string } | null;
   }) {
     const hasArea = Boolean(user.districtId && user.upazilaId);
-    if (user.role !== UserRole.CLIENT || !user.clientProfile || (user.addresses.length > 0 && hasArea)) {
+    if (
+      user.role !== UserRole.CLIENT ||
+      !user.clientProfile ||
+      (user.addresses.length > 0 && hasArea)
+    ) {
       return {};
     }
 
     const last = await this.prisma.orderBookingDetail.findFirst({
       where: { order: { clientId: user.clientProfile.id } },
       orderBy: { createdAt: 'desc' },
-      select: { orderId: true, addressDetail: true, districtId: true, upazilaId: true },
+      select: {
+        orderId: true,
+        addressDetail: true,
+        districtId: true,
+        upazilaId: true,
+      },
     });
     if (!last) return {};
 
     return {
-      ...(hasArea ? {} : { districtId: last.districtId, upazilaId: last.upazilaId }),
+      ...(hasArea
+        ? {}
+        : { districtId: last.districtId, upazilaId: last.upazilaId }),
       ...(user.addresses.length > 0
         ? {}
-        : { addresses: [{ id: last.orderId, addressText: last.addressDetail, isDefault: true }] }),
+        : {
+            addresses: [
+              {
+                id: last.orderId,
+                addressText: last.addressDetail,
+                isDefault: true,
+              },
+            ],
+          }),
     };
   }
 
@@ -566,15 +686,26 @@ export class AuthService {
   }
 
   /** Still a specialist: on the specialist side now, or in a partner's team to go back to. */
-  private hasSpecialistSide(user: { role: UserRole; specialistProfile: { partnerAgencyId: string | null } | null }) {
+  private hasSpecialistSide(user: {
+    role: UserRole;
+    specialistProfile: { partnerAgencyId: string | null } | null;
+  }) {
     if (!user.specialistProfile) return false;
-    return user.role === UserRole.SPECIALIST || user.specialistProfile.partnerAgencyId !== null;
+    return (
+      user.role === UserRole.SPECIALIST ||
+      user.specialistProfile.partnerAgencyId !== null
+    );
   }
 
   private async canActAsPartner(userId: string): Promise<boolean> {
     const profile = await this.prisma.partnerProfile.findUnique({
       where: { userId },
-      select: { kycGraceUntil: true, isAutoVerified: true, partnerStatus: true, kyc: { select: { status: true } } },
+      select: {
+        kycGraceUntil: true,
+        isAutoVerified: true,
+        partnerStatus: true,
+        kyc: { select: { status: true } },
+      },
     });
     return Boolean(profile && kycAllowsOrders(profile));
   }

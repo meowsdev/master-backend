@@ -16,7 +16,10 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { ORDER_STAFF_ROLES, SPECIALIST_MANAGER_ROLES } from '../auth/role-policy';
+import {
+  ORDER_STAFF_ROLES,
+  SPECIALIST_MANAGER_ROLES,
+} from '../auth/role-policy';
 import {
   AdminCreateSpecialistDto,
   AssignSpecialistAgencyDto,
@@ -60,7 +63,9 @@ export class SpecialistProfileController {
   @Patch(':id/agency')
   @Roles(...SPECIALIST_MANAGER_ROLES)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'ADMIN: attach a specialist to a partner (or detach with null)' })
+  @ApiOperation({
+    summary: 'ADMIN: attach a specialist to a partner (or detach with null)',
+  })
   assignAgency(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() data: AssignSpecialistAgencyDto,
@@ -82,15 +87,24 @@ export class SpecialistProfileController {
   @Post('partner/:partnerUserId/team')
   @Roles(...ORDER_STAFF_ROLES)
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "STAFF: add a specialist to a partner's team (same rules as the partner adding one)" })
-  addToPartnerTeam(@Param('partnerUserId', new ParseUUIDPipe()) partnerUserId: string, @Body() data: PartnerAddSpecialistDto) {
+  @ApiOperation({
+    summary:
+      "STAFF: add a specialist to a partner's team (same rules as the partner adding one)",
+  })
+  addToPartnerTeam(
+    @Param('partnerUserId', new ParseUUIDPipe()) partnerUserId: string,
+    @Body() data: PartnerAddSpecialistDto,
+  ) {
     return this.specialistProfileService.addToMyTeam(partnerUserId, data);
   }
 
   @Delete('partner/:partnerUserId/team/:id')
   @Roles(...ORDER_STAFF_ROLES)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "STAFF: remove a specialist from a partner's team (refused while they have a job running)" })
+  @ApiOperation({
+    summary:
+      "STAFF: remove a specialist from a partner's team (refused while they have a job running)",
+  })
   removeFromPartnerTeam(
     @Param('partnerUserId', new ParseUUIDPipe()) partnerUserId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -112,15 +126,24 @@ export class SpecialistProfileController {
   @Roles(UserRole.PARTNER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'PARTNER: add a specialist to my own team' })
-  addToMyTeam(@Req() req: AuthenticatedRequest, @Body() data: PartnerAddSpecialistDto) {
+  addToMyTeam(
+    @Req() req: AuthenticatedRequest,
+    @Body() data: PartnerAddSpecialistDto,
+  ) {
     return this.specialistProfileService.addToMyTeam(req.user.id, data);
   }
 
   @Delete('my-team/:id')
   @Roles(UserRole.PARTNER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'PARTNER: remove a specialist from my own team (refused while they have a job running)' })
-  removeFromMyTeam(@Req() req: AuthenticatedRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+  @ApiOperation({
+    summary:
+      'PARTNER: remove a specialist from my own team (refused while they have a job running)',
+  })
+  removeFromMyTeam(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
     return this.specialistProfileService.removeFromMyTeam(req.user.id, id);
   }
 
@@ -136,7 +159,10 @@ export class SpecialistProfileController {
   @Patch('me/location')
   @Roles(UserRole.SPECIALIST)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'SPECIALIST: update my current location (the only self-service change)' })
+  @ApiOperation({
+    summary:
+      'SPECIALIST: update my current location (the only self-service change)',
+  })
   updateMyLocation(
     @Req() req: AuthenticatedRequest,
     @Body() data: UpdateMySpecialistLocationDto,

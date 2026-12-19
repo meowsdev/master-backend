@@ -21,7 +21,12 @@ import {
 } from '../order-placement/order-schedule';
 import { slotWindow } from '../order-timing/timing-rules';
 import { RequestScheduleChangeDto } from './dto/schedule-change.dto';
-import { assertOnOrder, sideOfOrder, type OrderSide, ORDER_PARTY_SELECT } from '../../common/order-party';
+import {
+  assertOnOrder,
+  sideOfOrder,
+  type OrderSide,
+  ORDER_PARTY_SELECT,
+} from '../../common/order-party';
 import { DAY_MS } from '../../common/time';
 import { loadOrderOrThrow } from '../../common/load-order';
 
@@ -159,7 +164,7 @@ export class OrderScheduleChangeService {
 
     // A digital order has no visit hour: only the delivery deadline day moves, and it runs out at 11:59:59 PM.
     const isDigital = order.serviceKind === ServiceKind.DIGITAL;
-    const timeSlot = isDigital ? '' : dto.timeSlot?.trim() ?? '';
+    const timeSlot = isDigital ? '' : (dto.timeSlot?.trim() ?? '');
     assertValidSchedule(dto.scheduledDate, timeSlot, new Date(), {
       requireSlot: !isDigital,
     });
@@ -349,7 +354,9 @@ export class OrderScheduleChangeService {
         decidedByName: by.decidedByName ?? (by.isAuto ? 'automatically' : null),
         decisionNote:
           by.note ??
-          (approve && !canApply ? 'The order can no longer be moved to this time' : null),
+          (approve && !canApply
+            ? 'The order can no longer be moved to this time'
+            : null),
         decidedAt: new Date(),
       },
     });

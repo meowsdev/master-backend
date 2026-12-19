@@ -38,7 +38,7 @@ describe('AuthController cookies', () => {
     const { controller, res, req } = build();
 
     const body = await controller.verifyOtp(
-      { phoneNumber: '+8801700000000', code: '1234' } as any,
+      { phoneNumber: '+8801700000000', code: '1234' },
       req(),
       res,
     );

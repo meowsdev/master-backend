@@ -9,7 +9,7 @@ import {
   Patch,
   Post,
   Query,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateServiceDto, UpdateServiceDto } from '../dto/service.dto';

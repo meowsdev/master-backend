@@ -7,7 +7,12 @@ import { Auth } from '../auth/decorators/auth.decorator';
 
 /** Admin only: what waits for an answer (the rail's red counts) and the approvals list. */
 @ApiTags('Admin requests')
-@Auth([UserRole.ADMIN], 'canChangeOrderStatus', 'canManagePayouts', 'canReviewExpenses')
+@Auth(
+  [UserRole.ADMIN],
+  'canChangeOrderStatus',
+  'canManagePayouts',
+  'canReviewExpenses',
+)
 @Controller('admin/requests')
 export class AdminRequestsController {
   constructor(private readonly alerts: AdminRequestAlertsService) {}

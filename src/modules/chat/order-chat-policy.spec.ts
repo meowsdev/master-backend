@@ -7,20 +7,27 @@ const order = (orderStatus: OrderStatus, ...revisions: RevisionStatus[]) => ({
 });
 
 describe('isOrderChatOpen', () => {
-  it.each([OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS])('is open while %s', (status) => {
-    expect(isOrderChatOpen(order(status))).toBe(true);
-  });
+  it.each([OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS])(
+    'is open while %s',
+    (status) => {
+      expect(isOrderChatOpen(order(status))).toBe(true);
+    },
+  );
 
   it('stays closed until a partner accepts the order', () => {
     expect(isOrderChatOpen(order(OrderStatus.PENDING))).toBe(false);
   });
 
   it("is open for staff's Unassigned (hold) order, so the office can talk to the client", () => {
-    expect(isOrderChatOpen({ ...order(OrderStatus.PENDING), isOnHold: true })).toBe(true);
+    expect(
+      isOrderChatOpen({ ...order(OrderStatus.PENDING), isOnHold: true }),
+    ).toBe(true);
   });
 
   it('a cancelled order stays closed, held or not', () => {
-    expect(isOrderChatOpen({ ...order(OrderStatus.CANCELLED), isOnHold: true })).toBe(false);
+    expect(
+      isOrderChatOpen({ ...order(OrderStatus.CANCELLED), isOnHold: true }),
+    ).toBe(false);
   });
 
   it('closes once completed', () => {
@@ -28,12 +35,24 @@ describe('isOrderChatOpen', () => {
   });
 
   it('stays closed after a rejected or finished revision', () => {
-    expect(isOrderChatOpen(order(OrderStatus.COMPLETED, RevisionStatus.REJECTED, RevisionStatus.COMPLETED))).toBe(false);
+    expect(
+      isOrderChatOpen(
+        order(
+          OrderStatus.COMPLETED,
+          RevisionStatus.REJECTED,
+          RevisionStatus.COMPLETED,
+        ),
+      ),
+    ).toBe(false);
   });
 
   it('reopens for a requested or accepted revision', () => {
-    expect(isOrderChatOpen(order(OrderStatus.COMPLETED, RevisionStatus.REQUESTED))).toBe(true);
-    expect(isOrderChatOpen(order(OrderStatus.COMPLETED, RevisionStatus.ACCEPTED))).toBe(true);
+    expect(
+      isOrderChatOpen(order(OrderStatus.COMPLETED, RevisionStatus.REQUESTED)),
+    ).toBe(true);
+    expect(
+      isOrderChatOpen(order(OrderStatus.COMPLETED, RevisionStatus.ACCEPTED)),
+    ).toBe(true);
   });
 
   it('is closed for cancelled orders', () => {
@@ -56,8 +75,29 @@ describe('mustChatInsideAnOrder', () => {
 
 describe('an unserved Hold order (placed where no partner serves the area)', () => {
   it('keeps its chat closed until staff assign a partner', () => {
-    expect(isOrderChatOpen({ orderStatus: OrderStatus.PENDING, revisions: [], isOnHold: true, unservedAt: new Date() })).toBe(false);
-    expect(isOrderChatOpen({ orderStatus: OrderStatus.PENDING, revisions: [], isOnHold: true, unservedAt: null })).toBe(true);
-    expect(isOrderChatOpen({ orderStatus: OrderStatus.IN_PROGRESS, revisions: [], isOnHold: false, unservedAt: new Date() })).toBe(true);
+    expect(
+      isOrderChatOpen({
+        orderStatus: OrderStatus.PENDING,
+        revisions: [],
+        isOnHold: true,
+        unservedAt: new Date(),
+      }),
+    ).toBe(false);
+    expect(
+      isOrderChatOpen({
+        orderStatus: OrderStatus.PENDING,
+        revisions: [],
+        isOnHold: true,
+        unservedAt: null,
+      }),
+    ).toBe(true);
+    expect(
+      isOrderChatOpen({
+        orderStatus: OrderStatus.IN_PROGRESS,
+        revisions: [],
+        isOnHold: false,
+        unservedAt: new Date(),
+      }),
+    ).toBe(true);
   });
 });

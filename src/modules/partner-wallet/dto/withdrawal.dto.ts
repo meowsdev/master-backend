@@ -1,9 +1,27 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 export const PAYOUT_METHODS = ['BKASH', 'NAGAD', 'BANK'] as const;
-export const WITHDRAWAL_STATUSES = ['PENDING', 'PAID', 'REJECTED', 'CANCELLED'] as const;
+export const WITHDRAWAL_STATUSES = [
+  'PENDING',
+  'PAID',
+  'REJECTED',
+  'CANCELLED',
+] as const;
 
 /** A partner asks for money from their wallet. bKash / Nagad: an 11-digit mobile number. Bank: account, bank and branch. */
 export class RequestWithdrawalDto {
@@ -22,7 +40,9 @@ export class RequestWithdrawalDto {
   @IsNotEmpty()
   @MaxLength(40)
   @ValidateIf((dto: RequestWithdrawalDto) => dto.method !== 'BANK')
-  @Matches(/^01[3-9]\d{8}$/, { message: 'Enter the 11-digit bKash / Nagad number, e.g. 01712345678' })
+  @Matches(/^01[3-9]\d{8}$/, {
+    message: 'Enter the 11-digit bKash / Nagad number, e.g. 01712345678',
+  })
   accountNumber!: string;
 
   @ApiProperty({ description: 'The name on the account' })
@@ -84,7 +104,9 @@ export class SendDueReminderDto {
   @IsUUID('4', { each: true })
   partnerIds?: string[];
 
-  @ApiPropertyOptional({ description: 'Own words; the due amount is added after them' })
+  @ApiPropertyOptional({
+    description: 'Own words; the due amount is added after them',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(500)

@@ -56,7 +56,11 @@ function setup(
     },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
-  return { service: new OrderQuoteService(prisma as never, notifier as never), prisma, tx };
+  return {
+    service: new OrderQuoteService(prisma as never, notifier as never),
+    prisma,
+    tx,
+  };
 }
 
 describe('OrderQuoteService', () => {
@@ -138,7 +142,7 @@ describe('OrderQuoteService', () => {
       setup(order({ ...visit, createdByRole: 'ADMIN' })).service.send(
         'o1',
         { items },
-        { id: 'admin', role: 'ADMIN' as never },
+        { id: 'admin', role: 'ADMIN' },
       ),
     ).resolves.toMatchObject({ totalAmount: 2000 });
   });
@@ -315,16 +319,34 @@ describe('OrderQuoteService.autoAcceptUnverifiedQuotes', () => {
   const now = new Date('2026-12-07T12:00:00Z');
 
   it('accepts a price an unverified client left 15 minutes, as if they pressed Accept', async () => {
-    const { service, prisma, tx } = setup(order({ isOnHold: true, holdReason: QUOTATION_AUTO_HOLD_REASON, isTimed: false }));
-    (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
+    const { service, prisma, tx } = setup(
+      order({
+        isOnHold: true,
+        holdReason: QUOTATION_AUTO_HOLD_REASON,
+        isTimed: false,
+      }),
+    );
+    (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
 
     await expect(service.autoAcceptUnverifiedQuotes(now)).resolves.toBe(1);
 
-    const query = (prisma.orderQuote as Record<string, jest.Mock>).findMany.mock.calls[0][0];
-    expect(query.where.createdAt.lte).toEqual(new Date(now.getTime() - UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES * 60_000));
+    const query = (prisma.orderQuote as Record<string, jest.Mock>).findMany.mock
+      .calls[0][0];
+    expect(query.where.createdAt.lte).toEqual(
+      new Date(now.getTime() - UNVERIFIED_QUOTE_AUTO_ACCEPT_MINUTES * 60_000),
+    );
     expect(query.where.order.client).toEqual({ user: { isVerified: false } });
     expect(tx.orderQuote.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ id: 'q1', status: 'PENDING', order: { client: { user: { isVerified: false } } } }), data: { status: 'ACCEPTED', respondedAt: now } }),
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'q1',
+          status: 'PENDING',
+          order: { client: { user: { isVerified: false } } },
+        }),
+        data: { status: 'ACCEPTED', respondedAt: now },
+      }),
     );
     const data = tx.order.update.mock.calls[0][0].data;
     expect(data).toMatchObject(acceptedQuotePrices(2000, 0, 12));
@@ -332,8 +354,14 @@ describe('OrderQuoteService.autoAcceptUnverifiedQuotes', () => {
   });
 
   it('leaves it when the client answered or verified in between', async () => {
-    const { service, prisma, tx } = setup(order(), { id: 'q1', orderId: 'o1', totalAmount: 2000 }, 0);
-    (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest.fn().mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
+    const { service, prisma, tx } = setup(
+      order(),
+      { id: 'q1', orderId: 'o1', totalAmount: 2000 },
+      0,
+    );
+    (prisma.orderQuote as Record<string, jest.Mock>).findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'q1', orderId: 'o1', totalAmount: 2000 }]);
     await expect(service.autoAcceptUnverifiedQuotes(now)).resolves.toBe(0);
     expect(tx.order.update).not.toHaveBeenCalled();
   });

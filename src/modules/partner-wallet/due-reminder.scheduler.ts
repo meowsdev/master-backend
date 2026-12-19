@@ -13,6 +13,8 @@ export class DueReminderScheduler {
 
   @Cron(CronExpression.EVERY_DAY_AT_10AM)
   async daily(): Promise<void> {
-    await this.sweep(async () => (await this.reminders.remindDueAutomatically()).sent);
+    await this.sweep(
+      async () => (await this.reminders.remindDueAutomatically()).sent,
+    );
   }
 }

@@ -5,7 +5,13 @@ import { ChatModule } from '../chat/chat.module';
 import { PaymentGateway } from '../order-completion/payment-gateway';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import { AdminRequestsModule } from '../admin-requests/admin-requests.module';
-import { AdminDueCashController, AdminDuesController, AdminEarningsController, AdminWithdrawalsController, PartnerWalletController } from './partner-wallet.controller';
+import {
+  AdminDueCashController,
+  AdminDuesController,
+  AdminEarningsController,
+  AdminWithdrawalsController,
+  PartnerWalletController,
+} from './partner-wallet.controller';
 import { DueCashService } from './due-cash.service';
 import { PartnerWalletService } from './partner-wallet.service';
 import { PartnerEarningsService } from './partner-earnings.service';
@@ -16,7 +22,13 @@ import { DueReminderScheduler } from './due-reminder.scheduler';
 
 @Module({
   imports: [PrismaModule, ChatModule, AdminRequestsModule],
-  controllers: [PartnerWalletController, AdminWithdrawalsController, AdminEarningsController, AdminDuesController, AdminDueCashController],
+  controllers: [
+    PartnerWalletController,
+    AdminWithdrawalsController,
+    AdminEarningsController,
+    AdminDuesController,
+    AdminDueCashController,
+  ],
   providers: [
     PartnerWalletService,
     DueCashService,

@@ -88,8 +88,7 @@ export function partnerBlockedReason(
   isCustomService = false,
   globalDueLimit: number = DEFAULT_PARTNER_DUE_LIMIT,
 ): string | null {
-  if (partner.user.id === clientUserId)
-    return 'This is the client themselves';
+  if (partner.user.id === clientUserId) return 'This is the client themselves';
   if (partner.user.status !== UserStatus.ACTIVE)
     return partner.user.status === UserStatus.BANNED
       ? 'Banned'

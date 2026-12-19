@@ -65,7 +65,7 @@ export async function openConversationFor(
   userId: string,
   role: string | null | undefined,
 ): Promise<ConversationRow | null> {
-  const isStaffOrCounselor = isOrderStaff(role as never);
+  const isStaffOrCounselor = isOrderStaff(role);
 
   const conversation = await prisma.chatSession.findFirst({
     where: conversationAccessWhere(conversationId, userId, isStaffOrCounselor),
@@ -74,7 +74,11 @@ export async function openConversationFor(
 
   if (!conversation) return null;
 
-  if (!conversation.counselorId && role === 'COUNSELOR' && prisma.chatSession.update) {
+  if (
+    !conversation.counselorId &&
+    role === 'COUNSELOR' &&
+    prisma.chatSession.update
+  ) {
     await prisma.chatSession
       .update({
         where: { id: conversationId },

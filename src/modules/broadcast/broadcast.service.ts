@@ -95,12 +95,10 @@ export class BroadcastService {
     return {
       count: recipients.length,
       byRole: {
-        CLIENT: recipients.filter(
-          (person) => person.role === UserRole.CLIENT,
-        ).length,
-        PARTNER: recipients.filter(
-          (person) => person.role === UserRole.PARTNER,
-        ).length,
+        CLIENT: recipients.filter((person) => person.role === UserRole.CLIENT)
+          .length,
+        PARTNER: recipients.filter((person) => person.role === UserRole.PARTNER)
+          .length,
         SPECIALIST: recipients.filter(
           (person) => person.role === UserRole.SPECIALIST,
         ).length,

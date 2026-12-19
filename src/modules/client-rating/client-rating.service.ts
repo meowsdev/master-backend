@@ -39,8 +39,7 @@ export class ClientRatingService {
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    const isHandler =
-      isWorkingPartner(order, { id: actorId });
+    const isHandler = isWorkingPartner(order, { id: actorId });
     if (!isHandler)
       throw new ForbiddenException(
         'Only the partner handling this order can rate its client',

@@ -8,7 +8,7 @@ import {
   Param,
   Patch,
   Post,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateCategoryDto, UpdateCategoryDto } from '../dto/category.dto';

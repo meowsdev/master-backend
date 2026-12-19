@@ -1,4 +1,12 @@
-import { BadRequestException, Controller, Post, Req, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Post,
+  Req,
+  UploadedFile,
+  UploadedFiles,
+  UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -7,15 +15,35 @@ import { extname, join } from 'path';
 import { mkdirSync } from 'fs';
 import { writeFile } from 'fs/promises';
 import { publicUrl } from './service-pictures.controller';
-import { CHAT_IMAGE_DIR, CHAT_IMAGE_MAX_BYTES, chatImageExtension } from './chat-image';
-import { VOICE_MESSAGE_DIR, VOICE_MESSAGE_EXTENSIONS, VOICE_MESSAGE_MAX_BYTES } from './voice-message';
-import { CHAT_DOCUMENT_DIR, CHAT_DOCUMENT_MAX_BYTES, isPdf } from './chat-document';
+import {
+  CHAT_IMAGE_DIR,
+  CHAT_IMAGE_MAX_BYTES,
+  chatImageExtension,
+} from './chat-image';
+import {
+  VOICE_MESSAGE_DIR,
+  VOICE_MESSAGE_EXTENSIONS,
+  VOICE_MESSAGE_MAX_BYTES,
+} from './voice-message';
+import {
+  CHAT_DOCUMENT_DIR,
+  CHAT_DOCUMENT_MAX_BYTES,
+  isPdf,
+} from './chat-document';
 import { Auth } from '../auth/decorators/auth.decorator';
 import { diskUpload, memoryUpload } from './upload-options';
 
 export const ORDER_IMAGE_DIR = join(process.cwd(), 'uploads', 'order-images');
-export const PROFILE_PHOTO_DIR = join(process.cwd(), 'uploads', 'profile-photos');
-export const PAYMENT_PROOF_DIR = join(process.cwd(), 'uploads', 'payment-proofs');
+export const PROFILE_PHOTO_DIR = join(
+  process.cwd(),
+  'uploads',
+  'profile-photos',
+);
+export const PAYMENT_PROOF_DIR = join(
+  process.cwd(),
+  'uploads',
+  'payment-proofs',
+);
 
 @ApiTags('Uploads')
 @Auth()
@@ -27,7 +55,11 @@ export class UploadsController {
     FilesInterceptor('images', 5, diskUpload({ directory: ORDER_IMAGE_DIR })),
   )
   uploadOrderImages(@UploadedFiles() files: Array<{ filename: string }>) {
-    return { urls: (files ?? []).map((file) => `/uploads/order-images/${file.filename}`) };
+    return {
+      urls: (files ?? []).map(
+        (file) => `/uploads/order-images/${file.filename}`,
+      ),
+    };
   }
 
   /**
@@ -40,19 +72,27 @@ export class UploadsController {
   @UseInterceptors(
     FileInterceptor('image', diskUpload({ directory: PAYMENT_PROOF_DIR })),
   )
-  uploadPaymentProof(@UploadedFile() file: { filename: string } | undefined, @Req() req: Request) {
+  uploadPaymentProof(
+    @UploadedFile() file: { filename: string } | undefined,
+    @Req() req: Request,
+  ) {
     if (!file) throw new BadRequestException('Attach the payment screenshot');
     return { url: publicUrl(req, `/uploads/payment-proofs/${file.filename}`) };
   }
 
   /** Any signed-in user: one picture for their own profile photo. Saving it on the profile is a separate call. */
   @Post('profile-photo')
-  @ApiOperation({ summary: 'Upload a profile photo; returns the link to save as profilePhoto' })
+  @ApiOperation({
+    summary: 'Upload a profile photo; returns the link to save as profilePhoto',
+  })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor('image', diskUpload({ directory: PROFILE_PHOTO_DIR })),
   )
-  uploadProfilePhoto(@UploadedFile() file: { filename: string } | undefined, @Req() req: Request) {
+  uploadProfilePhoto(
+    @UploadedFile() file: { filename: string } | undefined,
+    @Req() req: Request,
+  ) {
     if (!file) throw new BadRequestException('Choose an image to upload');
     return { url: publicUrl(req, `/uploads/profile-photos/${file.filename}`) };
   }
@@ -62,7 +102,10 @@ export class UploadsController {
    * fileUrl (see voice-message.ts). The chat checks who may write where, as for any message.
    */
   @Post('voice-message')
-  @ApiOperation({ summary: 'Upload a recorded voice message; returns the path to send as an AUDIO message' })
+  @ApiOperation({
+    summary:
+      'Upload a recorded voice message; returns the path to send as an AUDIO message',
+  })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor(
@@ -87,7 +130,10 @@ export class UploadsController {
    * a random name with the matching extension. The chat checks who may write where, as for any message.
    */
   @Post('chat-image')
-  @ApiOperation({ summary: 'Upload a chat photo; returns the path to send as an IMAGE message' })
+  @ApiOperation({
+    summary:
+      'Upload a chat photo; returns the path to send as an IMAGE message',
+  })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor(
@@ -102,7 +148,8 @@ export class UploadsController {
   async uploadChatImage(@UploadedFile() file: { buffer: Buffer } | undefined) {
     if (!file?.buffer) throw new BadRequestException('Choose a photo to send');
     const extension = chatImageExtension(file.buffer);
-    if (!extension) throw new BadRequestException('Only JPG or PNG photos can be sent');
+    if (!extension)
+      throw new BadRequestException('Only JPG or PNG photos can be sent');
     const name = `${randomUUID()}${extension}`;
     mkdirSync(CHAT_IMAGE_DIR, { recursive: true });
     await writeFile(join(CHAT_IMAGE_DIR, name), file.buffer);
@@ -115,7 +162,10 @@ export class UploadsController {
    * where, as for any message.
    */
   @Post('chat-document')
-  @ApiOperation({ summary: 'Upload a PDF for the Support chat; returns the path to send as a FILE message' })
+  @ApiOperation({
+    summary:
+      'Upload a PDF for the Support chat; returns the path to send as a FILE message',
+  })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor(
@@ -129,9 +179,12 @@ export class UploadsController {
       }),
     ),
   )
-  async uploadChatDocument(@UploadedFile() file: { buffer: Buffer } | undefined) {
+  async uploadChatDocument(
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+  ) {
     if (!file?.buffer) throw new BadRequestException('Choose a PDF to send');
-    if (!isPdf(file.buffer)) throw new BadRequestException('Only PDF documents can be sent');
+    if (!isPdf(file.buffer))
+      throw new BadRequestException('Only PDF documents can be sent');
     const name = `${randomUUID()}.pdf`;
     mkdirSync(CHAT_DOCUMENT_DIR, { recursive: true });
     await writeFile(join(CHAT_DOCUMENT_DIR, name), file.buffer);

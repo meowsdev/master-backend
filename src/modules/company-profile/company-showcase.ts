@@ -124,9 +124,15 @@ export interface SupportIdentity {
  * Every place a member meets Support reads it from here: the chat header and chat list (web), and the call card,
  * the ring and the call's history line (calls/support-call.scope).
  */
-export function supportIdentityOf(profile: { showcase: unknown } | null): SupportIdentity {
+export function supportIdentityOf(
+  profile: { showcase: unknown } | null,
+): SupportIdentity {
   const support = cleanShowcase(profile?.showcase).support;
-  return { name: support.name, tagline: support.tagline, logoUrl: support.logoUrl };
+  return {
+    name: support.name,
+    tagline: support.tagline,
+    logoUrl: support.logoUrl,
+  };
 }
 
 /** A #RRGGBB colour in capitals, or null. */

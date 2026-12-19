@@ -14,14 +14,27 @@ import { logFollowUpMiss } from './activity-log';
 /** How long after its start a follow-up is still on time: one visit slot. */
 export const FOLLOW_UP_WINDOW_MS = 2 * 60 * 60 * 1000;
 
-export const followUpDeadline = (followUpAt: Date) => new Date(followUpAt.getTime() + FOLLOW_UP_WINDOW_MS);
+export const followUpDeadline = (followUpAt: Date) =>
+  new Date(followUpAt.getTime() + FOLLOW_UP_WINDOW_MS);
 
 /** The follow-up's start from a day and slot, which must still be ahead (its slot not over yet). */
-export function followUpStartOf(followUp: { date: string; slot: string }, now = new Date()): Date {
+export function followUpStartOf(
+  followUp: { date: string; slot: string },
+  now = new Date(),
+): Date {
   assertValidSchedule(followUp.date, followUp.slot, now);
-  const window = slotWindow(new Date(`${followUp.date}T00:00:00.000Z`), followUp.slot);
-  if (!window) throw new BadRequestException('Please choose one of the available time slots');
-  if (window.end <= now) throw new BadRequestException('This time has already passed: choose a later follow-up time');
+  const window = slotWindow(
+    new Date(`${followUp.date}T00:00:00.000Z`),
+    followUp.slot,
+  );
+  if (!window)
+    throw new BadRequestException(
+      'Please choose one of the available time slots',
+    );
+  if (window.end <= now)
+    throw new BadRequestException(
+      'This time has already passed: choose a later follow-up time',
+    );
   return window.start;
 }
 
@@ -33,12 +46,34 @@ export const RUNNING_STATUSES = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
  */
 export async function recordMissIfDue(
   client: Parameters<typeof logFollowUpMiss>[0],
-  order: { id: string; partnerId: string | null; isOnHold?: boolean | null; followUpAt?: Date | null; followUpByWorker?: boolean | null; orderStatus: OrderStatus },
+  order: {
+    id: string;
+    partnerId: string | null;
+    isOnHold?: boolean | null;
+    followUpAt?: Date | null;
+    followUpByWorker?: boolean | null;
+    orderStatus: OrderStatus;
+  },
   now = new Date(),
 ): Promise<boolean> {
-  if (!order.isOnHold || !order.followUpAt || !order.followUpByWorker || !order.partnerId) return false;
-  if (!RUNNING_STATUSES.includes(order.orderStatus as (typeof RUNNING_STATUSES)[number])) return false;
+  if (
+    !order.isOnHold ||
+    !order.followUpAt ||
+    !order.followUpByWorker ||
+    !order.partnerId
+  )
+    return false;
+  if (
+    !RUNNING_STATUSES.includes(
+      order.orderStatus as (typeof RUNNING_STATUSES)[number],
+    )
+  )
+    return false;
   if (followUpDeadline(order.followUpAt) > now) return false;
-  await logFollowUpMiss(client, { orderId: order.id, partnerId: order.partnerId, at: order.followUpAt });
+  await logFollowUpMiss(client, {
+    orderId: order.id,
+    partnerId: order.partnerId,
+    at: order.followUpAt,
+  });
   return true;
 }

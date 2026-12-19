@@ -350,12 +350,14 @@ describe('OrderDispatchService', () => {
             createdAt: NOW,
           },
         ]);
-        expect(
-          tx.activityLog.createMany.mock.calls[0][0].data,
-        ).toHaveLength(3);
+        expect(tx.activityLog.createMany.mock.calls[0][0].data).toHaveLength(3);
         expect(
           tx.activityLog.createMany.mock.calls[0][0].data[0],
-        ).toMatchObject({ actorId: 'staff-1', detail: 'WAVES', createdAt: NOW });
+        ).toMatchObject({
+          actorId: 'staff-1',
+          detail: 'WAVES',
+          createdAt: NOW,
+        });
       });
 
       it("lifts a staff Hold order's hold once someone is asked", async () => {

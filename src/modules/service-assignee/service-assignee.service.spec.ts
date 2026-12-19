@@ -27,17 +27,34 @@ describe('saving my own skills', () => {
   };
 
   it('lets a partner save them, as before', async () => {
-    const { service } = build({ id: USER, role: 'PARTNER', status: 'ACTIVE', partnerProfile: null });
+    const { service } = build({
+      id: USER,
+      role: 'PARTNER',
+      status: 'ACTIVE',
+      partnerProfile: null,
+    });
     await expect(service.syncMySkills(USER, [])).resolves.toEqual([]);
   });
 
   it('lets someone who applied to be a partner save them, though they are still a client', async () => {
-    const { service } = build({ id: USER, role: 'CLIENT', status: 'ACTIVE', partnerProfile: { id: 'p1' } });
+    const { service } = build({
+      id: USER,
+      role: 'CLIENT',
+      status: 'ACTIVE',
+      partnerProfile: { id: 'p1' },
+    });
     await expect(service.syncMySkills(USER, [])).resolves.toEqual([]);
   });
 
   it('still refuses a plain client who never applied', async () => {
-    const { service } = build({ id: USER, role: 'CLIENT', status: 'ACTIVE', partnerProfile: null });
-    await expect(service.syncMySkills(USER, [])).rejects.toBeInstanceOf(BadRequestException);
+    const { service } = build({
+      id: USER,
+      role: 'CLIENT',
+      status: 'ACTIVE',
+      partnerProfile: null,
+    });
+    await expect(service.syncMySkills(USER, [])).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });

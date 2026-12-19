@@ -20,17 +20,25 @@ export const clearanceDays = () => {
 };
 
 /** The smallest withdrawal, in taka. */
-export const minWithdrawalAmount = () => Number(process.env.WITHDRAWAL_MIN_AMOUNT) || 500;
+export const minWithdrawalAmount = () =>
+  Number(process.env.WITHDRAWAL_MIN_AMOUNT) || 500;
 
 /** Moves the wallet by `delta` and keeps the negative-balance block in step with it. Returns the new balance. */
-export async function changeWalletBalance(tx: Tx, partnerId: string, delta: number): Promise<number> {
+export async function changeWalletBalance(
+  tx: Tx,
+  partnerId: string,
+  delta: number,
+): Promise<number> {
   const { walletBalance } = await tx.partnerProfile.update({
     where: { id: partnerId },
     data: { walletBalance: { increment: delta } },
     select: { walletBalance: true },
   });
   const balance = Number(walletBalance);
-  await tx.partnerProfile.update({ where: { id: partnerId }, data: { isBlockedForNegative: balance < 0, isAvailable: balance >= 0 } });
+  await tx.partnerProfile.update({
+    where: { id: partnerId },
+    data: { isBlockedForNegative: balance < 0, isAvailable: balance >= 0 },
+  });
   return balance;
 }
 
@@ -41,7 +49,13 @@ export async function changeWalletBalance(tx: Tx, partnerId: string, delta: numb
  */
 export async function creditOnlineMoney(
   tx: Tx,
-  input: { partnerId: string; orderId: string; onlineAmount: number; commission: number; now?: Date },
+  input: {
+    partnerId: string;
+    orderId: string;
+    onlineAmount: number;
+    commission: number;
+    now?: Date;
+  },
 ): Promise<void> {
   if (input.onlineAmount <= 0) return;
   await changeWalletBalance(tx, input.partnerId, input.onlineAmount);
@@ -59,13 +73,23 @@ export async function creditOnlineMoney(
 }
 
 /** Credits still in their clearance period: in the wallet, not yet withdrawable. */
-export async function pendingClearance(client: Pick<Tx, 'walletCredit'>, partnerId: string, now = new Date()): Promise<number> {
-  const result = await client.walletCredit.aggregate({ where: { partnerId, availableAt: { gt: now } }, _sum: { amount: true } });
+export async function pendingClearance(
+  client: Pick<Tx, 'walletCredit'>,
+  partnerId: string,
+  now = new Date(),
+): Promise<number> {
+  const result = await client.walletCredit.aggregate({
+    where: { partnerId, availableAt: { gt: now } },
+    _sum: { amount: true },
+  });
   return Number(result._sum.amount ?? 0);
 }
 
 /** What the partner can withdraw now: the balance less what is still clearing. Never below zero. */
-export function withdrawableFrom(walletBalance: number, clearing: number): number {
+export function withdrawableFrom(
+  walletBalance: number,
+  clearing: number,
+): number {
   return Math.max(0, Math.min(walletBalance, walletBalance - clearing));
 }
 
@@ -90,19 +114,27 @@ export async function clearanceSchedule(
     orderBy: { availableAt: 'asc' },
     select: { amount: true, availableAt: true },
   });
-  let stillClearing = credits.reduce((sum, credit) => sum + Number(credit.amount), 0);
+  let stillClearing = credits.reduce(
+    (sum, credit) => sum + Number(credit.amount),
+    0,
+  );
   let withdrawable = withdrawableFrom(walletBalance, stillClearing);
   const steps: ClearanceStep[] = [];
   for (const credit of credits) {
     stillClearing -= Number(credit.amount);
     const next = withdrawableFrom(walletBalance, stillClearing);
-    if (next > withdrawable) steps.push({ amount: next - withdrawable, availableAt: credit.availableAt });
+    if (next > withdrawable)
+      steps.push({
+        amount: next - withdrawable,
+        availableAt: credit.availableAt,
+      });
     withdrawable = next;
   }
   return steps;
 }
 
-const taka = (amount: number) => `৳${Math.round(amount).toLocaleString('en-IN')}`;
+const taka = (amount: number) =>
+  `৳${Math.round(amount).toLocaleString('en-IN')}`;
 
 /** "in 3 more days" / "today" for a step, counted in whole days from now. */
 export function daysLeftText(availableAt: Date, now = new Date()): string {
@@ -115,11 +147,21 @@ export function daysLeftText(availableAt: Date, now = new Date()): string {
  * ৳500 now. You can withdraw the remaining ৳1,500 in 3 more days, because the revision period for that money has
  * not ended yet."
  */
-export function heldWithdrawalMessage(input: { asked: number; walletBalance: number; available: number; schedule: ClearanceStep[]; now?: Date }): string {
+export function heldWithdrawalMessage(input: {
+  asked: number;
+  walletBalance: number;
+  available: number;
+  schedule: ClearanceStep[];
+  now?: Date;
+}): string {
   const now = input.now ?? new Date();
   const balance = Math.max(0, input.walletBalance);
-  if (input.asked > balance) return `Your balance is ${taka(balance)}, you cannot withdraw more than that.`;
-  const nowPart = input.available > 0 ? `You can withdraw at most ${taka(input.available)} now.` : 'No money can be withdrawn right now.';
+  if (input.asked > balance)
+    return `Your balance is ${taka(balance)}, you cannot withdraw more than that.`;
+  const nowPart =
+    input.available > 0
+      ? `You can withdraw at most ${taka(input.available)} now.`
+      : 'No money can be withdrawn right now.';
   // Steps on the same day read as one.
   const byDay = new Map<string, number>();
   for (const step of input.schedule) {

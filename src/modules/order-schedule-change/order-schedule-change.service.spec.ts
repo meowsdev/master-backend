@@ -365,7 +365,6 @@ describe('the three-hour clock', () => {
   });
 });
 
-
 /*
  * A digital order moves its delivery deadline, not a visit hour (owner, 2026-12-12): no time window is sent, the
  * client is given three days to answer, and staff can still approve it at once.

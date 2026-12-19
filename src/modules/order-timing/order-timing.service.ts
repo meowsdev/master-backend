@@ -315,9 +315,7 @@ export class OrderTimingService {
     if (!extension) throw new NotFoundException('Request not found');
     const order = await this.loadOrder(extension.orderId);
     if (order.client.userId !== actor.id && !isHoldStaff(actor))
-      throw new ForbiddenException(
-        'Only the client of this order can answer',
-      );
+      throw new ForbiddenException('Only the client of this order can answer');
     if (!isRunningStatus(order.orderStatus))
       throw new BadRequestException('This order is no longer running');
 

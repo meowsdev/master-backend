@@ -52,7 +52,8 @@ export class PlatformSettingsController {
   @CounselorMay('canSetCommission')
   @Patch('partner-due-limit')
   @ApiOperation({
-    summary: 'ADMIN: set the due limit every partner without their own starts from',
+    summary:
+      'ADMIN: set the due limit every partner without their own starts from',
   })
   setPartnerDueLimit(
     @Body() dto: PartnerDueLimitDto,

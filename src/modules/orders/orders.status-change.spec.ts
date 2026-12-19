@@ -392,9 +392,7 @@ describe('an admin answering a hold / cancel request', () => {
         role: 'CLIENT',
       } as never),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.getStatusRequests('o1', partner)).resolves.toEqual(
-      [],
-    );
+    await expect(service.getStatusRequests('o1', partner)).resolves.toEqual([]);
   });
 
   it("tells the viewer which history rows are their own, without sending anyone's id", async () => {

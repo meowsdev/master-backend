@@ -7,7 +7,12 @@ import { AdminMembersController } from './admin-members.controller';
 import { AdminMembersService } from './admin-members.service';
 
 @Module({
-  imports: [PrismaModule, LocationsModule, PartnerServiceAreasModule, ServiceAssigneeModule],
+  imports: [
+    PrismaModule,
+    LocationsModule,
+    PartnerServiceAreasModule,
+    ServiceAssigneeModule,
+  ],
   controllers: [AdminMembersController],
   providers: [AdminMembersService],
 })

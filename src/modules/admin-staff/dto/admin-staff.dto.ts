@@ -1,5 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsPhoneNumber, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsPhoneNumber,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 const STAFF_ROLES = ['MANAGER', 'SUPPORT', 'HR', 'COUNSELOR'] as const;
 export type GrantableStaffRole = (typeof STAFF_ROLES)[number];
@@ -33,7 +40,10 @@ export class UpdateStaffDto {
   @IsIn(ASSIGNABLE_ROLES)
   role?: AssignableStaffRole;
 
-  @ApiPropertyOptional({ enum: ['ACTIVE', 'SUSPENDED'], description: 'SUSPENDED signs them out and keeps them out' })
+  @ApiPropertyOptional({
+    enum: ['ACTIVE', 'SUSPENDED'],
+    description: 'SUSPENDED signs them out and keeps them out',
+  })
   @IsOptional()
   @IsIn(['ACTIVE', 'SUSPENDED'])
   status?: 'ACTIVE' | 'SUSPENDED';

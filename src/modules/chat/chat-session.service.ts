@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -76,7 +73,7 @@ export class ChatSessionService {
 
       // Resolve counselor if this is a client-counselor flow
       let assignedCounselorId: string | null = null;
-      let assignedPartnerId: string | null = resolvedPartnerUserId;
+      const assignedPartnerId: string | null = resolvedPartnerUserId;
 
       if (!assignedPartnerId) {
         let counselor = await tx.counselorProfile.findFirst({
@@ -85,10 +82,7 @@ export class ChatSessionService {
               status: 'ACTIVE',
             },
           },
-          orderBy: [
-            { isOnline: 'desc' },
-            { activeChatCount: 'asc' },
-          ],
+          orderBy: [{ isOnline: 'desc' }, { activeChatCount: 'asc' }],
         });
 
         if (!counselor) {
@@ -231,7 +225,8 @@ export class ChatSessionService {
           counselorId: assignedCounselorId,
           partnerId: assignedPartnerId,
           flowType,
-          assignedAt: assignedCounselorId || assignedPartnerId ? new Date() : null,
+          assignedAt:
+            assignedCounselorId || assignedPartnerId ? new Date() : null,
         },
         include: {
           participants: {

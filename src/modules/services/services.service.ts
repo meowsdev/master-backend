@@ -18,7 +18,10 @@ export class ServicesService {
 
   async createCategory(data: CreateCategoryDto) {
     // A Bengali-only name slugifies to nothing, so a short unique id stands in.
-    const slug = data.slug || slugify(data.name, { lower: true, strict: true }) || `category-${Date.now().toString(36)}`;
+    const slug =
+      data.slug ||
+      slugify(data.name, { lower: true, strict: true }) ||
+      `category-${Date.now().toString(36)}`;
 
     const existingCategory = await this.prisma.serviceCategory.findFirst({
       where: {
@@ -58,7 +61,11 @@ export class ServicesService {
 
   async getAllCategory() {
     return this.prisma.serviceCategory.findMany({
-      where: { level: CatalogLevel.MAIN_SERVICE, isActive: true, isDeleted: false },
+      where: {
+        level: CatalogLevel.MAIN_SERVICE,
+        isActive: true,
+        isDeleted: false,
+      },
       include: {
         services: {
           where: { isActive: true, isDeleted: false, isCustom: false },
@@ -103,10 +110,18 @@ export class ServicesService {
       });
     } catch (error) {
       // Main service names are unique: say so instead of failing with a server error.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('Another main service already has this name');
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Another main service already has this name',
+        );
       }
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
         throw new NotFoundException('Main service not found');
       }
       throw error;
@@ -143,7 +158,15 @@ export class ServicesService {
       data: {
         ...data,
         slug,
-        variants: { create: { name: 'Standard', nameBn: 'Standard', price: data.basePrice, priceUnit: data.priceUnit, durationMin: data.durationMin } },
+        variants: {
+          create: {
+            name: 'Standard',
+            nameBn: 'Standard',
+            price: data.basePrice,
+            priceUnit: data.priceUnit,
+            durationMin: data.durationMin,
+          },
+        },
       },
     });
   }

@@ -7,7 +7,10 @@ import { ReviewPublishingService } from './review-publishing';
 @Injectable()
 export class ReviewPublishingScheduler {
   private readonly logger = new Logger(ReviewPublishingScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Published the reviews of order(s)');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Published the reviews of order(s)',
+  );
 
   constructor(private readonly publishing: ReviewPublishingService) {}
 

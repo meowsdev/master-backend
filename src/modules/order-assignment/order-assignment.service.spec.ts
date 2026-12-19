@@ -350,7 +350,7 @@ describe('OrderAssignmentService.listAssignable', () => {
     });
   });
 
-  it('asks only for partners of the order\'s own kind (docs/digital-service.md)', async () => {
+  it("asks only for partners of the order's own kind (docs/digital-service.md)", async () => {
     const { service, prisma } = build();
     const findMany = jest.fn().mockResolvedValue([]);
     (

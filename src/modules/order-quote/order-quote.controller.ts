@@ -9,7 +9,7 @@ import {
   Patch,
   Post,
   Req,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateOrderQuoteDto } from './dto/create-order-quote.dto';
 import { OrderQuoteService } from './order-quote.service';
@@ -37,8 +37,7 @@ export class OrderQuoteController {
 
   @Get(':orderId/quotes')
   @ApiOperation({
-    summary:
-      'Prices sent for a custom order (its client, partner and staff)',
+    summary: 'Prices sent for a custom order (its client, partner and staff)',
   })
   list(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

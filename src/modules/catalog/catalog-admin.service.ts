@@ -173,7 +173,11 @@ export class CatalogAdminService {
     if (!current) throw new NotFoundException('Option not found');
     // A package always keeps at least one option; to hide the last one, unpublish it instead.
     const others = await this.prisma.serviceVariant.count({
-      where: { serviceId: current.serviceId, isDeleted: false, id: { not: id } },
+      where: {
+        serviceId: current.serviceId,
+        isDeleted: false,
+        id: { not: id },
+      },
     });
     if (others === 0)
       throw new BadRequestException(

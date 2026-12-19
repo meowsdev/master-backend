@@ -167,7 +167,9 @@ describe("a partner's own order", () => {
 
   it('goes ahead while the due is still under the limit', async () => {
     const { service, prisma } = build(null, -200);
-    await service.create(order, undefined, undefined, { origin: partnerOrigin });
+    await service.create(order, undefined, undefined, {
+      origin: partnerOrigin,
+    });
     expect(prisma.order.create).toHaveBeenCalled();
   });
 
@@ -259,9 +261,17 @@ describe('OrdersService.create: where no partner serves the area', () => {
   it('keeps it as an unserved Hold order with a stand-in, offered to nobody', async () => {
     const { service, prisma, dispatch } = build(null);
     dispatch.findEligiblePartnerIds.mockResolvedValue([]);
-    await service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, client, { districtId: 1, upazilaId: 1 });
+    await service.create(
+      { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+      client,
+      { districtId: 1, upazilaId: 1 },
+    );
     const data = prisma.order.create.mock.calls[0][0].data;
-    expect(data).toMatchObject({ partnerId: 'p-any', isOnHold: true, unservedAt: expect.any(Date) });
+    expect(data).toMatchObject({
+      partnerId: 'p-any',
+      isOnHold: true,
+      unservedAt: expect.any(Date),
+    });
     expect(data.orderStatus).toBeUndefined();
     expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
   });
@@ -270,24 +280,50 @@ describe('OrdersService.create: where no partner serves the area', () => {
     const { service, prisma, dispatch } = build(null);
     dispatch.findEligiblePartnerIds.mockResolvedValue([]);
     prisma.partnerProfile.findFirst.mockResolvedValue(null);
-    await expect(service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, client, { districtId: 1, upazilaId: 1 })).rejects.toBeInstanceOf(AreaNotCoveredException);
+    await expect(
+      service.create(
+        { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+        client,
+        { districtId: 1, upazilaId: 1 },
+      ),
+    ).rejects.toBeInstanceOf(AreaNotCoveredException);
   });
 });
 
 describe("OrdersService.create: staff's Unassigned order (kept with no partner)", () => {
   const staff = { id: 'u-staff', role: 'COUNSELOR' } as never;
   const followUpAt = new Date('2026-12-10T04:00:00.000Z');
-  const hold = { unassigned: { status: 'HOLD' as const, reason: 'Partner to be arranged later', followUpAt } };
+  const hold = {
+    unassigned: {
+      status: 'HOLD' as const,
+      reason: 'Partner to be arranged later',
+      followUpAt,
+    },
+  };
 
   it('keeps the follow-up time on a held one', async () => {
     const { service, prisma } = build(null);
-    await service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
-    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ followUpAt }) }));
+    await service.create(
+      { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+      staff,
+      { districtId: 1, upazilaId: 1 },
+      hold,
+    );
+    expect(prisma.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ followUpAt }),
+      }),
+    );
   });
 
   it('a cancelled one is created cancelled, not held, and offered to nobody', async () => {
     const { service, prisma, dispatch } = build(null);
-    await service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, { unassigned: { status: 'CANCELLED', reason: 'Client changed mind' } });
+    await service.create(
+      { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+      staff,
+      { districtId: 1, upazilaId: 1 },
+      { unassigned: { status: 'CANCELLED', reason: 'Client changed mind' } },
+    );
     const data = prisma.order.create.mock.calls[0][0].data;
     expect(data.orderStatus).toBe('CANCELLED');
     expect(data.isOnHold).toBeUndefined();
@@ -297,16 +333,38 @@ describe("OrdersService.create: staff's Unassigned order (kept with no partner)"
 
   it('keeps it on hold, offered to nobody, with an eligible partner only standing in', async () => {
     const { service, prisma, dispatch } = build(null);
-    await service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
+    await service.create(
+      { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+      staff,
+      { districtId: 1, upazilaId: 1 },
+      hold,
+    );
     expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
-    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ partnerId: 'p2', isOnHold: true, holdReason: 'Partner to be arranged later' }) }));
+    expect(prisma.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          partnerId: 'p2',
+          isOnHold: true,
+          holdReason: 'Partner to be arranged later',
+        }),
+      }),
+    );
   });
 
   it('is kept even where no partner serves the area yet', async () => {
     const { service, prisma, dispatch } = build(null);
     dispatch.findEligiblePartnerIds.mockResolvedValue([]);
-    await service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold);
-    expect(prisma.order.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ partnerId: 'p-any', isOnHold: true }) }));
+    await service.create(
+      { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+      staff,
+      { districtId: 1, upazilaId: 1 },
+      hold,
+    );
+    expect(prisma.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ partnerId: 'p-any', isOnHold: true }),
+      }),
+    );
     expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
   });
 
@@ -314,6 +372,13 @@ describe("OrdersService.create: staff's Unassigned order (kept with no partner)"
     const { service, prisma, dispatch } = build(null);
     dispatch.findEligiblePartnerIds.mockResolvedValue([]);
     prisma.partnerProfile.findFirst.mockResolvedValue(null);
-    await expect(service.create({ serviceId: 's1', clientId: 'c1', originalPrice: 0 } as never, staff, { districtId: 1, upazilaId: 1 }, hold)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create(
+        { serviceId: 's1', clientId: 'c1', originalPrice: 0 },
+        staff,
+        { districtId: 1, upazilaId: 1 },
+        hold,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

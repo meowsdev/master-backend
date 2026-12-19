@@ -38,7 +38,6 @@ export const MANUAL_PAYMENT_STATUS = {
   REJECTED: 'REJECTED',
 } as const;
 
-
 const taka = (amount: number) => `৳${amount.toLocaleString('en-US')}`;
 
 /**
@@ -115,9 +114,7 @@ export class ManualPaymentService {
       select: { id: true },
     });
     if (duplicate) {
-      throw new ConflictException(
-        'This transaction ID has already been used.',
-      );
+      throw new ConflictException('This transaction ID has already been used.');
     }
 
     const created = await this.prisma.manualPayment.create({
@@ -170,9 +167,7 @@ export class ManualPaymentService {
       });
       if (!partner) throw new NotFoundException('Partner profile not found');
       const due =
-        Number(partner.walletBalance) < 0
-          ? -Number(partner.walletBalance)
-          : 0;
+        Number(partner.walletBalance) < 0 ? -Number(partner.walletBalance) : 0;
       if (due <= 0) throw new BadRequestException('You have no due.');
       if (dto.amount > due)
         throw new BadRequestException(
@@ -218,14 +213,21 @@ export class ManualPaymentService {
           'This order is not waiting for an online payment',
         );
       if (dto.amount !== due)
-        throw new BadRequestException(`The bill of ${taka(due)} has to be sent in full.`);
+        throw new BadRequestException(
+          `The bill of ${taka(due)} has to be sent in full.`,
+        );
       return;
     }
 
     // The same rule as an online advance (advance-rules.ts): payable from the moment the order is confirmed,
     // never on one still waiting for a partner to be arranged, and an order with no price yet has the admin's limit.
     const problem = advanceProblem(
-      { orderStatus: order.orderStatus, isOnHold: order.isOnHold, isPricePending: order.isPricePending, dueAmount: due },
+      {
+        orderStatus: order.orderStatus,
+        isOnHold: order.isOnHold,
+        isPricePending: order.isPricePending,
+        dueAmount: due,
+      },
       dto.amount,
       await readAdvanceLimits(this.prisma),
     );
@@ -290,7 +292,10 @@ export class ManualPaymentService {
     const byId = new Map(staff.map((person) => [person.id, person]));
     const asPerson = (id: string | null, fallbackName?: string | null) => {
       const person = id ? byId.get(id) : undefined;
-      if (!person) return fallbackName ? { name: fallbackName, phone: null, role: null } : null;
+      if (!person)
+        return fallbackName
+          ? { name: fallbackName, phone: null, role: null }
+          : null;
       return {
         name: person.name ?? fallbackName ?? null,
         phone: person.mobileNumber,
@@ -323,7 +328,8 @@ export class ManualPaymentService {
       })),
     ].sort(
       (first, second) =>
-        (first.confirmedAt?.getTime() ?? 0) - (second.confirmedAt?.getTime() ?? 0),
+        (first.confirmedAt?.getTime() ?? 0) -
+        (second.confirmedAt?.getTime() ?? 0),
     );
   }
 

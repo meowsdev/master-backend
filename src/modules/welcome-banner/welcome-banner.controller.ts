@@ -12,11 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import {
-  ApiConsumes,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { memoryStorage } from 'multer';
 import { UploadedMedia, WelcomeBannerService } from './welcome-banner.service';
@@ -70,7 +66,9 @@ export class AdminWelcomeBannerController {
           done(
             isAllowed
               ? null
-              : new BadRequestException('Only an image or an audio file can be given.'),
+              : new BadRequestException(
+                  'Only an image or an audio file can be given.',
+                ),
             isAllowed,
           );
         },

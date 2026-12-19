@@ -9,7 +9,10 @@ import { SupportChatService } from './support-chat.service';
 @Module({
   imports: [PrismaModule, ChatModule],
   controllers: [SupportChatController],
-  providers: [SupportChatService, { provide: USER_EVENT_PUBLISHER, useExisting: ChatGateway }],
+  providers: [
+    SupportChatService,
+    { provide: USER_EVENT_PUBLISHER, useExisting: ChatGateway },
+  ],
   // The call system saves support calls' history lines through it.
   exports: [SupportChatService],
 })

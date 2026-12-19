@@ -13,17 +13,37 @@ describe('AuthService.completeProfile (location is optional)', () => {
 
   const buildService = (existing: { name: string | null; role?: string }) => {
     const update = jest.fn<unknown, [{ data: { role: string } }]>();
-    const user = { id: 'u1', role: 'CLIENT', email: null, username: null, districtId: null, upazilaId: null, profilePhoto: null, ...existing };
+    const user = {
+      id: 'u1',
+      role: 'CLIENT',
+      email: null,
+      username: null,
+      districtId: null,
+      upazilaId: null,
+      profilePhoto: null,
+      ...existing,
+    };
     const prisma = {
       user: {
-        findUnique: jest.fn(({ where }) => Promise.resolve(where.id ? user : null)),
+        findUnique: jest.fn(({ where }) =>
+          Promise.resolve(where.id ? user : null),
+        ),
         update,
       },
-      $transaction: jest.fn((run) => run({ user: { update }, clientProfile: { upsert: jest.fn() } })),
+      $transaction: jest.fn((run) =>
+        run({ user: { update }, clientProfile: { upsert: jest.fn() } }),
+      ),
     };
-    const service = new AuthService(prisma as never, {} as never, {} as never, locations);
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      locations,
+    );
     // ensureProfile and the final read touch tables irrelevant to this rule
-    jest.spyOn(service as never, 'ensureProfile').mockResolvedValue(undefined as never);
+    jest
+      .spyOn(service as never, 'ensureProfile')
+      .mockResolvedValue(undefined as never);
     jest.spyOn(service, 'getMe').mockResolvedValue({} as never);
     return { service, update };
   };
@@ -32,19 +52,27 @@ describe('AuthService.completeProfile (location is optional)', () => {
 
   it('creates a new account without a location', async () => {
     const { service, update } = buildService({ name: null });
-    await expect(service.completeProfile('u1', newAccount)).resolves.toBeDefined();
+    await expect(
+      service.completeProfile('u1', newAccount),
+    ).resolves.toBeDefined();
     expect(update).toHaveBeenCalled();
   });
 
   it('still requires a username for a new account', async () => {
     const { service } = buildService({ name: null });
-    await expect(service.completeProfile('u1', { fullName: 'Alif Khan' })).rejects.toThrow(/username/);
+    await expect(
+      service.completeProfile('u1', { fullName: 'Alif Khan' }),
+    ).rejects.toThrow(/username/);
   });
 
   it('accepts a real district + upazila pair', async () => {
     const { service } = buildService({ name: null });
     await expect(
-      service.completeProfile('u1', { ...newAccount, districtId: district.id, upazilaId: upazila.id }),
+      service.completeProfile('u1', {
+        ...newAccount,
+        districtId: district.id,
+        upazilaId: upazila.id,
+      }),
     ).resolves.toBeDefined();
   });
 
@@ -58,7 +86,11 @@ describe('AuthService.completeProfile (location is optional)', () => {
   it('rejects an upazila from another district', async () => {
     const { service } = buildService({ name: null });
     await expect(
-      service.completeProfile('u1', { ...newAccount, districtId: otherDistrict.id, upazilaId: upazila.id }),
+      service.completeProfile('u1', {
+        ...newAccount,
+        districtId: otherDistrict.id,
+        upazilaId: upazila.id,
+      }),
     ).rejects.toThrow(/does not belong/);
   });
 
@@ -72,18 +104,24 @@ describe('AuthService.completeProfile (location is optional)', () => {
   it('rejects clearing only one half', async () => {
     const { service } = buildService({ name: 'Alif' });
     await expect(
-      service.completeProfile('u1', { districtId: null, upazilaId: upazila.id }),
+      service.completeProfile('u1', {
+        districtId: null,
+        upazilaId: upazila.id,
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   describe('staff roles cannot be chosen at sign-up', () => {
     // COUNSELOR is staff (every order and its chat): only an admin gives it, from the Staff screen.
-    it.each(['ADMIN', 'MANAGER', 'SUPPORT', 'SPECIALIST', 'HR', 'COUNSELOR'])('%s is refused', async (role) => {
-      const { service } = buildService({ name: null });
-      await expect(
-        service.completeProfile('u1', { ...newAccount, role: role as never }),
-      ).rejects.toThrow(/can only be granted by an administrator/);
-    });
+    it.each(['ADMIN', 'MANAGER', 'SUPPORT', 'SPECIALIST', 'HR', 'COUNSELOR'])(
+      '%s is refused',
+      async (role) => {
+        const { service } = buildService({ name: null });
+        await expect(
+          service.completeProfile('u1', { ...newAccount, role: role as never }),
+        ).rejects.toThrow(/can only be granted by an administrator/);
+      },
+    );
 
     it.each(['CLIENT', 'PARTNER'])('%s is still allowed', async (role) => {
       const { service, update } = buildService({ name: null });
@@ -95,7 +133,15 @@ describe('AuthService.completeProfile (location is optional)', () => {
   });
 
   describe('a role given by an admin or the seed never changes from the profile form', () => {
-    it.each(['ADMIN', 'PARTNER', 'SPECIALIST', 'MANAGER', 'SUPPORT', 'HR', 'COUNSELOR'])(
+    it.each([
+      'ADMIN',
+      'PARTNER',
+      'SPECIALIST',
+      'MANAGER',
+      'SUPPORT',
+      'HR',
+      'COUNSELOR',
+    ])(
       'a nameless %s saving the first-visit form (which sends CLIENT) keeps their role',
       async (given) => {
         const { service, update } = buildService({ name: null, role: given });

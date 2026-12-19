@@ -76,17 +76,28 @@ describe('ChatController', () => {
   });
 
   it('denies message history to outsiders', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: req.user.id,
+      role: 'CLIENT',
+    });
     prisma.chatSession.findFirst.mockResolvedValue(null);
     await expect(
-      controller.getMessages(req, '00000000-0000-0000-0000-000000000001', { limit: 50, offset: 0 }),
+      controller.getMessages(req, '00000000-0000-0000-0000-000000000001', {
+        limit: 50,
+        offset: 0,
+      }),
     ).rejects.toThrow('Conversation access denied');
     expect(chat.getMessages).not.toHaveBeenCalled();
   });
 
   it('rejects blank messages', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
-    prisma.chatSession.findFirst.mockResolvedValue({ id: '00000000-0000-0000-0000-000000000001' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: req.user.id,
+      role: 'CLIENT',
+    });
+    prisma.chatSession.findFirst.mockResolvedValue({
+      id: '00000000-0000-0000-0000-000000000001',
+    });
     await expect(
       controller.sendMessage(req, {
         conversationId: '00000000-0000-0000-0000-000000000001',
@@ -97,10 +108,18 @@ describe('ChatController', () => {
   });
 
   it('uses the authenticated sender and publishes the saved message', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
-    prisma.chatSession.findFirst.mockResolvedValue({ id: '00000000-0000-0000-0000-000000000001' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: req.user.id,
+      role: 'CLIENT',
+    });
+    prisma.chatSession.findFirst.mockResolvedValue({
+      id: '00000000-0000-0000-0000-000000000001',
+    });
     prisma.chatParticipant.upsert.mockResolvedValue({});
-    const dto = { conversationId: '00000000-0000-0000-0000-000000000001', text: 'Hello' };
+    const dto = {
+      conversationId: '00000000-0000-0000-0000-000000000001',
+      text: 'Hello',
+    };
     const message = { id: 'message', sessionId: dto.conversationId, ...dto };
     chat.saveMessage.mockResolvedValue(message);
     await expect(controller.sendMessage(req, dto)).resolves.toEqual(message);
@@ -110,15 +129,28 @@ describe('ChatController', () => {
 
   it('marks conversation messages as read and publishes event', async () => {
     const convId = '00000000-0000-0000-0000-000000000001';
-    prisma.user.findUnique.mockResolvedValue({ id: req.user.id, role: 'CLIENT' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: req.user.id,
+      role: 'CLIENT',
+    });
     prisma.chatSession.findFirst.mockResolvedValue({ id: convId });
     prisma.chatParticipant.upsert.mockResolvedValue({});
-    chat.markConversationAsRead.mockResolvedValue({ success: true, count: 2, conversationId: convId });
+    chat.markConversationAsRead.mockResolvedValue({
+      success: true,
+      count: 2,
+      conversationId: convId,
+    });
 
     const result = await controller.markAsRead(req, convId);
     expect(result).toEqual({ success: true, count: 2, conversationId: convId });
-    expect(chat.markConversationAsRead).toHaveBeenCalledWith(req.user.id, convId);
-    expect(gateway.publishMessagesRead).toHaveBeenCalledWith(convId, req.user.id);
+    expect(chat.markConversationAsRead).toHaveBeenCalledWith(
+      req.user.id,
+      convId,
+    );
+    expect(gateway.publishMessagesRead).toHaveBeenCalledWith(
+      convId,
+      req.user.id,
+    );
   });
 
   it('passes unreadOnly parameter to getUserConversations', async () => {

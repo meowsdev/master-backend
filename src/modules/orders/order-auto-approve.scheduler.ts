@@ -12,7 +12,10 @@ import { OrderExpenseClaimService } from '../order-expense-claim/order-expense-c
 @Injectable()
 export class OrderAutoApproveScheduler {
   private readonly logger = new Logger(OrderAutoApproveScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Auto-approved request(s) and cost claim(s)');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Auto-approved request(s) and cost claim(s)',
+  );
 
   constructor(
     private readonly orders: OrdersService,

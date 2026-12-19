@@ -143,16 +143,33 @@ describe('ChatGateway access control', () => {
       reads as unknown as ChatReadService,
     );
     withReads.server = { to, emit: everyone } as unknown as Namespace;
-    const message = { id: 'message-1', sessionId: conversationId, orderId: 'order-1', senderId: userId, createdAt: new Date() };
+    const message = {
+      id: 'message-1',
+      sessionId: conversationId,
+      orderId: 'order-1',
+      senderId: userId,
+      createdAt: new Date(),
+    };
 
-    withReads.publishMessage(message as unknown as Parameters<ChatGateway['publishMessage']>[0]);
+    withReads.publishMessage(
+      message as unknown as Parameters<ChatGateway['publishMessage']>[0],
+    );
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(everyone).not.toHaveBeenCalled();
     const alerted = to.mock.calls.map((call: unknown[]) => call[0] as string);
-    expect(alerted).toEqual(expect.arrayContaining(['user:partner-1', 'user:admin-1']));
-    const alerts = socketActions.emit.mock.calls.filter((call: unknown[]) => call[0] === 'chatNotification');
+    expect(alerted).toEqual(
+      expect.arrayContaining(['user:partner-1', 'user:admin-1']),
+    );
+    const alerts = socketActions.emit.mock.calls.filter(
+      (call: unknown[]) => call[0] === 'chatNotification',
+    );
     expect(alerts).toHaveLength(2);
-    expect(reads.markRead).toHaveBeenCalledWith(userId, conversationId, 'order-1', message.createdAt);
+    expect(reads.markRead).toHaveBeenCalledWith(
+      userId,
+      conversationId,
+      'order-1',
+      message.createdAt,
+    );
   });
 });

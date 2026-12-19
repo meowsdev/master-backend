@@ -144,9 +144,7 @@ export class ReviewPublishingService {
             rating: true,
           },
         });
-        const review = rows.find(
-          (row) => row.side === ReviewSide.OF_PARTNER,
-        );
+        const review = rows.find((row) => row.side === ReviewSide.OF_PARTNER);
         const rating = rows.find((row) => row.side === ReviewSide.OF_CLIENT);
         if (review?.partnerId) {
           await recomputePartnerRating(tx, review.partnerId);

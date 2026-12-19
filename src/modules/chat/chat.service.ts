@@ -6,8 +6,15 @@ import {
 } from '@nestjs/common';
 import { SendMessageDto } from './dto/send-message.dto';
 import { MessageType, Prisma, UserRole } from '@prisma/client';
-import { isOrderChatOpen, isUnassignedHold, mustChatInsideAnOrder } from './order-chat-policy';
-import { assertNoPhoneNumber, canSeeContactDetails } from '../../common/contact-privacy';
+import {
+  isOrderChatOpen,
+  isUnassignedHold,
+  mustChatInsideAnOrder,
+} from './order-chat-policy';
+import {
+  assertNoPhoneNumber,
+  canSeeContactDetails,
+} from '../../common/contact-privacy';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -46,10 +53,7 @@ export class ChatService {
     return this.sessionService.leaveConversation(sessionId, userId);
   }
 
-  async createInChatBooking(
-    userId: string,
-    data: InChatBookingInput,
-  ) {
+  async createInChatBooking(userId: string, data: InChatBookingInput) {
     return this.bookingService.createInChatBooking(userId, data);
   }
 
@@ -87,7 +91,9 @@ export class ChatService {
         throw new NotFoundException('Conversation not found');
       }
 
-      const orderTab = dto.orderId ? await this.assertOrderTabIsOpen(tx, conversation, dto.orderId) : null;
+      const orderTab = dto.orderId
+        ? await this.assertOrderTabIsOpen(tx, conversation, dto.orderId)
+        : null;
 
       const sender = await tx.user.findUnique({
         where: {
@@ -104,12 +110,19 @@ export class ChatService {
       }
 
       // An Unassigned (hold) order is the client's and the office's only: its partner is just a stand-in.
-      if (orderTab && isUnassignedHold(orderTab) && (sender.role === UserRole.PARTNER || sender.role === UserRole.SPECIALIST)) {
+      if (
+        orderTab &&
+        isUnassignedHold(orderTab) &&
+        (sender.role === UserRole.PARTNER ||
+          sender.role === UserRole.SPECIALIST)
+      ) {
         throw new ForbiddenException('This order has no partner yet');
       }
 
       if (!dto.orderId && mustChatInsideAnOrder(sender.role)) {
-        throw new ForbiddenException('Open an order to chat. For anything else, use the Support chat.');
+        throw new ForbiddenException(
+          'Open an order to chat. For anything else, use the Support chat.',
+        );
       }
 
       // Clients, partners and specialists cannot hand each other a phone number through the chat.
@@ -154,12 +167,16 @@ export class ChatService {
 
       // A voice message plays only from our own upload (POST /uploads/voice-message).
       if (messageType === MessageType.AUDIO && !isVoiceMessageUrl(fileUrl)) {
-        throw new BadRequestException('Voice message could not be sent. Record it again.');
+        throw new BadRequestException(
+          'Voice message could not be sent. Record it again.',
+        );
       }
 
       // A photo shows only from our own upload (POST /uploads/chat-image).
       if (messageType === MessageType.IMAGE && !isChatImageUrl(fileUrl)) {
-        throw new BadRequestException('Photo could not be sent. Choose it again.');
+        throw new BadRequestException(
+          'Photo could not be sent. Choose it again.',
+        );
       }
 
       const message = await tx.message.create({
@@ -237,7 +254,9 @@ export class ChatService {
     before?: string,
   ) {
     const tabFilter =
-      orderId === undefined ? {} : { orderId: orderId === 'general' ? null : orderId };
+      orderId === undefined
+        ? {}
+        : { orderId: orderId === 'general' ? null : orderId };
 
     if (currentUserId) {
       // Auto-mark incoming unread messages as read in the database
@@ -255,7 +274,10 @@ export class ChatService {
     }
 
     const cursor = before
-      ? await this.prisma.message.findFirst({ where: { id: before, sessionId }, select: { id: true, createdAt: true } })
+      ? await this.prisma.message.findFirst({
+          where: { id: before, sessionId },
+          select: { id: true, createdAt: true },
+        })
       : null;
     // An unknown cursor (deleted, or from another chat) means nothing older can be found.
     if (before && !cursor) return [];
@@ -265,9 +287,18 @@ export class ChatService {
         isDeleted: false,
         ...tabFilter,
         // Older than the cursor; the id breaks a tie between messages of the same moment.
-        ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.createdAt } },
+                { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
       },
-      orderBy: cursor ? [{ createdAt: 'desc' }, { id: 'desc' }] : { createdAt: 'desc' },
+      orderBy: cursor
+        ? [{ createdAt: 'desc' }, { id: 'desc' }]
+        : { createdAt: 'desc' },
       take: limit,
       skip: cursor ? 0 : offset,
       include: {

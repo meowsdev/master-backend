@@ -14,7 +14,19 @@ import { OrderConversationController } from './order-conversation.controller';
 @Module({
   imports: [PrismaModule, ConfigModule, JwtModule.register({}), RedisModule],
   controllers: [ChatController, OrderConversationController],
-  providers: [ChatService, ChatBookingService, ChatSessionService, ChatGateway, ChatReadService],
-  exports: [ChatService, ChatBookingService, ChatSessionService, ChatGateway, ChatReadService],
+  providers: [
+    ChatService,
+    ChatBookingService,
+    ChatSessionService,
+    ChatGateway,
+    ChatReadService,
+  ],
+  exports: [
+    ChatService,
+    ChatBookingService,
+    ChatSessionService,
+    ChatGateway,
+    ChatReadService,
+  ],
 })
 export class ChatModule {}

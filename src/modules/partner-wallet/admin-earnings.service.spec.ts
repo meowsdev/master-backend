@@ -2,7 +2,13 @@ import { AdminEarningsService } from './admin-earnings.service';
 
 const NOW = new Date(2026, 10, 24, 12);
 
-const order = (partnerId: string, completedAt: Date, totalPrice: number, adminCommission: number, payment: { paymentMode: string; tipAmount: number } | null) => ({
+const order = (
+  partnerId: string,
+  completedAt: Date,
+  totalPrice: number,
+  adminCommission: number,
+  payment: { paymentMode: string; tipAmount: number } | null,
+) => ({
   partnerId,
   totalPrice,
   adminCommission,
@@ -16,15 +22,28 @@ const order = (partnerId: string, completedAt: Date, totalPrice: number, adminCo
 function build() {
   const prisma = {
     // The global commission on platform orders, shown for partners without their own rate.
-    platformSetting: { findUnique: jest.fn().mockResolvedValue({ platformOrderCommissionRate: 50 }) },
+    platformSetting: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ platformOrderCommissionRate: 50 }),
+    },
     order: {
       findMany: jest.fn().mockResolvedValue([
         // A 30% partner: ৳5000 job with ৳2000 parts approved → ৳900.
-        order('p1', new Date(2026, 10, 5), 5000, 900, { paymentMode: 'CASH', tipAmount: 100 }),
-        order('p1', new Date(2026, 9, 12), 2000, 600, { paymentMode: 'BKASH', tipAmount: 0 }),
+        order('p1', new Date(2026, 10, 5), 5000, 900, {
+          paymentMode: 'CASH',
+          tipAmount: 100,
+        }),
+        order('p1', new Date(2026, 9, 12), 2000, 600, {
+          paymentMode: 'BKASH',
+          tipAmount: 0,
+        }),
         order('p2', new Date(2026, 10, 20), 1000, 100, null),
       ]),
-      aggregate: jest.fn().mockResolvedValue({ _count: 3, _sum: { totalPrice: 4000, adminCommission: 450 } }),
+      aggregate: jest.fn().mockResolvedValue({
+        _count: 3,
+        _sum: { totalPrice: 4000, adminCommission: 450 },
+      }),
     },
     partnerProfile: {
       aggregate: jest
@@ -32,8 +51,30 @@ function build() {
         .mockResolvedValueOnce({ _count: 2, _sum: { walletBalance: -1300 } })
         .mockResolvedValueOnce({ _count: 1, _sum: { walletBalance: 2500 } }),
       findMany: jest.fn().mockResolvedValue([
-        { id: 'p1', companyName: 'Cool Fix', commissionRate: 30, walletBalance: 2500, user: { id: 'u1', name: 'Rahim', username: null, mobileNumber: '01711111111' } },
-        { id: 'p2', companyName: null, commissionRate: 10, walletBalance: -100, user: { id: 'u2', name: 'Karim', username: null, mobileNumber: '01722222222' } },
+        {
+          id: 'p1',
+          companyName: 'Cool Fix',
+          commissionRate: 30,
+          walletBalance: 2500,
+          user: {
+            id: 'u1',
+            name: 'Rahim',
+            username: null,
+            mobileNumber: '01711111111',
+          },
+        },
+        {
+          id: 'p2',
+          companyName: null,
+          commissionRate: 10,
+          walletBalance: -100,
+          user: {
+            id: 'u2',
+            name: 'Karim',
+            username: null,
+            mobileNumber: '01722222222',
+          },
+        },
       ]),
     },
     withdrawalRequest: {
@@ -42,7 +83,13 @@ function build() {
         { status: 'PAID', _count: 4, _sum: { amount: 8000 } },
       ]),
     },
-    orderExpenseClaim: { findMany: jest.fn().mockResolvedValue([{ approvedTotal: 2000, commissionBefore: 1500, commissionAfter: 900 }]) },
+    orderExpenseClaim: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          { approvedTotal: 2000, commissionBefore: 1500, commissionAfter: 900 },
+        ]),
+    },
   };
   return new AdminEarningsService(prisma as never);
 }
@@ -83,13 +130,33 @@ describe('AdminEarningsService', () => {
 
   it('lists the last six months oldest first', async () => {
     const { monthly } = await build().report(NOW);
-    expect(monthly.map((row) => row.month)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11']);
-    expect(monthly[5]).toEqual({ month: '2026-11', orders: 2, billed: 6000, commission: 1000 });
+    expect(monthly.map((row) => row.month)).toEqual([
+      '2026-06',
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+    ]);
+    expect(monthly[5]).toEqual({
+      month: '2026-11',
+      orders: 2,
+      billed: 6000,
+      commission: 1000,
+    });
   });
 
   it('breaks the commission down per partner, highest first', async () => {
     const { partners } = await build().report(NOW);
     expect(partners.map((row) => row.name)).toEqual(['Cool Fix', 'Karim']);
-    expect(partners[0]).toMatchObject({ userId: 'u1', orders: 2, billed: 7000, commission: 1500, thisMonth: 900, commissionRate: 30, walletBalance: 2500 });
+    expect(partners[0]).toMatchObject({
+      userId: 'u1',
+      orders: 2,
+      billed: 7000,
+      commission: 1500,
+      thisMonth: 900,
+      commissionRate: 30,
+      walletBalance: 2500,
+    });
   });
 });

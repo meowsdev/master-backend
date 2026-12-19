@@ -62,7 +62,8 @@ export class SendMessageDto {
 
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'The order tab this message belongs to. Omit for the General Chat tab.',
+    description:
+      'The order tab this message belongs to. Omit for the General Chat tab.',
   })
   @IsUUID()
   @IsOptional()

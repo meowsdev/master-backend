@@ -86,8 +86,10 @@ export class ChatReadService {
       });
       // A pending order's partner is only a stand-in (an Unassigned hold order chats before anyone has it): not told.
       const hasRealPartner = order?.orderStatus !== OrderStatus.PENDING;
-      if (hasRealPartner && order?.partner?.userId) ids.add(order.partner.userId);
-      if (hasRealPartner && order?.specialist?.userId) ids.add(order.specialist.userId);
+      if (hasRealPartner && order?.partner?.userId)
+        ids.add(order.partner.userId);
+      if (hasRealPartner && order?.specialist?.userId)
+        ids.add(order.specialist.userId);
       for (const participant of session.participants) {
         if (isOrderStaff(participant.user?.role)) ids.add(participant.userId);
       }

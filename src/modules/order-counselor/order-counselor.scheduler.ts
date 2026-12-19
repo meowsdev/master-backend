@@ -7,7 +7,10 @@ import { OrderCounselorService } from './order-counselor.service';
 @Injectable()
 export class OrderCounselorScheduler {
   private readonly logger = new Logger(OrderCounselorScheduler.name);
-  private readonly tickSweep = createSweep(this.logger, 'Gave running order(s) a counselor');
+  private readonly tickSweep = createSweep(
+    this.logger,
+    'Gave running order(s) a counselor',
+  );
 
   constructor(private readonly counselors: OrderCounselorService) {}
 

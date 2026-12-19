@@ -37,7 +37,9 @@ function build(row: Record<string, unknown>) {
   const tx = {
     serviceRevision: { updateMany: jest.fn().mockResolvedValue({}) },
     order: {
-      update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...row, ...data })),
+      update: jest
+        .fn()
+        .mockImplementation(({ data }) => Promise.resolve({ ...row, ...data })),
     },
     partnerProfile: {
       findUnique: jest.fn().mockResolvedValue({ id: 'p1', walletBalance: 0 }),
@@ -111,7 +113,11 @@ describe('the refusal does not depend on who asks', () => {
   it('refuses an admin exactly as it refuses anyone else', async () => {
     const { service } = build(order({ dueAmount: 100, advancePaid: 0 }));
     await expect(
-      service.updateStatusForUser('o1', { orderStatus: 'COMPLETED' } as never, ADMIN),
+      service.updateStatusForUser(
+        'o1',
+        { orderStatus: 'COMPLETED' } as never,
+        ADMIN,
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });

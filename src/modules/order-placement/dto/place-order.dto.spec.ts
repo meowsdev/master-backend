@@ -16,8 +16,13 @@ import {
  */
 const PIPE = { whitelist: true, forbidNonWhitelisted: true } as const;
 
-const check = <T extends object>(cls: new () => T, payload: Record<string, unknown>) => {
-  const dto = plainToInstance(cls, payload, { enableImplicitConversion: false });
+const check = <T extends object>(
+  cls: new () => T,
+  payload: Record<string, unknown>,
+) => {
+  const dto = plainToInstance(cls, payload, {
+    enableImplicitConversion: false,
+  });
   return validateSync(dto as object, PIPE);
 };
 
@@ -67,20 +72,26 @@ describe('order placement request contract', () => {
 
   it('accepts the smallest valid single-service order', () => {
     expect(
-      fieldsOf(check(PlaceOrderDto, { serviceId: placeOrder.serviceId, scheduledDate: '2027-01-20' })),
+      fieldsOf(
+        check(PlaceOrderDto, {
+          serviceId: placeOrder.serviceId,
+          scheduledDate: '2027-01-20',
+        }),
+      ),
     ).toEqual([]);
   });
 
   it('still refuses an unknown property', () => {
-    expect(fieldsOf(check(PlaceOrderDto, { ...placeOrder, sneaky: 1 }))).toEqual(['sneaky']);
+    expect(
+      fieldsOf(check(PlaceOrderDto, { ...placeOrder, sneaky: 1 })),
+    ).toEqual(['sneaky']);
   });
 
   it('still refuses a missing serviceId and a badly shaped date', () => {
     const { serviceId: _drop, ...rest } = placeOrder;
-    expect(fieldsOf(check(PlaceOrderDto, { ...rest, scheduledDate: '20-01-2027' }))).toEqual([
-      'scheduledDate',
-      'serviceId',
-    ]);
+    expect(
+      fieldsOf(check(PlaceOrderDto, { ...rest, scheduledDate: '20-01-2027' })),
+    ).toEqual(['scheduledDate', 'serviceId']);
   });
 
   it('still checks every place field it used to', () => {
@@ -110,9 +121,16 @@ describe('order placement request contract', () => {
 
   it('keeps the admin order on top of the same fields', () => {
     expect(
-      fieldsOf(check(AdminPlaceOrderDto, { ...placeOrder, clientPhone: '+8801712345678' })),
+      fieldsOf(
+        check(AdminPlaceOrderDto, {
+          ...placeOrder,
+          clientPhone: '+8801712345678',
+        }),
+      ),
     ).toEqual([]);
-    expect(fieldsOf(check(AdminPlaceOrderDto, placeOrder))).toEqual(['clientPhone']);
+    expect(fieldsOf(check(AdminPlaceOrderDto, placeOrder))).toEqual([
+      'clientPhone',
+    ]);
   });
 
   it('accepts a full valid quotation order', () => {
@@ -120,22 +138,38 @@ describe('order placement request contract', () => {
   });
 
   it('refuses a quotation with no price lines, and one with a bad line', () => {
-    expect(fieldsOf(check(QuotationOrderDto, { ...quotationOrder, items: [] }))).toEqual(['items']);
     expect(
-      fieldsOf(check(QuotationOrderDto, { ...quotationOrder, items: [{ label: 'x', amount: 0 }] })),
+      fieldsOf(check(QuotationOrderDto, { ...quotationOrder, items: [] })),
+    ).toEqual(['items']);
+    expect(
+      fieldsOf(
+        check(QuotationOrderDto, {
+          ...quotationOrder,
+          items: [{ label: 'x', amount: 0 }],
+        }),
+      ),
     ).toEqual(['items']);
   });
 
   it('keeps price and the unassigned fields out of a quotation', () => {
-    expect(fieldsOf(check(QuotationOrderDto, { ...quotationOrder, price: 2500 }))).toEqual(['price']);
     expect(
-      fieldsOf(check(QuotationOrderDto, { ...quotationOrder, unassignedStatus: 'HOLD' })),
+      fieldsOf(check(QuotationOrderDto, { ...quotationOrder, price: 2500 })),
+    ).toEqual(['price']);
+    expect(
+      fieldsOf(
+        check(QuotationOrderDto, {
+          ...quotationOrder,
+          unassignedStatus: 'HOLD',
+        }),
+      ),
     ).toEqual(['unassignedStatus']);
   });
 
   it('keeps the quotation note bounded', () => {
     expect(
-      fieldsOf(check(QuotationOrderDto, { ...quotationOrder, note: 'x'.repeat(501) })),
+      fieldsOf(
+        check(QuotationOrderDto, { ...quotationOrder, note: 'x'.repeat(501) }),
+      ),
     ).toEqual(['note']);
   });
 });

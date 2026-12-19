@@ -18,7 +18,10 @@ import {
 
 /** Admin creates a specialist account (a specialist never signs themselves up). */
 export class AdminCreateSpecialistDto {
-  @ApiProperty({ example: '+8801700000000', description: 'Specialist phone number with country code' })
+  @ApiProperty({
+    example: '+8801700000000',
+    description: 'Specialist phone number with country code',
+  })
   @IsString()
   @IsPhoneNumber()
   mobileNumber!: string;
@@ -73,7 +76,10 @@ export class AdminCreateSpecialistDto {
 
 /** A partner adds a specialist to their own team. The agency is always the partner themselves. */
 export class PartnerAddSpecialistDto {
-  @ApiProperty({ example: '+8801700000000', description: 'Specialist phone number with country code' })
+  @ApiProperty({
+    example: '+8801700000000',
+    description: 'Specialist phone number with country code',
+  })
   @IsString()
   @IsPhoneNumber()
   mobileNumber!: string;

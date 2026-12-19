@@ -704,7 +704,6 @@ describe('completion notifications', () => {
     expect(noticeOf(notifier)[0].text).toBe('Revision work finished');
   });
 
-
   /*
    * A client who paid the whole bill in advance leaves ৳0 due. Before this, Work Complete still parked the
    * order in "waiting for the client to pay online": a ৳0 payment card nobody could send, so the order
@@ -737,8 +736,8 @@ describe('completion notifications', () => {
       const { service, tx } = build({
         ...prepaid,
         paymentMode: 'ONLINE',
-      confirmationStatus: 'PENDING',
-      paymentCreatedAt: new Date(),
+        confirmationStatus: 'PENDING',
+        paymentCreatedAt: new Date(),
       });
       await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).toHaveBeenCalledWith(
@@ -765,8 +764,7 @@ describe('completion notifications', () => {
         PARTNER,
       );
       const log = prisma.orderStatusLog.create.mock.calls[0]?.[0] as
-        | { data: { reason: string } }
-        | undefined;
+        { data: { reason: string } } | undefined;
       expect(log?.data.reason).toBe('The fan has been fixed');
     });
   });
@@ -774,7 +772,10 @@ describe('completion notifications', () => {
   /* The money still due must keep the old behaviour exactly: the order waits for the client. */
   describe('an order with money still due', () => {
     it('still waits for the client to pay online', async () => {
-      const { service, tx, prisma } = build({ dueAmount: 1, advancePaid: 2899 });
+      const { service, tx, prisma } = build({
+        dueAmount: 1,
+        advancePaid: 2899,
+      });
       await service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER);
       expect(tx.order.update).not.toHaveBeenCalled();
       expect(prisma.order.update).toHaveBeenCalledWith(
@@ -788,8 +789,8 @@ describe('completion notifications', () => {
       const { service } = build({
         dueAmount: 2900,
         paymentMode: 'ONLINE',
-      confirmationStatus: 'PENDING',
-      paymentCreatedAt: new Date(),
+        confirmationStatus: 'PENDING',
+        paymentCreatedAt: new Date(),
       });
       await expect(
         service.complete('order-1', { paymentMode: 'ONLINE' }, PARTNER),
@@ -841,17 +842,25 @@ describe('an order completed while money was still due', () => {
 
   it('pays the partner without taking the commission a second time', async () => {
     const { service, tx, wallet } = build(stuck);
-    await service.payOnline('order-1', { method: 'BKASH', tipAmount: 101 }, CLIENT);
+    await service.payOnline(
+      'order-1',
+      { method: 'BKASH', tipAmount: 101 },
+      CLIENT,
+    );
     // Bill 2500 + tip 101 reaches the partner, clearing like any other online credit.
     expect(tx.walletCredit.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ amount: 2601 }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ amount: 2601 }),
+      }),
     );
     // The whole 2601 lands and nothing leaves: the ৳2,000 commission and the completed count were both
     // taken when the status box completed the order. A second commission would make this 1601.
     expect(wallet.balance).toBe(1000 + 2601);
     expect(tx.partnerProfile.update).not.toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ totalCompletedOrders: { increment: 1 } }),
+        data: expect.objectContaining({
+          totalCompletedOrders: { increment: 1 },
+        }),
       }),
     );
   });

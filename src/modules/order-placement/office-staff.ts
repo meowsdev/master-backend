@@ -7,6 +7,8 @@ import { isOrderStaff } from '../auth/role-policy';
  */
 export function assertNotOfficeStaff(user: { role: string }) {
   if (isOrderStaff(user.role)) {
-    throw new ForbiddenException("Office staff can't order for themselves: book it for the client with their phone number");
+    throw new ForbiddenException(
+      "Office staff can't order for themselves: book it for the client with their phone number",
+    );
   }
 }

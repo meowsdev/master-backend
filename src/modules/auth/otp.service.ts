@@ -23,7 +23,11 @@ export interface OtpSendResult {
 }
 
 /** What an OTP row looks like once its code is gone: no hash, no expiry, no attempts. */
-export const CLEARED_CODE = { codeHash: null, expiresAt: null, attempts: 0 } as const;
+export const CLEARED_CODE = {
+  codeHash: null,
+  expiresAt: null,
+  attempts: 0,
+} as const;
 
 type VerifyOutcome = 'OK' | 'EXPIRED' | 'INVALID' | 'TOO_MANY_ATTEMPTS';
 
@@ -168,7 +172,9 @@ export class OtpService implements OnModuleInit {
         const isExhausted = attempts >= config.maxVerifyAttempts;
         await tx.otpRequest.update({
           where: { phoneNumber },
-          data: isExhausted ? { ...CLEARED_CODE, consumedAt: now } : { attempts, consumedAt: null },
+          data: isExhausted
+            ? { ...CLEARED_CODE, consumedAt: now }
+            : { attempts, consumedAt: null },
         });
         return isExhausted
           ? { outcome: 'TOO_MANY_ATTEMPTS', attemptsLeft: 0 }

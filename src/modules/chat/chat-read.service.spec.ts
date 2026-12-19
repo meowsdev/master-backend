@@ -49,8 +49,14 @@ describe('ChatReadService.members', () => {
   });
 
   it("a pending order's stand-in partner and specialist are never told (an Unassigned hold order chats before anyone has it)", async () => {
-    const { service, prisma } = build([{ userId: 'counselor-1', role: 'COUNSELOR' }]);
-    prisma.order.findUnique.mockResolvedValue({ orderStatus: 'PENDING', partner: { userId: 'partner' }, specialist: { userId: 'specialist' } } as never);
+    const { service, prisma } = build([
+      { userId: 'counselor-1', role: 'COUNSELOR' },
+    ]);
+    prisma.order.findUnique.mockResolvedValue({
+      orderStatus: 'PENDING',
+      partner: { userId: 'partner' },
+      specialist: { userId: 'specialist' },
+    });
     const members = await service.members('s1', 'o1');
     expect(members.sort()).toEqual(['client', 'counselor-1']);
   });

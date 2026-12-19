@@ -7,7 +7,13 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { UserRole, OrderStatus, OrderCreator, Prisma, ServiceKind } from '@prisma/client';
+import {
+  UserRole,
+  OrderStatus,
+  OrderCreator,
+  Prisma,
+  ServiceKind,
+} from '@prisma/client';
 import type { OrderStatusRequest } from '@prisma/client';
 import { changeWalletBalance } from '../partner-wallet/wallet-ledger';
 import {
@@ -408,7 +414,10 @@ export class OrdersService {
    * The role comes from the signed-in account only. A number has exactly one role, so the old `x-active-role`
    * header added nothing but a hole: anyone could send PARTNER and have a partner profile made for them.
    */
-  async findAllForUser(user: { id: string; role: UserRole }, page?: PageQueryDto) {
+  async findAllForUser(
+    user: { id: string; role: UserRole },
+    page?: PageQueryDto,
+  ) {
     const orders = await this.listForUser(user, page);
     return this.withLastActivity(orders);
   }
@@ -452,7 +461,10 @@ export class OrdersService {
     }));
   }
 
-  private async listForUser(user: { id: string; role: UserRole }, page?: PageQueryDto) {
+  private async listForUser(
+    user: { id: string; role: UserRole },
+    page?: PageQueryDto,
+  ) {
     // Nothing sent and ORDER_LIST_MAX unset => `{}`, so every query below is byte-identical to before.
     const paging = pageArgs(page, 'ORDER_LIST_MAX');
     const effectiveRole = user.role;
@@ -977,9 +989,7 @@ export class OrdersService {
         );
       return null;
     }
-    const paidAmount = data.clientPaid
-      ? Number(data.clientPaidAmount ?? 0)
-      : 0;
+    const paidAmount = data.clientPaid ? Number(data.clientPaidAmount ?? 0) : 0;
     if (data.clientPaid && !(paidAmount > 0))
       throw new BadRequestException('Write how much the client paid');
     // Costs only lower the commission on money paid; with nothing paid there is nothing to take them from.
@@ -1063,10 +1073,7 @@ export class OrdersService {
           where: { userId: user.id },
           select: { id: true },
         });
-        if (
-          partner &&
-          (await this.reassignment.hasLiveOffer(id, partner.id))
-        ) {
+        if (partner && (await this.reassignment.hasLiveOffer(id, partner.id))) {
           await this.reassignment.acceptOffer(id, user);
           return this.findOne(id);
         }

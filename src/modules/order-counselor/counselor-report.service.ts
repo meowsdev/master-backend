@@ -6,7 +6,11 @@ import {
 import { OrderStatus, Prisma, ReviewSide, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { approvedCostsByOrder } from '../partner-wallet/partner-income';
-import { DHAKA_OFFSET_MS, dhakaMonth, dhakaMonthRange } from '../../common/time';
+import {
+  DHAKA_OFFSET_MS,
+  dhakaMonth,
+  dhakaMonthRange,
+} from '../../common/time';
 
 /** A published review of this many stars or more is positive; this many or fewer is negative; between is neutral. */
 const POSITIVE_MIN_STARS = 4;
@@ -170,8 +174,7 @@ export class CounselorReportService {
           order.bookingDetail?.customServiceName ??
           order.service.category?.name ??
           order.service.name,
-        clientName:
-          order.client.user.name ?? order.client.user.mobileNumber,
+        clientName: order.client.user.name ?? order.client.user.mobileNumber,
         state,
         createdAt: order.createdAt,
         doneAt: isCancelled ? order.cancelSettledAt : order.completedAt,

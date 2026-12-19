@@ -7,8 +7,7 @@ import {
 import { ORDER_PARTY_SELECT } from '../../common/order-party';
 
 /** Who on an order can be told. */
-export type OrderRecipient =
-  'CLIENT' | 'PARTNER' | 'SPECIALIST' | 'COUNSELOR';
+export type OrderRecipient = 'CLIENT' | 'PARTNER' | 'SPECIALIST' | 'COUNSELOR';
 
 /** Everyone on the order (the counselor included). */
 export const ORDER_EVERYONE: OrderRecipient[] = [

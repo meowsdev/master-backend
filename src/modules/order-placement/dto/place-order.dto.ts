@@ -81,17 +81,24 @@ export class QuoteOrderDto {
  * moved one step in, to the service (`resolvePlace`), where the order's kind is known.
  */
 export class OrderPlaceFieldsDto {
-  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
+  @ApiPropertyOptional({
+    description: 'Home & Field: required. Digital: left out',
+  })
   @IsOptional()
   @IsInt()
   districtId?: number;
 
-  @ApiPropertyOptional({ description: 'Home & Field: required. Digital: left out' })
+  @ApiPropertyOptional({
+    description: 'Home & Field: required. Digital: left out',
+  })
   @IsOptional()
   @IsInt()
   upazilaId?: number;
 
-  @ApiPropertyOptional({ maxLength: 300, description: 'Home & Field: required. Digital: left out' })
+  @ApiPropertyOptional({
+    maxLength: 300,
+    description: 'Home & Field: required. Digital: left out',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(300)
@@ -148,8 +155,7 @@ export class ClientLookupQueryDto {
 export class AdminPlaceOrderDto extends PlaceOrderDto {
   @ApiProperty({
     example: '+8801712345678',
-    description:
-      'The client; created as a client account if the number is new',
+    description: 'The client; created as a client account if the number is new',
   })
   @IsPhoneNumber()
   clientPhone!: string;
@@ -176,8 +182,7 @@ export const MAX_ORDER_DURATION_MIN = 24 * 60;
 export class AdminCustomOrderDto {
   @ApiProperty({
     example: '+8801712345678',
-    description:
-      'The client; created as a client account if the number is new',
+    description: 'The client; created as a client account if the number is new',
   })
   @IsPhoneNumber()
   clientPhone!: string;
@@ -224,19 +229,34 @@ export class AdminCustomOrderDto {
   @IsIn(UNASSIGNED_STATUSES)
   unassignedStatus?: UnassignedStatus;
 
-  @ApiPropertyOptional({ maxLength: 300, description: 'Why it is held or cancelled (needed for CANCELLED)' })
-  @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'CANCELLED' || dto.unassignedReason !== undefined)
+  @ApiPropertyOptional({
+    maxLength: 300,
+    description: 'Why it is held or cancelled (needed for CANCELLED)',
+  })
+  @ValidateIf(
+    (dto: AdminCustomOrderDto) =>
+      dto.unassignedStatus === 'CANCELLED' ||
+      dto.unassignedReason !== undefined,
+  )
   @IsString()
   @MinLength(3)
   @MaxLength(300)
   unassignedReason?: string;
 
-  @ApiPropertyOptional({ example: '2026-12-10', description: 'HOLD: the day the counselor follows up with the client' })
+  @ApiPropertyOptional({
+    example: '2026-12-10',
+    description: 'HOLD: the day the counselor follows up with the client',
+  })
   @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'HOLD')
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'followUpDate must be YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'followUpDate must be YYYY-MM-DD',
+  })
   followUpDate?: string;
 
-  @ApiPropertyOptional({ example: '09:00 AM - 11:00 AM', description: 'HOLD: the follow-up time slot (it starts at the slot start)' })
+  @ApiPropertyOptional({
+    example: '09:00 AM - 11:00 AM',
+    description: 'HOLD: the follow-up time slot (it starts at the slot start)',
+  })
   @ValidateIf((dto: AdminCustomOrderDto) => dto.unassignedStatus === 'HOLD')
   @IsString()
   followUpSlot?: string;
@@ -384,8 +404,7 @@ export class ClientCustomOrderDto extends OrderPlaceFieldsDto {
 export class AdminPlaceCartOrderDto extends PlaceCartOrderDto {
   @ApiProperty({
     example: '+8801712345678',
-    description:
-      'The client; created as a client account if the number is new',
+    description: 'The client; created as a client account if the number is new',
   })
   @IsPhoneNumber()
   clientPhone!: string;

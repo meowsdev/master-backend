@@ -53,7 +53,9 @@ export class RedisIoAdapter extends IoAdapter {
 
   /** Closes both clients, so a shutdown does not leave two connections behind. */
   async close(): Promise<void> {
-    await Promise.all(this.clients.map((client) => client.quit().catch(() => undefined)));
+    await Promise.all(
+      this.clients.map((client) => client.quit().catch(() => undefined)),
+    );
     this.clients = [];
   }
 }

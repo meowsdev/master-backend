@@ -25,10 +25,7 @@ import {
   partnerCommissionPercent,
 } from '../orders/orders.helpers';
 import type { UserEventPublisher } from './user-events';
-import {
-  PartnerRankingService,
-  offerSeconds,
-} from './partner-ranking.service';
+import { PartnerRankingService, offerSeconds } from './partner-ranking.service';
 import { RankingWeights, dispatchScore, rankPartners } from './ranking-rules';
 import { kycAllowsOrdersWhere } from '../partner-kyc/kyc-rules';
 import { acceptanceStamp } from '../orders/order-view';
@@ -285,9 +282,7 @@ export class OrderDispatchService {
               : UserRole.PARTNER,
           status: 'ACTIVE',
           isRestricted: false,
-          ...(order.clientUserId
-            ? { id: { not: order.clientUserId } }
-            : {}),
+          ...(order.clientUserId ? { id: { not: order.clientUserId } } : {}),
           ...skillFilter,
         },
       },
@@ -334,9 +329,7 @@ export class OrderDispatchService {
           role: UserRole.PARTNER,
           status: 'ACTIVE',
           isRestricted: false,
-          ...(order.clientUserId
-            ? { id: { not: order.clientUserId } }
-            : {}),
+          ...(order.clientUserId ? { id: { not: order.clientUserId } } : {}),
           ...skillFilter,
         },
       },
@@ -563,9 +556,7 @@ export class OrderDispatchService {
       // An offer row is one per partner and order: one asked in an earlier round gets theirs renewed. createdAt is
       // when this offer was made (the round check above reads it).
       const hasRow = new Set(order.offers.map((offer) => offer.partnerId));
-      const renewed = partnerIds.filter((partnerId) =>
-        hasRow.has(partnerId),
-      );
+      const renewed = partnerIds.filter((partnerId) => hasRow.has(partnerId));
       const fresh = partnerIds.filter((partnerId) => !hasRow.has(partnerId));
       if (fresh.length > 0)
         await tx.orderOffer.createMany({
@@ -625,7 +616,10 @@ export class OrderDispatchService {
       void this.notifier?.notifyUsers(
         orderId,
         partners.map(({ userId }) => userId),
-        { text: 'New order offer', body: 'Accept it before the time runs out.' },
+        {
+          text: 'New order offer',
+          body: 'Accept it before the time runs out.',
+        },
       );
       for (const { userId } of partners) {
         this.events.publishToUser(userId, 'orderOffer', {

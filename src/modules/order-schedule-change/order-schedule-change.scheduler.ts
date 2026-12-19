@@ -7,7 +7,10 @@ import { OrderScheduleChangeService } from './order-schedule-change.service';
 @Injectable()
 export class OrderScheduleChangeScheduler {
   private readonly logger = new Logger(OrderScheduleChangeScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Auto-approved unanswered schedule change(s)');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Auto-approved unanswered schedule change(s)',
+  );
 
   constructor(private readonly schedule: OrderScheduleChangeService) {}
 

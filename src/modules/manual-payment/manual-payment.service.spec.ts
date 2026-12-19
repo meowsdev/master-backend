@@ -231,18 +231,44 @@ describe('payment receipts', () => {
     build({
       manualPayment: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'mp1', amount: 4500, tipAmount: 100, transactionId: 'CL7A4B2XYZ', reviewedAt, reviewedById: 'staff-1' },
+          {
+            id: 'mp1',
+            amount: 4500,
+            tipAmount: 100,
+            transactionId: 'CL7A4B2XYZ',
+            reviewedAt,
+            reviewedById: 'staff-1',
+          },
         ]),
       },
       orderStatusRequest: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'sr1', toStatus: 'COMPLETED', billAmount: 2000, tipAmount: 0, clientPaidAmount: 2000, decidedById: 'staff-2', decidedByName: 'old name', decidedAt },
+          {
+            id: 'sr1',
+            toStatus: 'COMPLETED',
+            billAmount: 2000,
+            tipAmount: 0,
+            clientPaidAmount: 2000,
+            decidedById: 'staff-2',
+            decidedByName: 'old name',
+            decidedAt,
+          },
         ]),
       },
       user: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'staff-1', name: 'Counselor Karim', mobileNumber: '01711111111', role: 'COUNSELOR' },
-          { id: 'staff-2', name: 'Admin Rahim', mobileNumber: '01722222222', role: 'ADMIN' },
+          {
+            id: 'staff-1',
+            name: 'Counselor Karim',
+            mobileNumber: '01711111111',
+            role: 'COUNSELOR',
+          },
+          {
+            id: 'staff-2',
+            name: 'Admin Rahim',
+            mobileNumber: '01722222222',
+            role: 'ADMIN',
+          },
         ]),
       },
     });
@@ -254,7 +280,11 @@ describe('payment receipts', () => {
     expect(rows[0]).toMatchObject({
       method: 'ONLINE',
       amount: 4500,
-      confirmedBy: { name: 'Counselor Karim', phone: '01711111111', role: 'COUNSELOR' },
+      confirmedBy: {
+        name: 'Counselor Karim',
+        phone: '01711111111',
+        role: 'COUNSELOR',
+      },
     });
     expect(rows[1]).toMatchObject({
       method: 'CASH',
@@ -265,7 +295,11 @@ describe('payment receipts', () => {
 
   it('is refused to the client and to the partner', async () => {
     const { service } = withRows();
-    await expect(service.receipts('order-1', CLIENT)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.receipts('order-1', { id: 'p1', role: 'PARTNER' as never })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.receipts('order-1', CLIENT)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      service.receipts('order-1', { id: 'p1', role: 'PARTNER' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

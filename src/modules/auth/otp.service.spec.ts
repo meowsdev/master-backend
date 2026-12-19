@@ -260,7 +260,8 @@ describe('OtpService', () => {
     it('removes the code when the attempts run out', async () => {
       const { service, rows } = build();
       await service.send(PHONE);
-      for (let i = 0; i < 5; i++) await verifyCode(service.verify(PHONE, '000000'));
+      for (let i = 0; i < 5; i++)
+        await verifyCode(service.verify(PHONE, '000000'));
       expect(rows.get(PHONE)!.codeHash).toBeNull();
     });
 

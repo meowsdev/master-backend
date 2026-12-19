@@ -3,7 +3,12 @@ import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { IsEnum, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
 
 export class UpdateOrderStatusDto {
-  @ApiPropertyOptional({ enum: OrderStatus, example: OrderStatus.IN_PROGRESS, description: 'ACCEPTED is read as IN_PROGRESS; DISPUTED is refused (hold the order instead)' })
+  @ApiPropertyOptional({
+    enum: OrderStatus,
+    example: OrderStatus.IN_PROGRESS,
+    description:
+      'ACCEPTED is read as IN_PROGRESS; DISPUTED is refused (hold the order instead)',
+  })
   @IsOptional()
   @IsEnum(OrderStatus)
   orderStatus?: OrderStatus;

@@ -85,7 +85,9 @@ export class WelcomeBannerService {
       });
     }
     if (!file?.buffer?.length)
-      throw new BadRequestException('Choose an image, a video or an audio file.');
+      throw new BadRequestException(
+        'Choose an image, a video or an audio file.',
+      );
     const media = detectWelcomeMedia(file.buffer, file.mimetype);
     if (!media)
       throw new BadRequestException(

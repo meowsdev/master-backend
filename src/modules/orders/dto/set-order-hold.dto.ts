@@ -7,7 +7,10 @@ export class SetOrderHoldDto {
   @IsBoolean()
   onHold!: boolean;
 
-  @ApiPropertyOptional({ example: 'The parts are delayed', description: 'Required when holding' })
+  @ApiPropertyOptional({
+    example: 'The parts are delayed',
+    description: 'Required when holding',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(300)

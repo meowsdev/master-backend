@@ -106,7 +106,10 @@ export class SpecialistProfileService {
           partnerAgencyId: data.partnerAgencyId,
           invitedAt: new Date(),
         },
-        include: { user: { select: SPECIALIST_USER_SELECT }, partnerAgency: true },
+        include: {
+          user: { select: SPECIALIST_USER_SELECT },
+          partnerAgency: true,
+        },
       });
     });
   }
@@ -119,10 +122,14 @@ export class SpecialistProfileService {
     const hasDistrict = data.districtId !== undefined;
     const hasUpazila = data.upazilaId !== undefined;
     if (hasDistrict !== hasUpazila)
-      throw new BadRequestException('Send the district and the upazila together');
+      throw new BadRequestException(
+        'Send the district and the upazila together',
+      );
     if (!hasDistrict) return undefined;
     if (!this.locations.isValidLocation(data.districtId!, data.upazilaId!))
-      throw new BadRequestException('The upazila does not belong to the district');
+      throw new BadRequestException(
+        'The upazila does not belong to the district',
+      );
     return { districtId: data.districtId!, upazilaId: data.upazilaId! };
   }
 
@@ -135,8 +142,26 @@ export class SpecialistProfileService {
       select: {
         id: true,
         createdAt: true,
-        user: { select: { name: true, username: true, profilePhoto: true, mobileNumber: true, status: true } },
-        _count: { select: { orders: { where: { orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } } } } },
+        user: {
+          select: {
+            name: true,
+            username: true,
+            profilePhoto: true,
+            mobileNumber: true,
+            status: true,
+          },
+        },
+        _count: {
+          select: {
+            orders: {
+              where: {
+                orderStatus: {
+                  in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS],
+                },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -160,12 +185,19 @@ export class SpecialistProfileService {
   async addToMyTeam(partnerUserId: string, data: PartnerAddSpecialistDto) {
     const partner = await this.loadPartner(partnerUserId);
     // A company employee ("Permanent") works alone (owner, 2026-12-09).
-    if (partner.isCompanyEmployee) throw new ForbiddenException('A permanent (company) partner cannot have specialists');
+    if (partner.isCompanyEmployee)
+      throw new ForbiddenException(
+        'A permanent (company) partner cannot have specialists',
+      );
     const name = data.name.trim();
 
     const existingUser = await this.prisma.user.findFirst({
       where: { mobileNumber: { in: phoneLookupVariants(data.mobileNumber) } },
-      select: { id: true, role: true, specialistProfile: { select: { id: true, partnerAgencyId: true } } },
+      select: {
+        id: true,
+        role: true,
+        specialistProfile: { select: { id: true, partnerAgencyId: true } },
+      },
     });
 
     if (existingUser && existingUser.role !== UserRole.SPECIALIST) {
@@ -179,12 +211,17 @@ export class SpecialistProfileService {
       throw new ConflictException('This specialist is already in your team');
     }
     if (specialistProfile?.partnerAgencyId) {
-      throw new ConflictException('This specialist already works for another partner. Ask support to move them.');
+      throw new ConflictException(
+        'This specialist already works for another partner. Ask support to move them.',
+      );
     }
 
     const created = await this.prisma.$transaction(async (tx) => {
       if (specialistProfile) {
-        return tx.specialistProfile.update({ where: { id: specialistProfile.id }, data: { partnerAgencyId: partner.id, invitedAt: new Date() } });
+        return tx.specialistProfile.update({
+          where: { id: specialistProfile.id },
+          data: { partnerAgencyId: partner.id, invitedAt: new Date() },
+        });
       }
 
       const user =
@@ -201,7 +238,11 @@ export class SpecialistProfileService {
         }));
 
       return tx.specialistProfile.create({
-        data: { userId: user.id, partnerAgencyId: partner.id, invitedAt: new Date() },
+        data: {
+          userId: user.id,
+          partnerAgencyId: partner.id,
+          invitedAt: new Date(),
+        },
       });
     });
 
@@ -215,22 +256,37 @@ export class SpecialistProfileService {
    */
   async removeFromMyTeam(partnerUserId: string, specialistProfileId: string) {
     const partner = await this.loadPartner(partnerUserId);
-    const specialist = await this.prisma.specialistProfile.findUnique({ where: { id: specialistProfileId }, select: { id: true, partnerAgencyId: true } });
-    if (!specialist || specialist.partnerAgencyId !== partner.id) throw new NotFoundException('This specialist is not in your team');
+    const specialist = await this.prisma.specialistProfile.findUnique({
+      where: { id: specialistProfileId },
+      select: { id: true, partnerAgencyId: true },
+    });
+    if (!specialist || specialist.partnerAgencyId !== partner.id)
+      throw new NotFoundException('This specialist is not in your team');
 
     const activeJobs = await this.prisma.order.count({
-      where: { specialistId: specialist.id, orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } },
+      where: {
+        specialistId: specialist.id,
+        orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] },
+      },
     });
     if (activeJobs > 0) {
-      throw new ConflictException(`This specialist has ${activeJobs} running job(s). Assign those jobs to someone else or finish them first.`);
+      throw new ConflictException(
+        `This specialist has ${activeJobs} running job(s). Assign those jobs to someone else or finish them first.`,
+      );
     }
 
-    await this.prisma.specialistProfile.update({ where: { id: specialist.id }, data: { partnerAgencyId: null } });
+    await this.prisma.specialistProfile.update({
+      where: { id: specialist.id },
+      data: { partnerAgencyId: null },
+    });
     return { id: specialist.id, removed: true };
   }
 
   private async loadPartner(partnerUserId: string) {
-    const partner = await this.prisma.partnerProfile.findUnique({ where: { userId: partnerUserId }, select: { id: true, isCompanyEmployee: true } });
+    const partner = await this.prisma.partnerProfile.findUnique({
+      where: { userId: partnerUserId },
+      select: { id: true, isCompanyEmployee: true },
+    });
     if (!partner) throw new NotFoundException('Partner profile not found');
     return partner;
   }
@@ -240,29 +296,56 @@ export class SpecialistProfileService {
     return this.prisma.specialistProfile.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
-        user: { select: { id: true, name: true, username: true, mobileNumber: true, status: true } },
-        partnerAgency: { select: { id: true, companyName: true, user: { select: { name: true, username: true } } } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            mobileNumber: true,
+            status: true,
+          },
+        },
+        partnerAgency: {
+          select: {
+            id: true,
+            companyName: true,
+            user: { select: { name: true, username: true } },
+          },
+        },
       },
     });
   }
 
   async assignAgency(profileId: string, partnerAgencyId: string | null) {
-    const current = await this.prisma.specialistProfile.findUnique({ where: { id: profileId }, select: { id: true, partnerAgencyId: true } });
+    const current = await this.prisma.specialistProfile.findUnique({
+      where: { id: profileId },
+      select: { id: true, partnerAgencyId: true },
+    });
     if (!current) throw new NotFoundException('Specialist profile not found');
     if (partnerAgencyId) await this.assertPartnerAgency(partnerAgencyId);
 
     // Moving a specialist in the middle of a job would leave that job with a specialist from another partner.
     if (current.partnerAgencyId !== partnerAgencyId) {
-      const activeJobs = await this.prisma.order.count({ where: { specialistId: profileId, orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] } } });
+      const activeJobs = await this.prisma.order.count({
+        where: {
+          specialistId: profileId,
+          orderStatus: { in: [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS] },
+        },
+      });
       if (activeJobs > 0) {
-        throw new ConflictException(`This specialist has ${activeJobs} active job(s). Move them after the jobs are finished.`);
+        throw new ConflictException(
+          `This specialist has ${activeJobs} active job(s). Move them after the jobs are finished.`,
+        );
       }
     }
 
     return this.prisma.specialistProfile.update({
       where: { id: profileId },
       data: { partnerAgencyId },
-      include: { user: { select: SPECIALIST_USER_SELECT }, partnerAgency: true },
+      include: {
+        user: { select: SPECIALIST_USER_SELECT },
+        partnerAgency: true,
+      },
     });
   }
 
@@ -282,7 +365,10 @@ export class SpecialistProfileService {
   async findOne(id: string) {
     const profile = await this.prisma.specialistProfile.findUnique({
       where: { id },
-      include: { user: { select: SPECIALIST_USER_SELECT }, partnerAgency: true },
+      include: {
+        user: { select: SPECIALIST_USER_SELECT },
+        partnerAgency: true,
+      },
     });
 
     if (!profile) throw new NotFoundException('Specialist profile not found');
@@ -317,11 +403,19 @@ export class SpecialistProfileService {
 
     const partner = await this.prisma.partnerProfile.findUnique({
       where: { id: partnerAgencyId },
-      select: { id: true, isCompanyEmployee: true, user: { select: { role: true } } },
+      select: {
+        id: true,
+        isCompanyEmployee: true,
+        user: { select: { role: true } },
+      },
     });
 
-    if (!partner || partner.user.role !== UserRole.PARTNER) throw new BadRequestException('Partner agency not found');
+    if (!partner || partner.user.role !== UserRole.PARTNER)
+      throw new BadRequestException('Partner agency not found');
     // A company employee ("Permanent") works alone (owner, 2026-12-09).
-    if (partner.isCompanyEmployee) throw new BadRequestException('A permanent (company) partner cannot have specialists');
+    if (partner.isCompanyEmployee)
+      throw new BadRequestException(
+        'A permanent (company) partner cannot have specialists',
+      );
   }
 }

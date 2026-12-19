@@ -7,7 +7,10 @@ import { OrderExtraChargeService } from './order-extra-charge.service';
 @Injectable()
 export class OrderExtraChargeScheduler {
   private readonly logger = new Logger(OrderExtraChargeScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Auto-approved extra charge(s)');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Auto-approved extra charge(s)',
+  );
 
   constructor(private readonly extraCharges: OrderExtraChargeService) {}
 

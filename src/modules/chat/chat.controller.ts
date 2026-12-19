@@ -60,12 +60,18 @@ export class ChatHistoryQueryDto {
   @Min(0)
   offset = 0;
 
-  @ApiPropertyOptional({ description: "'general' or an order id; omit for all tabs" })
+  @ApiPropertyOptional({
+    description: "'general' or an order id; omit for all tabs",
+  })
   @IsOptional()
   @IsString()
   orderId?: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Paging: only messages older than this message (offset is then ignored)' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Paging: only messages older than this message (offset is then ignored)',
+  })
   @IsOptional()
   @IsUUID()
   before?: string;
@@ -101,7 +107,9 @@ export class ChatController {
 
   /** The signed-in person's unread messages, per order tab (their own read marks; see ChatReadService). */
   @Get('unread')
-  @ApiOperation({ summary: 'Unread messages per order tab, for the signed-in user' })
+  @ApiOperation({
+    summary: 'Unread messages per order tab, for the signed-in user',
+  })
   unread(@Req() req: AuthenticatedRequest) {
     if (!this.reads) return { orders: {}, total: 0 };
     return this.reads.unread(req.user.id, req.user.role);
@@ -110,16 +118,26 @@ export class ChatController {
   /** The signed-in person has seen this tab up to now: its unread count drops to 0 for them only. */
   @Post('conversations/:conversationId/read-mark')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Mark one order tab as read up to now, for the signed-in user only' })
+  @ApiOperation({
+    summary:
+      'Mark one order tab as read up to now, for the signed-in user only',
+  })
   async markTabRead(
     @Req() req: AuthenticatedRequest,
     @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
     @Body() dto: ReadMarkDto,
   ) {
     await this.assertAccess(req.user.id, conversationId);
-    await this.reads?.markRead(req.user.id, conversationId, dto.orderId ?? null);
+    await this.reads?.markRead(
+      req.user.id,
+      conversationId,
+      dto.orderId ?? null,
+    );
     // Their other open tabs drop the badge too.
-    this.chatGateway.publishToUser(req.user.id, 'chatRead', { conversationId, orderId: dto.orderId ?? null });
+    this.chatGateway.publishToUser(req.user.id, 'chatRead', {
+      conversationId,
+      orderId: dto.orderId ?? null,
+    });
     return { ok: true };
   }
 
@@ -199,7 +217,8 @@ export class ChatController {
   @Post('conversations/:conversationId/participants')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Conversation participant/counselor adds or reactivates a partner/counselor',
+    summary:
+      'Conversation participant/counselor adds or reactivates a partner/counselor',
   })
   async addParticipant(
     @Req() req: AuthenticatedRequest,
@@ -213,7 +232,8 @@ export class ChatController {
   @Post('conversations/:conversationId/assign-partner')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Counselor/Admin/Owner assigns a verified partner to the chat and order',
+    summary:
+      'Counselor/Admin/Owner assigns a verified partner to the chat and order',
   })
   async assignPartner(
     @Req() req: AuthenticatedRequest,
@@ -286,7 +306,9 @@ export class ChatController {
   @Patch('conversations/:conversationId/read')
   @Post('conversations/:conversationId/read')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Mark all unread incoming messages as read in conversation' })
+  @ApiOperation({
+    summary: 'Mark all unread incoming messages as read in conversation',
+  })
   async markAsRead(
     @Req() req: AuthenticatedRequest,
     @Param('conversationId', new ParseUUIDPipe()) conversationId: string,

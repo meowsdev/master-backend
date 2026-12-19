@@ -4,7 +4,6 @@ import { DAY_MS } from '../../common/time';
 /** Service warranty: a completed order can be sent back for revision (re-touch / re-work) for this long. */
 export const REVISION_WINDOW_DAYS = 7;
 
-
 /** A revision the partner still has to finish. */
 export const OPEN_REVISION_STATUSES: readonly RevisionStatus[] = [
   RevisionStatus.REQUESTED,

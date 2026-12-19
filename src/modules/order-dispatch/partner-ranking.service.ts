@@ -192,9 +192,7 @@ export class PartnerRankingService {
     level: PartnerLevel;
     walletBalance: unknown;
   }) {
-    const since = new Date(
-      Date.now() - REVIEW_WINDOW_DAYS * DAY_MS,
-    );
+    const since = new Date(Date.now() - REVIEW_WINDOW_DAYS * DAY_MS);
     const [metrics, answered, reminders, activeOrders, reviewCount] =
       await Promise.all([
         this.leveling.metricsFor(partner),

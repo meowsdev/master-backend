@@ -12,7 +12,15 @@ import { OrderAutoApproveScheduler } from './order-auto-approve.scheduler';
 import { HoldFollowUpScheduler } from './hold-follow-up.scheduler';
 
 @Module({
-  imports: [PrismaModule, OrderDispatchModule, OrderExpenseClaimModule, OrderCompletionModule, AdminRequestsModule, OrderCounselorModule, NotificationsModule],
+  imports: [
+    PrismaModule,
+    OrderDispatchModule,
+    OrderExpenseClaimModule,
+    OrderCompletionModule,
+    AdminRequestsModule,
+    OrderCounselorModule,
+    NotificationsModule,
+  ],
   controllers: [OrdersController],
   providers: [OrdersService, OrderAutoApproveScheduler, HoldFollowUpScheduler],
   exports: [OrdersService],

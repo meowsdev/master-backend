@@ -1,5 +1,10 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { OrderStatus, PaymentStatus, ServiceKind, UserRole } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentStatus,
+  ServiceKind,
+  UserRole,
+} from '@prisma/client';
 import { OrderDeliveryService } from './order-delivery.service';
 import { assertDigitalCompletion } from '../order-completion/digital-completion';
 
@@ -36,14 +41,23 @@ function makeService(order: Record<string, unknown> | null) {
     serviceRevision: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     orderDelivery: {
       findMany: jest.fn().mockResolvedValue(rows),
-      create: jest.fn().mockImplementation(({ data }: { data: unknown }) => ({ id: 'new-1', ...(data as object) })),
+      create: jest.fn().mockImplementation(({ data }: { data: unknown }) => ({
+        id: 'new-1',
+        ...(data as object),
+      })),
     },
   };
-  const completion = { requestOnlinePaymentForDelivery: jest.fn().mockResolvedValue(undefined) };
+  const completion = {
+    requestOnlinePaymentForDelivery: jest.fn().mockResolvedValue(undefined),
+  };
   return {
     prisma,
     completion,
-    service: new OrderDeliveryService(prisma as never, { notifyOrder: jest.fn() } as never, completion as never),
+    service: new OrderDeliveryService(
+      prisma as never,
+      { notifyOrder: jest.fn() } as never,
+      completion as never,
+    ),
   };
 }
 
@@ -59,68 +73,130 @@ describe('OrderDeliveryService: the client waits for the payment', () => {
   });
 
   it('opens the link for the client once the order is paid', async () => {
-    const { service } = makeService(digitalOrder({ paymentStatus: PaymentStatus.PAID, dueAmount: 0, orderStatus: OrderStatus.COMPLETED }));
+    const { service } = makeService(
+      digitalOrder({
+        paymentStatus: PaymentStatus.PAID,
+        dueAmount: 0,
+        orderStatus: OrderStatus.COMPLETED,
+      }),
+    );
     const result = await service.list('order-1', CLIENT);
     expect(result.isLocked).toBe(false);
-    expect(result.items[0].link).toBe('https://drive.google.com/file/d/abc123/view');
+    expect(result.items[0].link).toBe(
+      'https://drive.google.com/file/d/abc123/view',
+    );
   });
 
   it('always shows the link to the partner working on it and to staff', async () => {
-    const forPartner = await makeService(digitalOrder()).service.list('order-1', PARTNER);
+    const forPartner = await makeService(digitalOrder()).service.list(
+      'order-1',
+      PARTNER,
+    );
     expect(forPartner.isLocked).toBe(false);
     expect(forPartner.canAdd).toBe(true);
-    const forAdmin = await makeService(digitalOrder()).service.list('order-1', ADMIN);
+    const forAdmin = await makeService(digitalOrder()).service.list(
+      'order-1',
+      ADMIN,
+    );
     expect(forAdmin.isLocked).toBe(false);
   });
 
   it('refuses someone who is not on the order', async () => {
     const { service } = makeService(digitalOrder());
-    await expect(service.list('order-1', { id: 'stranger', role: UserRole.CLIENT })).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.list('order-1', { id: 'stranger', role: UserRole.CLIENT }),
+    ).rejects.toThrow(ForbiddenException);
   });
 });
 
 describe('OrderDeliveryService: only digital orders are delivered as a link', () => {
   it('refuses a Home & Field order', async () => {
-    const { service } = makeService(digitalOrder({ serviceKind: ServiceKind.HOME }));
-    await expect(service.list('order-1', PARTNER)).rejects.toThrow(BadRequestException);
+    const { service } = makeService(
+      digitalOrder({ serviceKind: ServiceKind.HOME }),
+    );
+    await expect(service.list('order-1', PARTNER)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 });
 
 describe('OrderDeliveryService.add', () => {
   it('lets the order"s partner send a link', async () => {
     const { service, prisma } = makeService(digitalOrder());
-    await service.add('order-1', { link: ' https://example.com/work.zip ' }, PARTNER);
-    expect(prisma.orderDelivery.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ link: 'https://example.com/work.zip', createdById: PARTNER.id }) }));
+    await service.add(
+      'order-1',
+      { link: ' https://example.com/work.zip ' },
+      PARTNER,
+    );
+    expect(prisma.orderDelivery.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          link: 'https://example.com/work.zip',
+          createdById: PARTNER.id,
+        }),
+      }),
+    );
   });
 
   it('refuses the client, and refuses a link that is not a web link', async () => {
     const { service } = makeService(digitalOrder());
-    await expect(service.add('order-1', { link: 'https://example.com/work.zip' }, CLIENT)).rejects.toThrow(ForbiddenException);
-    await expect(service.add('order-1', { link: 'work-final.zip' }, PARTNER)).rejects.toThrow(BadRequestException);
+    await expect(
+      service.add('order-1', { link: 'https://example.com/work.zip' }, CLIENT),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.add('order-1', { link: 'work-final.zip' }, PARTNER),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('refuses a delivery before the work started', async () => {
-    const { service } = makeService(digitalOrder({ orderStatus: OrderStatus.PENDING }));
-    await expect(service.add('order-1', { link: 'https://example.com/work.zip' }, PARTNER)).rejects.toThrow(BadRequestException);
+    const { service } = makeService(
+      digitalOrder({ orderStatus: OrderStatus.PENDING }),
+    );
+    await expect(
+      service.add('order-1', { link: 'https://example.com/work.zip' }, PARTNER),
+    ).rejects.toThrow(BadRequestException);
   });
 });
 
 describe('assertDigitalCompletion', () => {
   it('refuses cash for digital work', () => {
-    expect(() => assertDigitalCompletion({ paymentMode: 'CASH', deliveryLink: 'https://example.com/a' })).toThrow(BadRequestException);
+    expect(() =>
+      assertDigitalCompletion({
+        paymentMode: 'CASH',
+        deliveryLink: 'https://example.com/a',
+      }),
+    ).toThrow(BadRequestException);
   });
 
   it('refuses parts / costs on digital work', () => {
-    expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE', deliveryLink: 'https://example.com/a', expenses: [{ amount: 500 }] })).toThrow(BadRequestException);
-    expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE', deliveryLink: 'https://example.com/a', expenses: [{ amount: 0 }] })).not.toThrow();
+    expect(() =>
+      assertDigitalCompletion({
+        paymentMode: 'ONLINE',
+        deliveryLink: 'https://example.com/a',
+        expenses: [{ amount: 500 }],
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertDigitalCompletion({
+        paymentMode: 'ONLINE',
+        deliveryLink: 'https://example.com/a',
+        expenses: [{ amount: 0 }],
+      }),
+    ).not.toThrow();
   });
 
   it('requires the delivery link', () => {
-    expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE' })).toThrow(BadRequestException);
-    expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE', deliveryLink: 'https://example.com/a' })).not.toThrow();
+    expect(() => assertDigitalCompletion({ paymentMode: 'ONLINE' })).toThrow(
+      BadRequestException,
+    );
+    expect(() =>
+      assertDigitalCompletion({
+        paymentMode: 'ONLINE',
+        deliveryLink: 'https://example.com/a',
+      }),
+    ).not.toThrow();
   });
 });
-
 
 /*
  * Handing the work over is the completion request on a digital order (owner, 2026-12-12): the client then pays
@@ -129,26 +205,55 @@ describe('assertDigitalCompletion', () => {
 describe('sending the work asks the client to pay', () => {
   it('the partner sends a link: the order starts waiting for the online payment', async () => {
     const { service, completion } = makeService(digitalOrder());
-    await service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, PARTNER);
-    expect(completion.requestOnlinePaymentForDelivery).toHaveBeenCalledWith('order-1', PARTNER);
+    await service.add(
+      'order-1',
+      { link: 'https://drive.google.com/file/d/abc/view' },
+      PARTNER,
+    );
+    expect(completion.requestOnlinePaymentForDelivery).toHaveBeenCalledWith(
+      'order-1',
+      PARTNER,
+    );
   });
 
   it('staff sending a link do not finish anybody’s work', async () => {
     const { service, completion } = makeService(digitalOrder());
-    await service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, ADMIN);
+    await service.add(
+      'order-1',
+      { link: 'https://drive.google.com/file/d/abc/view' },
+      ADMIN,
+    );
     expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
   });
 
   it('a corrected file after the order closed changes nothing', async () => {
-    const { service, completion } = makeService(digitalOrder({ orderStatus: OrderStatus.COMPLETED, paymentStatus: PaymentStatus.PAID, dueAmount: 0 }));
-    await service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, PARTNER);
+    const { service, completion } = makeService(
+      digitalOrder({
+        orderStatus: OrderStatus.COMPLETED,
+        paymentStatus: PaymentStatus.PAID,
+        dueAmount: 0,
+      }),
+    );
+    await service.add(
+      'order-1',
+      { link: 'https://drive.google.com/file/d/abc/view' },
+      PARTNER,
+    );
     expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
   });
 
   it('the link is still saved when the order cannot wait for a payment', async () => {
     const { service, prisma, completion } = makeService(digitalOrder());
-    completion.requestOnlinePaymentForDelivery.mockRejectedValue(new Error('Already waiting for the client to pay online'));
-    await expect(service.add('order-1', { link: 'https://drive.google.com/file/d/abc/view' }, PARTNER)).resolves.toBeDefined();
+    completion.requestOnlinePaymentForDelivery.mockRejectedValue(
+      new Error('Already waiting for the client to pay online'),
+    );
+    await expect(
+      service.add(
+        'order-1',
+        { link: 'https://drive.google.com/file/d/abc/view' },
+        PARTNER,
+      ),
+    ).resolves.toBeDefined();
     expect(prisma.orderDelivery.create).toHaveBeenCalled();
   });
 });
@@ -157,9 +262,15 @@ describe('sending the work asks the client to pay', () => {
 describe('a revision asked for before the work was accepted', () => {
   it('the redone work closes the revision and asks for the payment again', async () => {
     const { service, prisma, completion } = makeService(
-      digitalOrder({ revisions: [{ id: 'rev-1', revisionStatus: 'REQUESTED' }] }),
+      digitalOrder({
+        revisions: [{ id: 'rev-1', revisionStatus: 'REQUESTED' }],
+      }),
     );
-    await service.add('order-1', { link: 'https://drive.google.com/file/d/new/view' }, PARTNER);
+    await service.add(
+      'order-1',
+      { link: 'https://drive.google.com/file/d/new/view' },
+      PARTNER,
+    );
     expect(prisma.serviceRevision.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: { in: ['rev-1'] } } }),
     );
@@ -175,7 +286,11 @@ describe('a revision asked for before the work was accepted', () => {
         revisions: [{ id: 'rev-2', revisionStatus: 'REQUESTED' }],
       }),
     );
-    await service.add('order-1', { link: 'https://drive.google.com/file/d/fix/view' }, PARTNER);
+    await service.add(
+      'order-1',
+      { link: 'https://drive.google.com/file/d/fix/view' },
+      PARTNER,
+    );
     expect(prisma.serviceRevision.updateMany).not.toHaveBeenCalled();
     expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
   });

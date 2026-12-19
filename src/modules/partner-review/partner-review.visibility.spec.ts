@@ -4,7 +4,9 @@ import { PartnerReviewService } from './partner-review.service';
 function build(orderExtra: Record<string, unknown> = {}) {
   const tx = {
     orderReview: {
-      update: jest.fn().mockResolvedValue({ id: 'r1', isPublic: false, partnerId: 'pp-1' }),
+      update: jest
+        .fn()
+        .mockResolvedValue({ id: 'r1', isPublic: false, partnerId: 'pp-1' }),
       aggregate: jest.fn().mockResolvedValue({ _avg: { rating: 3.5 } }),
     },
     partnerProfile: { update: jest.fn() },
@@ -28,14 +30,26 @@ function build(orderExtra: Record<string, unknown> = {}) {
       findFirst: jest.fn().mockResolvedValue({ id: 'r1' }),
       create: jest.fn().mockResolvedValue({ id: 'r1' }),
     },
-    $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+      callback(tx),
+    ),
   };
   const publishing = { publishIfBoth: jest.fn() };
-  return { service: new PartnerReviewService(prisma as never, publishing as never), tx, prisma, publishing };
+  return {
+    service: new PartnerReviewService(prisma as never, publishing as never),
+    tx,
+    prisma,
+    publishing,
+  };
 }
 
 describe('a new review is blind until published', () => {
-  const review = { orderId: 'o1', partnerId: 'pp-1', clientId: 'cp-1', clientRating: 2 };
+  const review = {
+    orderId: 'o1',
+    partnerId: 'pp-1',
+    clientId: 'cp-1',
+    clientRating: 2,
+  };
 
   it('saves it unpublished, counts it nowhere yet, then publishes if the partner side already rated', async () => {
     const { service, prisma, tx, publishing } = build();
@@ -43,7 +57,15 @@ describe('a new review is blind until published', () => {
     await service.create(review);
     // The form still sends `clientRating`; the column it lands in is this table's `rating`.
     expect(prisma.orderReview.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ side: 'OF_PARTNER', rating: 2, isPublic: true, moderationStatus: 'APPROVED', continueWithPartner: false }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          side: 'OF_PARTNER',
+          rating: 2,
+          isPublic: true,
+          moderationStatus: 'APPROVED',
+          continueWithPartner: false,
+        }),
+      }),
     );
     // No rating update and no chat closing until it is published.
     expect(tx.partnerProfile.update).not.toHaveBeenCalled();
@@ -57,9 +79,13 @@ describe('a new review is blind until published', () => {
   });
 
   it('refuses after the 72 hours', async () => {
-    const { service, prisma } = build({ completedAt: new Date(Date.now() - 73 * 60 * 60 * 1000) });
+    const { service, prisma } = build({
+      completedAt: new Date(Date.now() - 73 * 60 * 60 * 1000),
+    });
     prisma.orderReview.findUnique.mockResolvedValue(null);
-    await expect(service.create(review)).rejects.toThrow('review time for this order is over');
+    await expect(service.create(review)).rejects.toThrow(
+      'review time for this order is over',
+    );
   });
 });
 

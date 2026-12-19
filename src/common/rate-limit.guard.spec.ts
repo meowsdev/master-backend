@@ -8,7 +8,8 @@ const context = (
   request: Record<string, unknown> = {},
 ) => {
   const reflector = {
-    getAllAndOverride: (key: string) => (key === RATE_LIMIT_KEY ? rule : undefined),
+    getAllAndOverride: (key: string) =>
+      key === RATE_LIMIT_KEY ? rule : undefined,
   } as unknown as Reflector;
   const ctx = {
     getType: () => 'http',
@@ -37,20 +38,26 @@ const redisOf = (over: Partial<RedisService> = {}) =>
   }) as unknown as RedisService;
 
 describe('RateLimitGuard', () => {
-  beforeEach(() => jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {}));
+  beforeEach(() =>
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {}),
+  );
   afterEach(() => jest.restoreAllMocks());
 
   it('lets a route with no rule through without touching Redis', async () => {
     const redis = redisOf();
     const { reflector, ctx } = context(undefined);
-    await expect(new RateLimitGuard(reflector, redis).canActivate(ctx)).resolves.toBe(true);
+    await expect(
+      new RateLimitGuard(reflector, redis).canActivate(ctx),
+    ).resolves.toBe(true);
     expect(redis.incr).not.toHaveBeenCalled();
   });
 
   it('counts the first call and sets the window', async () => {
     const redis = redisOf();
     const { reflector, ctx } = context({ limit: 5, windowSeconds: 60 });
-    await expect(new RateLimitGuard(reflector, redis).canActivate(ctx)).resolves.toBe(true);
+    await expect(
+      new RateLimitGuard(reflector, redis).canActivate(ctx),
+    ).resolves.toBe(true);
     expect(redis.incr).toHaveBeenCalledWith(
       expect.stringContaining('ratelimit:POST:/auth/verify-otp:ip:1.2.3.4'),
     );
@@ -60,11 +67,16 @@ describe('RateLimitGuard', () => {
   it('allows exactly up to the limit', async () => {
     const redis = redisOf({ incr: jest.fn().mockResolvedValue(5) });
     const { reflector, ctx } = context({ limit: 5, windowSeconds: 60 });
-    await expect(new RateLimitGuard(reflector, redis).canActivate(ctx)).resolves.toBe(true);
+    await expect(
+      new RateLimitGuard(reflector, redis).canActivate(ctx),
+    ).resolves.toBe(true);
   });
 
   it('refuses the one past the limit with 429 and a retryAfter', async () => {
-    const redis = redisOf({ incr: jest.fn().mockResolvedValue(6), ttl: jest.fn().mockResolvedValue(42) });
+    const redis = redisOf({
+      incr: jest.fn().mockResolvedValue(6),
+      ttl: jest.fn().mockResolvedValue(42),
+    });
     const { reflector, ctx } = context({ limit: 5, windowSeconds: 60 });
     await expect(
       new RateLimitGuard(reflector, redis).canActivate(ctx),
@@ -79,14 +91,21 @@ describe('RateLimitGuard', () => {
    * logging in. Same decision as the logout blacklist.
    */
   it('fails open when Redis is unreachable', async () => {
-    const redis = redisOf({ incr: jest.fn().mockRejectedValue(new Error('ECONNREFUSED')) });
+    const redis = redisOf({
+      incr: jest.fn().mockRejectedValue(new Error('ECONNREFUSED')),
+    });
     const { reflector, ctx } = context({ limit: 1, windowSeconds: 60 });
-    await expect(new RateLimitGuard(reflector, redis).canActivate(ctx)).resolves.toBe(true);
+    await expect(
+      new RateLimitGuard(reflector, redis).canActivate(ctx),
+    ).resolves.toBe(true);
   });
 
   it('counts a signed-in person by id, not by shared office IP', async () => {
     const redis = redisOf();
-    const { reflector, ctx } = context({ limit: 5, windowSeconds: 60 }, { user: { id: 'u-1' } });
+    const { reflector, ctx } = context(
+      { limit: 5, windowSeconds: 60 },
+      { user: { id: 'u-1' } },
+    );
     await new RateLimitGuard(reflector, redis).canActivate(ctx);
     expect(redis.incr).toHaveBeenCalledWith(expect.stringContaining('u:u-1'));
   });
@@ -98,13 +117,17 @@ describe('RateLimitGuard', () => {
       { headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' } },
     );
     await new RateLimitGuard(reflector, redis).canActivate(ctx);
-    expect(redis.incr).toHaveBeenCalledWith(expect.stringContaining('ip:203.0.113.9'));
+    expect(redis.incr).toHaveBeenCalledWith(
+      expect.stringContaining('ip:203.0.113.9'),
+    );
   });
 
   it('ignores non-http contexts', async () => {
     const redis = redisOf();
     const { reflector } = context({ limit: 1, windowSeconds: 60 });
     const wsCtx = { getType: () => 'ws' } as never;
-    await expect(new RateLimitGuard(reflector, redis).canActivate(wsCtx)).resolves.toBe(true);
+    await expect(
+      new RateLimitGuard(reflector, redis).canActivate(wsCtx),
+    ).resolves.toBe(true);
   });
 });

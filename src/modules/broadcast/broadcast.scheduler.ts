@@ -7,7 +7,10 @@ import { BroadcastService } from './broadcast.service';
 @Injectable()
 export class BroadcastScheduler {
   private readonly logger = new Logger(BroadcastScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Sent scheduled broadcast(s)');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Sent scheduled broadcast(s)',
+  );
 
   constructor(private readonly broadcasts: BroadcastService) {}
 

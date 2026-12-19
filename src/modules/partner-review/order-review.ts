@@ -32,12 +32,14 @@ export interface OrderReviewRow {
 /** The client's review of the partner out of a list of an order's reviews. */
 export const partnerReviewOf = <T extends { side: ReviewSide }>(
   reviews: T[] | null | undefined,
-): T | null => reviews?.find((row) => row.side === ReviewSide.OF_PARTNER) ?? null;
+): T | null =>
+  reviews?.find((row) => row.side === ReviewSide.OF_PARTNER) ?? null;
 
 /** The partner side's rating of the client out of a list of an order's reviews. */
 export const clientRatingOf = <T extends { side: ReviewSide }>(
   reviews: T[] | null | undefined,
-): T | null => reviews?.find((row) => row.side === ReviewSide.OF_CLIENT) ?? null;
+): T | null =>
+  reviews?.find((row) => row.side === ReviewSide.OF_CLIENT) ?? null;
 
 /** The client's review of the partner, under the names the app reads (`clientRating` here is the stars). */
 export const partnerReviewView = (row: OrderReviewRow) => ({

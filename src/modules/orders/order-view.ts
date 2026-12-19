@@ -1,4 +1,9 @@
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
 import { OrderStatus, UserRole } from '@prisma/client';
 import { map } from 'rxjs';
 import { isOrderChatOpen } from '../chat/order-chat-policy';
@@ -20,17 +25,28 @@ export function completionStamp(status?: OrderStatus | string) {
 }
 
 /** Stamp the moment a PENDING order is first taken (accepted or started). Empty for every other change. */
-export function acceptanceStamp(currentStatus: OrderStatus | string, newStatus?: OrderStatus | string) {
-  const isTaken = newStatus === OrderStatus.ACCEPTED || newStatus === OrderStatus.IN_PROGRESS;
-  return currentStatus === OrderStatus.PENDING && isTaken ? { acceptedAt: new Date() } : {};
+export function acceptanceStamp(
+  currentStatus: OrderStatus | string,
+  newStatus?: OrderStatus | string,
+) {
+  const isTaken =
+    newStatus === OrderStatus.ACCEPTED || newStatus === OrderStatus.IN_PROGRESS;
+  return currentStatus === OrderStatus.PENDING && isTaken
+    ? { acceptedAt: new Date() }
+    : {};
 }
 
 /**
  * A completed order the client has not reviewed yet keeps its tab (so the payment result and
  * the review card stay visible) for as long as the warranty window lasts. Chat itself stays closed.
  */
-export function isReviewPending(order: { orderStatus?: OrderStatus; partnerReview?: unknown; completedAt?: Date | null }): boolean {
-  if (order.orderStatus !== OrderStatus.COMPLETED || order.partnerReview) return false;
+export function isReviewPending(order: {
+  orderStatus?: OrderStatus;
+  partnerReview?: unknown;
+  completedAt?: Date | null;
+}): boolean {
+  if (order.orderStatus !== OrderStatus.COMPLETED || order.partnerReview)
+    return false;
   const deadline = revisionDeadline(order);
   return deadline !== null && Date.now() < deadline.getTime();
 }
@@ -61,16 +77,33 @@ export interface AssigneeLabels {
   partnerName: string | null;
 }
 
-const NO_ASSIGNEE: AssigneeLabels = { specialist: null, partner: null, primary: null, partnerUsername: null, partnerName: null };
+const NO_ASSIGNEE: AssigneeLabels = {
+  specialist: null,
+  partner: null,
+  primary: null,
+  partnerUsername: null,
+  partnerName: null,
+};
 
 /** An order counts as accepted once a partner took it; before that nobody's name is shown. */
-export function isOrderAccepted(order: { orderStatus?: OrderStatus; acceptedAt?: Date | null }): boolean {
+export function isOrderAccepted(order: {
+  orderStatus?: OrderStatus;
+  acceptedAt?: Date | null;
+}): boolean {
   if (order.acceptedAt) return true;
   const status = order.orderStatus;
-  return status === OrderStatus.ACCEPTED || status === OrderStatus.IN_PROGRESS || status === OrderStatus.COMPLETED || status === OrderStatus.DISPUTED;
+  return (
+    status === OrderStatus.ACCEPTED ||
+    status === OrderStatus.IN_PROGRESS ||
+    status === OrderStatus.COMPLETED ||
+    status === OrderStatus.DISPUTED
+  );
 }
 
-export function buildAssigneeLabels(order: AssigneeSource, isAccepted = true): AssigneeLabels {
+export function buildAssigneeLabels(
+  order: AssigneeSource,
+  isAccepted = true,
+): AssigneeLabels {
   // The client sees only the order id until a partner accepts.
   if (!isAccepted) return NO_ASSIGNEE;
 
@@ -105,15 +138,26 @@ export interface AssignmentCard {
   specialist?: { userId: string | null; name: string | null } | null;
 }
 
-const personOf = (user?: NamedUser | null) => (user ? { userId: user.id ?? null, name: user.name ?? user.username ?? null } : null);
+const personOf = (user?: NamedUser | null) =>
+  user
+    ? { userId: user.id ?? null, name: user.name ?? user.username ?? null }
+    : null;
 
 /**
  * Only clients-safe fields: no phone numbers, wallet or KYC. Shown from the moment a partner has the order
  * (accepted, or assigned by an admin) and kept afterwards, also when it is later cancelled: it is part of the chat's
  * history. Null while the order is only offered (the partner on a pending row is a stand-in).
  */
-export function buildAssignmentCard(order: AssigneeSource & { orderStatus?: OrderStatus; acceptedAt?: Date | null }): AssignmentCard | null {
-  const isAccepted = order.orderStatus && order.orderStatus !== OrderStatus.PENDING && (order.orderStatus !== OrderStatus.CANCELLED || Boolean(order.acceptedAt));
+export function buildAssignmentCard(
+  order: AssigneeSource & {
+    orderStatus?: OrderStatus;
+    acceptedAt?: Date | null;
+  },
+): AssignmentCard | null {
+  const isAccepted =
+    order.orderStatus &&
+    order.orderStatus !== OrderStatus.PENDING &&
+    (order.orderStatus !== OrderStatus.CANCELLED || Boolean(order.acceptedAt));
   if (!isAccepted) return null;
 
   const specialistUser = order.specialist?.user;
@@ -132,7 +176,12 @@ export function buildAssignmentCard(order: AssigneeSource & { orderStatus?: Orde
   };
 }
 
-type OrderLike = AssigneeSource & { orderStatus?: OrderStatus; partnerReview?: unknown; completedAt?: Date | null; acceptedAt?: Date | null } & Partial<Parameters<typeof isOrderChatOpen>[0]>;
+type OrderLike = AssigneeSource & {
+  orderStatus?: OrderStatus;
+  partnerReview?: unknown;
+  completedAt?: Date | null;
+  acceptedAt?: Date | null;
+} & Partial<Parameters<typeof isOrderChatOpen>[0]>;
 
 type Viewer = { id?: string; role?: string } | undefined;
 type ReviewSource = {
@@ -158,21 +207,27 @@ function reviewView(order: ReviewSource, viewer: Viewer) {
     partnerReview: review ? partnerReviewView(review) : null,
     clientRating: rating ? clientRatingView(rating) : null,
   };
-  if (viewer?.role && isOrderStaff(viewer.role as UserRole))
+  if (viewer?.role && isOrderStaff(viewer.role))
     return { reviewWindowEndsAt: windowEndsAt, ...both };
   const isClient = viewer?.role === UserRole.CLIENT;
-  const isWorker = viewer?.role === UserRole.PARTNER || viewer?.role === UserRole.SPECIALIST;
+  const isWorker =
+    viewer?.role === UserRole.PARTNER || viewer?.role === UserRole.SPECIALIST;
   return {
     ...both,
     reviewWindowEndsAt: windowEndsAt,
     partnerReview: isClient || review?.publishedAt ? both.partnerReview : null,
     clientRating: isWorker || rating?.publishedAt ? both.clientRating : null,
-    counterpartReviewed: isClient ? Boolean(rating) : isWorker ? Boolean(review) : false,
+    counterpartReviewed: isClient
+      ? Boolean(rating)
+      : isWorker
+        ? Boolean(review)
+        : false,
   };
 }
 
 /** Who is on an order, for the avatar row in the chat header and on the order card. */
-export type OrderPersonRole = 'CLIENT' | 'PARTNER' | 'SPECIALIST' | 'COUNSELOR' | 'ADMIN';
+export type OrderPersonRole =
+  'CLIENT' | 'PARTNER' | 'SPECIALIST' | 'COUNSELOR' | 'ADMIN';
 
 export interface OrderPerson {
   userId: string;
@@ -203,9 +258,18 @@ export function buildOrderPeople(
   isAccepted = true,
 ): OrderPerson[] {
   const people: OrderPerson[] = [];
-  const add = (role: OrderPersonRole, user: NamedUser | null | undefined, name?: string | null) => {
+  const add = (
+    role: OrderPersonRole,
+    user: NamedUser | null | undefined,
+    name?: string | null,
+  ) => {
     if (!user?.id) return;
-    people.push({ userId: user.id, role, name: name || user.name || user.username || null, photoUrl: user.profilePhoto ?? null });
+    people.push({
+      userId: user.id,
+      role,
+      name: name || user.name || user.username || null,
+      photoUrl: user.profilePhoto ?? null,
+    });
   };
 
   add('CLIENT', order.client?.user);
@@ -215,19 +279,31 @@ export function buildOrderPeople(
    * add the partner later, and until then the row is the office and the client.
    */
   if (isAccepted) {
-    add('PARTNER', order.partner?.user, order.partner?.companyName?.trim() || null);
+    add(
+      'PARTNER',
+      order.partner?.user,
+      order.partner?.companyName?.trim() || null,
+    );
     add('SPECIALIST', order.specialist?.user);
   }
 
-  const isStaffViewer = Boolean(viewer?.role && isOrderStaff(viewer.role as UserRole));
+  const isStaffViewer = Boolean(
+    viewer?.role && isOrderStaff(viewer.role as UserRole),
+  );
   const isWorkerOnOrder =
-    isWorkerRole(viewer?.role) && Boolean(viewer?.id) && (order.partner?.user?.id === viewer?.id || order.specialist?.user?.id === viewer?.id);
+    isWorkerRole(viewer?.role) &&
+    Boolean(viewer?.id) &&
+    (order.partner?.user?.id === viewer?.id ||
+      order.specialist?.user?.id === viewer?.id);
   if (!isStaffViewer && !isWorkerOnOrder) return people;
 
   add('COUNSELOR', order.counselor);
   const creator = order.createdBy;
-  const isOfficeCreator = Boolean(creator?.role && isOrderStaff(creator.role as UserRole));
-  if (creator?.id && isOfficeCreator && creator.id !== order.counselor?.id) add('ADMIN', creator);
+  const isOfficeCreator = Boolean(
+    creator?.role && isOrderStaff(creator.role as UserRole),
+  );
+  if (creator?.id && isOfficeCreator && creator.id !== order.counselor?.id)
+    add('ADMIN', creator);
   return people;
 }
 
@@ -248,30 +324,42 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
     // False while the order is only offered to partners: the partner on the row is a stand-in until someone accepts.
     isAccepted: isOrderAccepted(source),
     isReviewPending: isReviewPending(source),
-    isChatOpen: source.orderStatus && source.revisions ? isOrderChatOpen({ orderStatus: source.orderStatus, revisions: source.revisions, isOnHold: (source as { isOnHold?: boolean | null }).isOnHold, unservedAt: (source as { unservedAt?: Date | null }).unservedAt }) : undefined,
+    isChatOpen:
+      source.orderStatus && source.revisions
+        ? isOrderChatOpen({
+            orderStatus: source.orderStatus,
+            revisions: source.revisions,
+            isOnHold: (source as { isOnHold?: boolean | null }).isOnHold,
+            unservedAt: (source as { unservedAt?: Date | null }).unservedAt,
+          })
+        : undefined,
     /** Last moment the client (or an admin) may send it back for revision: 7 days after completion. */
     revisionDeadline: revisionDeadline(source)?.toISOString() ?? null,
     /** False when the client has not verified their number by OTP: the partner can only take cash. */
-    canPayOnline: clientCanPayOnline(order as Parameters<typeof clientCanPayOnline>[0]),
+    canPayOnline: clientCanPayOnline(order),
     /** The unverified client's number, for the partner / specialist on this order only; null otherwise. */
     clientPhoneForWorker: clientPhoneForWorker(
-      order as ContactSource,
+      order,
       viewer,
       isOrderAccepted(source),
     ),
     /** Arrival / work deadlines and lateness (order-timing); null for untimed or untaken orders. */
     timing: safeTiming(order),
     /** The avatar row's people (header and order card), each already filtered for this viewer. */
-    people: buildOrderPeople(order as PeopleSource, viewer, isOrderAccepted(source)),
+    people: buildOrderPeople(order, viewer, isOrderAccepted(source)),
     // The counselor relation is only loaded to build `people`; it never goes out on its own.
     counselor: undefined,
     ...creatorView(order),
-    ...customServiceView(order as CustomServiceSource),
-    ...reviewView(order as ReviewSource, viewer),
+    ...customServiceView(order),
+    ...reviewView(order, viewer),
     // Which counselor looks after the order is office information: staff only. The follow-up time is for staff and
     // the order's partner / specialist (their hold's follow-up; owner, 2026-12-08), never the client.
-    ...(viewer && !isOrderStaff(viewer.role) ? { counselorId: undefined, followUpByWorker: undefined } : {}),
-    ...(viewer && !isOrderStaff(viewer.role) && !(isWorkerRole(viewer.role) && isRunningOrder(source))
+    ...(viewer && !isOrderStaff(viewer.role)
+      ? { counselorId: undefined, followUpByWorker: undefined }
+      : {}),
+    ...(viewer &&
+    !isOrderStaff(viewer.role) &&
+    !(isWorkerRole(viewer.role) && isRunningOrder(source))
       ? { followUpAt: undefined, ...withoutRequestFollowUp(order) }
       : {}),
   };
@@ -280,12 +368,22 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
 /** A waiting hold request's follow-up time is not the client's to see either. */
 const withoutRequestFollowUp = (order: object) => {
   const requests = (order as { statusRequests?: unknown }).statusRequests;
-  return Array.isArray(requests) ? { statusRequests: requests.map((request: object) => ({ ...request, followUpAt: undefined })) } : {};
+  return Array.isArray(requests)
+    ? {
+        statusRequests: requests.map((request: object) => ({
+          ...request,
+          followUpAt: undefined,
+        })),
+      }
+    : {};
 };
 
-const isWorkerRole = (role?: string | null) => role === UserRole.PARTNER || role === UserRole.SPECIALIST;
+const isWorkerRole = (role?: string | null) =>
+  role === UserRole.PARTNER || role === UserRole.SPECIALIST;
 /** Running (accepted / in progress): a pending order's follow-up is staff's own (Unassigned), not the partner's. */
-const isRunningOrder = (order: OrderLike) => order.orderStatus === OrderStatus.ACCEPTED || order.orderStatus === OrderStatus.IN_PROGRESS;
+const isRunningOrder = (order: OrderLike) =>
+  order.orderStatus === OrderStatus.ACCEPTED ||
+  order.orderStatus === OrderStatus.IN_PROGRESS;
 
 /** Never lets the timing break an order response: an order loaded without the fields it needs gets null. */
 function safeTiming(order: object) {
@@ -297,8 +395,15 @@ function safeTiming(order: object) {
 }
 
 interface CustomServiceSource {
-  bookingDetail?: { customServiceName?: string | null; subServiceName?: string | null } | null;
-  service?: { name?: string; nameBn?: string | null; category?: { name?: string } | null } | null;
+  bookingDetail?: {
+    customServiceName?: string | null;
+    subServiceName?: string | null;
+  } | null;
+  service?: {
+    name?: string;
+    nameBn?: string | null;
+    category?: { name?: string } | null;
+  } | null;
 }
 
 /**
@@ -321,8 +426,9 @@ function customServiceView(order: CustomServiceSource) {
 }
 
 /** Unknown (the client was not loaded) counts as yes; the completion endpoint checks again. */
-const clientCanPayOnline = (order: { client?: { user?: { isVerified?: boolean | null } | null } | null }) =>
-  order.client?.user?.isVerified !== false;
+const clientCanPayOnline = (order: {
+  client?: { user?: { isVerified?: boolean | null } | null } | null;
+}) => order.client?.user?.isVerified !== false;
 
 type ContactSource = {
   client?: {
@@ -365,11 +471,21 @@ function clientPhoneForWorker(
 export class OrderViewInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler) {
     // Who asks decides which reviews they may see (blind reviews).
-    const viewer = typeof context?.switchToHttp === 'function' ? context.switchToHttp().getRequest<{ user?: Viewer }>()?.user : undefined;
+    const viewer =
+      typeof context?.switchToHttp === 'function'
+        ? context.switchToHttp().getRequest<{ user?: Viewer }>()?.user
+        : undefined;
     return next.handle().pipe(
       map((body: unknown) => {
-        if (Array.isArray(body)) return body.map((item) => (item && typeof item === 'object' ? addOrderView(item, viewer) : item));
-        return body && typeof body === 'object' && 'referenceCode' in body ? addOrderView(body, viewer) : body;
+        if (Array.isArray(body))
+          return body.map((item) =>
+            item && typeof item === 'object'
+              ? addOrderView(item, viewer)
+              : item,
+          );
+        return body && typeof body === 'object' && 'referenceCode' in body
+          ? addOrderView(body, viewer)
+          : body;
       }),
     );
   }

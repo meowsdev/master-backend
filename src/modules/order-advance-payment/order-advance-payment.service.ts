@@ -203,7 +203,9 @@ export class OrderAdvancePaymentService {
         data: {
           advancePaid: { increment: payAmount },
           dueAmount: remaining,
-          paymentStatus: isFullyPaid ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+          paymentStatus: isFullyPaid
+            ? PaymentStatus.PAID
+            : PaymentStatus.PARTIAL,
         },
       });
       if (updated.count === 0)
@@ -248,7 +250,11 @@ export class OrderAdvancePaymentService {
     void this.notifier?.notifyOrder(orderId, {
       to: ORDER_EVERYONE,
       text: `The client paid ৳${payAmount}`,
-      body: order.isPricePending ? 'Paid in advance, before the price is set.' : remaining > 0 ? `৳${remaining} left` : 'The whole bill is paid.',
+      body: order.isPricePending
+        ? 'Paid in advance, before the price is set.'
+        : remaining > 0
+          ? `৳${remaining} left`
+          : 'The whole bill is paid.',
       ...(exceptUserId ? { exceptUserId } : {}),
     });
     return paid;

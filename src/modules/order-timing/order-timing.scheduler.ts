@@ -7,7 +7,10 @@ import { OrderTimingService } from './order-timing.service';
 @Injectable()
 export class OrderTimingScheduler {
   private readonly logger = new Logger(OrderTimingScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Auto-accepted unanswered time extension(s)');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Auto-accepted unanswered time extension(s)',
+  );
 
   constructor(private readonly timing: OrderTimingService) {}
 

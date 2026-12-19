@@ -6,7 +6,10 @@ import {
 import { ConfirmationStatus, MessageType, PaymentMode } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { findFreeReferenceCode } from '../orders/order-reference';
-import { commissionFor, partnerCommissionPercent } from '../orders/orders.helpers';
+import {
+  commissionFor,
+  partnerCommissionPercent,
+} from '../orders/orders.helpers';
 import { settlementWrite } from '../orders/order-payment-and-tip';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { userDisplayName } from '../../common/contact-privacy';
@@ -30,10 +33,7 @@ export type InChatBookingInput = {
 export class ChatBookingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createInChatBooking(
-    userId: string,
-    data: InChatBookingInput,
-  ) {
+  async createInChatBooking(userId: string, data: InChatBookingInput) {
     return this.prisma.$transaction(async (tx) => {
       // 1. Get or create client profile
       let clientProfile = await tx.clientProfile.findUnique({
@@ -100,7 +100,10 @@ export class ChatBookingService {
       }
 
       const originalPrice = data.customPrice ?? Number(service.basePrice);
-      const commissionRate = await partnerCommissionPercent(tx, partnerProfileId);
+      const commissionRate = await partnerCommissionPercent(
+        tx,
+        partnerProfileId,
+      );
       const adminCommission = commissionFor(originalPrice, commissionRate);
       const totalPrice = originalPrice;
 

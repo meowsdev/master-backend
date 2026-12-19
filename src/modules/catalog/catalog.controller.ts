@@ -94,12 +94,17 @@ export class CatalogAdminController {
   ) {}
 
   @Get('main-services/:id/reviews')
-  @ApiOperation({ summary: 'STAFF: the reviews of a main service, hidden ones too (marked), for hide / show' })
+  @ApiOperation({
+    summary:
+      'STAFF: the reviews of a main service, hidden ones too (marked), for hide / show',
+  })
   mainServiceReviews(
     @Param('id') id: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
   ) {
-    return this.catalog.getReviews({ categoryId: id }, page, 10, { includeHidden: true });
+    return this.catalog.getReviews({ categoryId: id }, page, 10, {
+      includeHidden: true,
+    });
   }
 
   @Get('tree')

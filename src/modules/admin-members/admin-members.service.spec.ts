@@ -134,37 +134,77 @@ describe('AdminMembersService.moderate on the partner side (owner, 2026-12-09)',
   it('banning a partner closes only the partner side and leaves them a signed-in client', async () => {
     const { service, tx } = build({ partnerProfile: profile() });
     await service.moderate(admin, 'm1', 'BAN', 'fraud');
-    expect(tx.partnerProfile.update).toHaveBeenCalledWith({ where: { id: 'pp1' }, data: { partnerStatus: 'BANNED' } });
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith({
+      where: { id: 'pp1' },
+      data: { partnerStatus: 'BANNED' },
+    });
     expect(tx.clientProfile.upsert).toHaveBeenCalled();
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { role: 'CLIENT' } });
-    expect(tx.user.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: expect.anything() }) }));
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'm1' },
+      data: { role: 'CLIENT' },
+    });
+    expect(tx.user.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: expect.anything() }),
+      }),
+    );
     expect(tx.refreshToken.updateMany).not.toHaveBeenCalled();
-    expect(tx.orderOffer.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { partnerId: 'pp1', status: 'OFFERED' } }));
-    expect(tx.activityLog.create).toHaveBeenCalledWith({ data: { type: 'USER_MODERATION', userId: 'm1', actorId: 'admin-1', detail: 'PARTNER_BAN', reason: 'fraud' } });
+    expect(tx.orderOffer.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { partnerId: 'pp1', status: 'OFFERED' },
+      }),
+    );
+    expect(tx.activityLog.create).toHaveBeenCalledWith({
+      data: {
+        type: 'USER_MODERATION',
+        userId: 'm1',
+        actorId: 'admin-1',
+        detail: 'PARTNER_BAN',
+        reason: 'fraud',
+      },
+    });
   });
 
   it('blocking a partner is partner-side too, and still needs no admin', async () => {
     const { service, tx } = build({ partnerProfile: profile() });
     await service.moderate(manager, 'm1', 'BLOCK');
-    expect(tx.partnerProfile.update).toHaveBeenCalledWith({ where: { id: 'pp1' }, data: { partnerStatus: 'SUSPENDED' } });
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith({
+      where: { id: 'pp1' },
+      data: { partnerStatus: 'SUSPENDED' },
+    });
   });
 
   it('unbanning the client that remains reopens the partner side without changing the role', async () => {
-    const { service, tx } = build({ role: 'CLIENT', partnerProfile: profile('BANNED') });
+    const { service, tx } = build({
+      role: 'CLIENT',
+      partnerProfile: profile('BANNED'),
+    });
     await service.moderate(admin, 'm1', 'UNBAN');
-    expect(tx.partnerProfile.update).toHaveBeenCalledWith({ where: { id: 'pp1' }, data: { partnerStatus: 'ACTIVE' } });
+    expect(tx.partnerProfile.update).toHaveBeenCalledWith({
+      where: { id: 'pp1' },
+      data: { partnerStatus: 'ACTIVE' },
+    });
     expect(tx.user.update).not.toHaveBeenCalled();
   });
 
   it('banning the client that remains bans the whole account, as before', async () => {
-    const { service, tx } = build({ role: 'CLIENT', partnerProfile: profile('BANNED') });
+    const { service, tx } = build({
+      role: 'CLIENT',
+      partnerProfile: profile('BANNED'),
+    });
     await service.moderate(admin, 'm1', 'BAN');
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'BANNED' } });
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'm1' },
+      data: { status: 'BANNED' },
+    });
     expect(tx.partnerProfile.update).not.toHaveBeenCalled();
   });
 
   it('a partner-side ban is not turned into a block', async () => {
-    const { service } = build({ role: 'CLIENT', partnerProfile: profile('BANNED') });
+    const { service } = build({
+      role: 'CLIENT',
+      partnerProfile: profile('BANNED'),
+    });
     // A client block is account-wide (the client side), so it goes through the old path.
     await expect(service.moderate(admin, 'm1', 'BLOCK')).resolves.toBeDefined();
   });
@@ -194,7 +234,12 @@ describe('AdminMembersService.create', () => {
       getUpazilas: () => [],
     };
     return {
-      service: new AdminMembersService(prisma as never, locations as never, {} as never, {} as never),
+      service: new AdminMembersService(
+        prisma as never,
+        locations as never,
+        {} as never,
+        {} as never,
+      ),
       tx,
     };
   }
@@ -378,11 +423,19 @@ describe('AdminMembersService company employee (Permanent)', () => {
   function buildEmployee(specialists: number) {
     const prisma = {
       partnerProfile: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'p1', _count: { specialistProfiles: specialists } }),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          _count: { specialistProfiles: specialists },
+        }),
         update: jest.fn().mockResolvedValue({}),
       },
     };
-    const service = new AdminMembersService(prisma as never, {} as never, {} as never, {} as never);
+    const service = new AdminMembersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
     jest.spyOn(service, 'getDetails').mockResolvedValue({} as never);
     return { service, prisma };
   }
@@ -390,18 +443,26 @@ describe('AdminMembersService company employee (Permanent)', () => {
   it('turning it on sets commission 100%', async () => {
     const { service, prisma } = buildEmployee(0);
     await service.setCompanyEmployee('m1', true);
-    expect(prisma.partnerProfile.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { isCompanyEmployee: true, commissionRate: 100 } });
+    expect(prisma.partnerProfile.update).toHaveBeenCalledWith({
+      where: { id: 'p1' },
+      data: { isCompanyEmployee: true, commissionRate: 100 },
+    });
   });
 
   it('turning it off goes back to the global commission', async () => {
     const { service, prisma } = buildEmployee(0);
     await service.setCompanyEmployee('m1', false);
-    expect(prisma.partnerProfile.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { isCompanyEmployee: false, commissionRate: null } });
+    expect(prisma.partnerProfile.update).toHaveBeenCalledWith({
+      where: { id: 'p1' },
+      data: { isCompanyEmployee: false, commissionRate: null },
+    });
   });
 
   it('refuses while the partner still has specialists', async () => {
     const { service, prisma } = buildEmployee(2);
-    await expect(service.setCompanyEmployee('m1', true)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.setCompanyEmployee('m1', true)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
     expect(prisma.partnerProfile.update).not.toHaveBeenCalled();
   });
 });
@@ -409,29 +470,49 @@ describe('AdminMembersService company employee (Permanent)', () => {
 describe('AdminMembersService.create: the client’s home address', () => {
   function build() {
     const tx = {
-      user: { create: jest.fn().mockResolvedValue({ id: 'u1', role: 'CLIENT' }) },
+      user: {
+        create: jest.fn().mockResolvedValue({ id: 'u1', role: 'CLIENT' }),
+      },
       clientProfile: { create: jest.fn() },
       userAddress: { create: jest.fn() },
     };
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(null) },
-      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
     };
-    const service = new AdminMembersService(prisma as never, { isValidLocation: () => true } as never, {} as never, {} as never);
+    const service = new AdminMembersService(
+      prisma as never,
+      { isValidLocation: () => true } as never,
+      {} as never,
+      {} as never,
+    );
     return { service, tx };
   }
 
   it('is saved as their default address', async () => {
     const { service, tx } = build();
-    await service.create({ role: 'CLIENT', mobileNumber: '+8801700000000', address: ' House 9, Dhanmondi ' } as never);
+    await service.create({
+      role: 'CLIENT',
+      mobileNumber: '+8801700000000',
+      address: ' House 9, Dhanmondi ',
+    } as never);
     expect(tx.userAddress.create).toHaveBeenCalledWith({
-      data: { userId: 'u1', addressText: 'House 9, Dhanmondi', isDefault: true },
+      data: {
+        userId: 'u1',
+        addressText: 'House 9, Dhanmondi',
+        isDefault: true,
+      },
     });
   });
 
   it('writes no address when the form had none', async () => {
     const { service, tx } = build();
-    await service.create({ role: 'CLIENT', mobileNumber: '+8801700000000' } as never);
+    await service.create({
+      role: 'CLIENT',
+      mobileNumber: '+8801700000000',
+    } as never);
     expect(tx.userAddress.create).not.toHaveBeenCalled();
   });
 });

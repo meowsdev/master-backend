@@ -231,9 +231,9 @@ describe('OrderTimingService.respondExtension', () => {
 
 describe('OrderTimingService.disputeArrival', () => {
   it('only the client, and only after arrival was marked', async () => {
-    await expect(
-      build().service.disputeArrival('o1', client),
-    ).rejects.toThrow('not been marked');
+    await expect(build().service.disputeArrival('o1', client)).rejects.toThrow(
+      'not been marked',
+    );
     await expect(
       build(loadedOrder({ arrivedAt: new Date() })).service.disputeArrival(
         'o1',

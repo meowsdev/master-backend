@@ -9,7 +9,11 @@ import { ReviewPublishingScheduler } from './review-publishing.scheduler';
 @Module({
   imports: [PrismaModule, NotificationsModule],
   controllers: [PartnerReviewController],
-  providers: [PartnerReviewService, ReviewPublishingService, ReviewPublishingScheduler],
+  providers: [
+    PartnerReviewService,
+    ReviewPublishingService,
+    ReviewPublishingScheduler,
+  ],
   // The client's rating (partner side) publishes through the same service.
   exports: [ReviewPublishingService],
 })

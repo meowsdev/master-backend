@@ -35,7 +35,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     // Redis holds the logout blacklist. When it is unreachable the check is skipped rather than
     // failing the request: a logged-out token then works until it expires, which is far safer than
     // signing every user out of a live app (AGENTS.md section 4). The chat gateway already does this.
-    if (await isAccessTokenRevoked(this.redisService, accessToken, this.logger)) {
+    if (
+      await isAccessTokenRevoked(this.redisService, accessToken, this.logger)
+    ) {
       throw new UnauthorizedException('Unauthorized');
     }
     const user = await this.prisma.user.findUnique({

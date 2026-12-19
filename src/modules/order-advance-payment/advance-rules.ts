@@ -38,15 +38,23 @@ export const UNASSIGNED_MESSAGE =
   'This order is still waiting for a partner to be arranged, so no payment can be taken on it yet';
 
 /** The most that may be paid right now, in taka; 0 means nothing can be paid. */
-export function maxAdvance(order: AdvanceOrderState, limits: AdvanceLimits): number {
+export function maxAdvance(
+  order: AdvanceOrderState,
+  limits: AdvanceLimits,
+): number {
   if (order.isOnHold) return 0;
   if (!PAYABLE_STATUSES.includes(order.orderStatus)) return 0;
-  if (order.isPricePending) return Math.max(0, Math.floor(limits.pricePendingMax));
+  if (order.isPricePending)
+    return Math.max(0, Math.floor(limits.pricePendingMax));
   return Math.max(0, order.dueAmount);
 }
 
 /** Why this amount cannot be paid, or null when it can. */
-export function advanceProblem(order: AdvanceOrderState, amount: number, limits: AdvanceLimits): string | null {
+export function advanceProblem(
+  order: AdvanceOrderState,
+  amount: number,
+  limits: AdvanceLimits,
+): string | null {
   if (order.isOnHold) return UNASSIGNED_MESSAGE;
   if (!PAYABLE_STATUSES.includes(order.orderStatus))
     return 'This order cannot be paid for right now: it is payable from the moment it is confirmed until the bill is settled';

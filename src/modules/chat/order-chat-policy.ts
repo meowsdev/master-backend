@@ -5,8 +5,13 @@ import { OrderStatus, RevisionStatus, UserRole } from '@prisma/client';
  * tab. Anything else they need goes to the Support chat. Staff (counselors, admins) may still write to a
  * conversation as a whole.
  */
-const ROLES_BOUND_TO_AN_ORDER: UserRole[] = [UserRole.CLIENT, UserRole.PARTNER, UserRole.SPECIALIST];
-export const mustChatInsideAnOrder = (role: string) => ROLES_BOUND_TO_AN_ORDER.includes(role as UserRole);
+const ROLES_BOUND_TO_AN_ORDER: UserRole[] = [
+  UserRole.CLIENT,
+  UserRole.PARTNER,
+  UserRole.SPECIALIST,
+];
+export const mustChatInsideAnOrder = (role: string) =>
+  ROLES_BOUND_TO_AN_ORDER.includes(role as UserRole);
 
 export interface OrderChatState {
   orderStatus: OrderStatus;
@@ -20,19 +25,30 @@ export interface OrderChatState {
  * the client (text, voice, calls) and bring it back (owner, 2026-12-08); its partner is only a stand-in, so
  * partners and specialists are never part of it until staff send it to one.
  */
-export const isUnassignedHold = (order: { orderStatus: OrderStatus; isOnHold?: boolean | null }) =>
-  order.orderStatus === OrderStatus.PENDING && Boolean(order.isOnHold);
+export const isUnassignedHold = (order: {
+  orderStatus: OrderStatus;
+  isOnHold?: boolean | null;
+}) => order.orderStatus === OrderStatus.PENDING && Boolean(order.isOnHold);
 
 /**
  * Placed where no partner serves the area: also a pending Hold order with a stand-in partner, but its chat stays
  * closed until staff assign a partner (owner, 2026-12-08). Client and staff can still read it.
  */
-export const isUnservedHold = (order: { orderStatus: OrderStatus; isOnHold?: boolean | null; unservedAt?: Date | string | null }) =>
-  isUnassignedHold(order) && Boolean(order.unservedAt);
+export const isUnservedHold = (order: {
+  orderStatus: OrderStatus;
+  isOnHold?: boolean | null;
+  unservedAt?: Date | string | null;
+}) => isUnassignedHold(order) && Boolean(order.unservedAt);
 
 /** PENDING is left out: until a partner accepts, the partner on the order is only a stand-in, so nobody chats yet. */
-const LIVE_STATUSES: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
-const OPEN_REVISION_STATUSES: RevisionStatus[] = [RevisionStatus.REQUESTED, RevisionStatus.ACCEPTED];
+const LIVE_STATUSES: OrderStatus[] = [
+  OrderStatus.ACCEPTED,
+  OrderStatus.IN_PROGRESS,
+];
+const OPEN_REVISION_STATUSES: RevisionStatus[] = [
+  RevisionStatus.REQUESTED,
+  RevisionStatus.ACCEPTED,
+];
 
 /**
  * Whether an order's chat tab accepts messages.
@@ -50,6 +66,8 @@ export function isOrderChatOpen(order: OrderChatState): boolean {
   if (isUnassignedHold(order)) return !isUnservedHold(order);
   return (
     order.orderStatus === OrderStatus.COMPLETED &&
-    order.revisions.some((revision) => OPEN_REVISION_STATUSES.includes(revision.revisionStatus))
+    order.revisions.some((revision) =>
+      OPEN_REVISION_STATUSES.includes(revision.revisionStatus),
+    )
   );
 }

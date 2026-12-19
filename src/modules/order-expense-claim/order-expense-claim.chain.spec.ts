@@ -119,11 +119,7 @@ describe('who a new claim goes to', () => {
 describe('the partner reviewing', () => {
   it('changes the amounts, accepts and passes them to the admin, keeping the step in the history', async () => {
     const { service, moved } = build();
-    await service.partnerAccept(
-      'c1',
-      { items, note: 'Market price' },
-      PARTNER,
-    );
+    await service.partnerAccept('c1', { items, note: 'Market price' }, PARTNER);
     expect(moved().where.status).toBe('PARTNER_REVIEW');
     expect(moved().data).toEqual(
       expect.objectContaining({
@@ -266,7 +262,10 @@ describe('the admin sending it back', () => {
 describe('notifications along the chain', () => {
   const noticeOf = (notifier: { notifyOrder: jest.Mock }) =>
     notifier.notifyOrder.mock.calls.map(
-      ([, notice]: [string, { to: string[]; text: string; body?: string | null }]) => notice,
+      ([, notice]: [
+        string,
+        { to: string[]; text: string; body?: string | null },
+      ]) => notice,
     );
 
   it("tells the partner when the specialist's costs arrive", async () => {
@@ -289,7 +288,9 @@ describe('notifications along the chain', () => {
       to: ['SPECIALIST'],
       text: 'Expense list sent back',
     });
-    expect(noticeOf(notifier)[0].body).toContain('the price is written too high');
+    expect(noticeOf(notifier)[0].body).toContain(
+      'the price is written too high',
+    );
   });
 
   it('tells the partner when the specialist sends them again', async () => {

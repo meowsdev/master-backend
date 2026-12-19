@@ -87,7 +87,12 @@ describe('OrderAdvancePaymentService', () => {
   });
 
   describe('an order whose price is not set yet', () => {
-    const pricePending = { orderStatus: 'PENDING', isPricePending: true, totalPrice: 0, dueAmount: 0 };
+    const pricePending = {
+      orderStatus: 'PENDING',
+      isPricePending: true,
+      totalPrice: 0,
+      dueAmount: 0,
+    };
 
     it('takes the advance and keeps the due at 0, never below it', async () => {
       const { service, tx } = build(pricePending);
@@ -97,7 +102,10 @@ describe('OrderAdvancePaymentService', () => {
       expect(tx.order.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           // Not PAID: nothing is settled while the bill is unknown.
-          data: expect.objectContaining({ dueAmount: 0, paymentStatus: 'PARTIAL' }),
+          data: expect.objectContaining({
+            dueAmount: 0,
+            paymentStatus: 'PARTIAL',
+          }),
         }),
       );
     });
@@ -183,7 +191,10 @@ describe('OrderAdvancePaymentService', () => {
       await service.pay('o1', { amount: 2500, method: 'BKASH' }, CLIENT);
       expect(tx.order.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ dueAmount: 0, paymentStatus: 'PAID' }),
+          data: expect.objectContaining({
+            dueAmount: 0,
+            paymentStatus: 'PAID',
+          }),
         }),
       );
     });
@@ -199,7 +210,11 @@ describe('OrderAdvancePaymentService', () => {
       );
       // The whole amount is the partner's: the commission left the wallet when the order was completed.
       expect(tx.walletCredit.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ partnerId: 'p1', orderId: 'o1', amount: 2500 }),
+        data: expect.objectContaining({
+          partnerId: 'p1',
+          orderId: 'o1',
+          amount: 2500,
+        }),
       });
     });
 

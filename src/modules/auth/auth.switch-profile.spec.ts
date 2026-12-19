@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 // The session service pulls in @nestjs/jwt (ESM, which Jest cannot load); switching never touches sessions.
@@ -14,7 +18,10 @@ type Profile = {
 function build(
   role: string,
   partnerProfile: Profile,
-  specialistProfile: { id: string; partnerAgencyId: string | null } | null = null,
+  specialistProfile: {
+    id: string;
+    partnerAgencyId: string | null;
+  } | null = null,
   runningJobs = 0,
 ) {
   const tx = {
@@ -25,9 +32,12 @@ function build(
   };
   const prisma = {
     user: {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ id: 'u1', role, partnerProfile, specialistProfile }),
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'u1',
+        role,
+        partnerProfile,
+        specialistProfile,
+      }),
     },
     order: { count: jest.fn().mockResolvedValue(runningJobs) },
     partnerProfile: {
@@ -54,7 +64,9 @@ describe('Switch Account (one number, client and partner sides)', () => {
   it('keeps a partner side that staff banned or blocked closed, even with KYC approved (owner, 2026-12-09)', async () => {
     for (const partnerStatus of ['BANNED', 'SUSPENDED']) {
       const { service, tx } = build('CLIENT', { ...approved, partnerStatus });
-      await expect(service.switchProfile('u1', 'PARTNER')).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.switchProfile('u1', 'PARTNER'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
       expect(tx.user.update).not.toHaveBeenCalled();
     }
   });
@@ -123,34 +135,63 @@ describe('Switch Account for a specialist', () => {
     const toClient = build('SPECIALIST', null, team);
     await toClient.service.switchProfile('u1', 'CLIENT');
     expect(toClient.tx.clientProfile.upsert).toHaveBeenCalled();
-    expect(toClient.tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'CLIENT' } });
+    expect(toClient.tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { role: 'CLIENT' },
+    });
 
     const back = build('CLIENT', null, team);
     await back.service.switchProfile('u1', 'SPECIALIST');
-    expect(back.tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'SPECIALIST' } });
+    expect(back.tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { role: 'SPECIALIST' },
+    });
   });
 
   it('goes to the client side even with running jobs', async () => {
     const { service, tx } = build('SPECIALIST', null, team, 2);
     await service.switchProfile('u1', 'CLIENT');
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'CLIENT' } });
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { role: 'CLIENT' },
+    });
   });
 
   it('becomes a partner only once their running jobs are done', async () => {
-    await expect(build('SPECIALIST', approved, team, 2).service.switchProfile('u1', 'PARTNER')).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      build('SPECIALIST', approved, team, 2).service.switchProfile(
+        'u1',
+        'PARTNER',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('becomes a partner only with an approved KYC, and then leaves the team for good', async () => {
-    await expect(build('SPECIALIST', pending, team).service.switchProfile('u1', 'PARTNER')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      build('SPECIALIST', pending, team).service.switchProfile('u1', 'PARTNER'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     const { service, tx } = build('SPECIALIST', approved, team);
     await service.switchProfile('u1', 'PARTNER');
-    expect(tx.specialistProfile.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { partnerAgencyId: null } });
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { role: 'PARTNER' } });
+    expect(tx.specialistProfile.update).toHaveBeenCalledWith({
+      where: { id: 't1' },
+      data: { partnerAgencyId: null },
+    });
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { role: 'PARTNER' },
+    });
     // Out of the team: no specialist side to go back to.
-    await expect(build('PARTNER', approved, { id: 't1', partnerAgencyId: null }).service.switchProfile('u1', 'SPECIALIST')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      build('PARTNER', approved, {
+        id: 't1',
+        partnerAgencyId: null,
+      }).service.switchProfile('u1', 'SPECIALIST'),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('never makes a client a specialist', async () => {
-    await expect(build('CLIENT', null, null).service.switchProfile('u1', 'SPECIALIST')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      build('CLIENT', null, null).service.switchProfile('u1', 'SPECIALIST'),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

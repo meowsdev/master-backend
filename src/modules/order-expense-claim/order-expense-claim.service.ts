@@ -35,7 +35,6 @@ import { loadOrderOrThrow } from '../../common/load-order';
 const reviewsCosts = (role: string) =>
   role === UserRole.ADMIN || counselorMay(role, 'canReviewExpenses');
 
-
 /** One step of a claim's journey, kept on the claim (`history`) so everyone sees who changed what. */
 type ClaimStep = {
   action:
@@ -624,11 +623,7 @@ export class OrderExpenseClaimService {
   }
 
   /** The order's partner: send the specialist's costs back to them, with a note on what to fix. */
-  async partnerReturn(
-    claimId: string,
-    note: string | undefined,
-    actor: Actor,
-  ) {
+  async partnerReturn(claimId: string, note: string | undefined, actor: Actor) {
     const { claim, order } = await this.loadClaim(claimId);
     if (order.partner.userId !== actor.id)
       throw new ForbiddenException(

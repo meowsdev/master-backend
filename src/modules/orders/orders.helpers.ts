@@ -14,9 +14,13 @@ import {
 export const ORDER_RELATIONS_INCLUDE = {
   // The "created by" tag every role sees: the name only, never the creator's number. The id, photo and role are
   // read by order-view's `people` (the avatar row), which only shows an office creator to staff and the partner.
-  createdBy: { select: { id: true, name: true, profilePhoto: true, role: true } },
+  createdBy: {
+    select: { id: true, name: true, profilePhoto: true, role: true },
+  },
   // The counselor looking after the order, for `people`. order-view drops this relation from every response.
-  counselor: { select: { id: true, name: true, username: true, profilePhoto: true } },
+  counselor: {
+    select: { id: true, name: true, username: true, profilePhoto: true },
+  },
   // Explicit fields: the client must never receive the partner's wallet, earnings or blocked flag.
   partner: {
     select: {
@@ -84,13 +88,28 @@ export const ORDER_RELATIONS_INCLUDE = {
   service: { include: { category: true } },
   items: true,
   bookingDetail: true,
-  advancePayments: { select: { amount: true, method: true, totalAtPayment: true, dueAfter: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+  advancePayments: {
+    select: {
+      amount: true,
+      method: true,
+      totalAtPayment: true,
+      dueAfter: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  },
   // Online payments that did NOT go through (docs/online-payment.md): they stay in the chat as their own card, so
   // the client, the partner and the office can see later that one attempt failed and a later one worked. A payment
   // that went through is already there as the advance receipt above, so it is left out here.
   gatewayPayments: {
     where: { status: { not: 'PAID' } },
-    select: { tranId: true, status: true, amount: true, failReason: true, createdAt: true },
+    select: {
+      tranId: true,
+      status: true,
+      amount: true,
+      failReason: true,
+      createdAt: true,
+    },
     orderBy: { createdAt: 'asc' },
   },
   revisions: true,
@@ -102,7 +121,21 @@ export const ORDER_RELATIONS_INCLUDE = {
     where: { state: 'PENDING' },
     orderBy: { createdAt: 'desc' },
     take: 1,
-    select: { id: true, requestedByRole: true, requestedByName: true, toStatus: true, onHold: true, reason: true, followUpAt: true, clientPaid: true, clientPaidAmount: true, expenseItems: true, billAmount: true, tipAmount: true, createdAt: true },
+    select: {
+      id: true,
+      requestedByRole: true,
+      requestedByName: true,
+      toStatus: true,
+      onHold: true,
+      reason: true,
+      followUpAt: true,
+      clientPaid: true,
+      clientPaidAmount: true,
+      expenseItems: true,
+      billAmount: true,
+      tipAmount: true,
+      createdAt: true,
+    },
   },
 } satisfies Prisma.OrderInclude;
 
@@ -114,32 +147,56 @@ export const ORDER_RELATIONS_INCLUDE = {
 export const DEFAULT_COMMISSION_PERCENT = 10;
 
 /** The platform's share of `amount` at `percent` (10 = 10%), in whole taka. */
-export function commissionFor(amount: number, percent: number | Prisma.Decimal): number {
+export function commissionFor(
+  amount: number,
+  percent: number | Prisma.Decimal,
+): number {
   return Math.round((amount * Number(percent)) / 100);
 }
 
 /** The global commission on orders from the platform, until an admin changes it (PlatformSetting). */
 export const DEFAULT_PLATFORM_ORDER_COMMISSION = 50;
 
-type GlobalCommissionReader = { platformSetting: { findUnique: Prisma.TransactionClient['platformSetting']['findUnique'] } };
+type GlobalCommissionReader = {
+  platformSetting: {
+    findUnique: Prisma.TransactionClient['platformSetting']['findUnique'];
+  };
+};
 
 /** The admin's global commission on orders from the platform, for partners without their own rate. */
-export async function readPlatformOrderCommission(client: GlobalCommissionReader): Promise<number> {
-  const row = await client.platformSetting.findUnique({ where: { id: 'default' }, select: { platformOrderCommissionRate: true } });
-  return row ? Number(row.platformOrderCommissionRate) : DEFAULT_PLATFORM_ORDER_COMMISSION;
+export async function readPlatformOrderCommission(
+  client: GlobalCommissionReader,
+): Promise<number> {
+  const row = await client.platformSetting.findUnique({
+    where: { id: 'default' },
+    select: { platformOrderCommissionRate: true },
+  });
+  return row
+    ? Number(row.platformOrderCommissionRate)
+    : DEFAULT_PLATFORM_ORDER_COMMISSION;
 }
 
 /** A partner's rate on platform orders: their own if an admin set one, else the global rate. Never 0 by accident. */
-export const effectiveCommissionRate = (ownRate: Prisma.Decimal | number | null, globalRate: number): number =>
-  ownRate === null ? globalRate : Number(ownRate);
+export const effectiveCommissionRate = (
+  ownRate: Prisma.Decimal | number | null,
+  globalRate: number,
+): number => (ownRate === null ? globalRate : Number(ownRate));
 
 /** The commission percent a partner is on now for orders from the platform (their own, or the global rate). */
 export async function partnerCommissionPercent(
-  client: { partnerProfile: { findUnique: Prisma.TransactionClient['partnerProfile']['findUnique'] } } & GlobalCommissionReader,
+  client: {
+    partnerProfile: {
+      findUnique: Prisma.TransactionClient['partnerProfile']['findUnique'];
+    };
+  } & GlobalCommissionReader,
   partnerId: string,
 ): Promise<number> {
-  const partner = await client.partnerProfile.findUnique({ where: { id: partnerId }, select: { commissionRate: true } });
-  if (partner && partner.commissionRate !== null) return Number(partner.commissionRate);
+  const partner = await client.partnerProfile.findUnique({
+    where: { id: partnerId },
+    select: { commissionRate: true },
+  });
+  if (partner && partner.commissionRate !== null)
+    return Number(partner.commissionRate);
   return readPlatformOrderCommission(client);
 }
 
@@ -157,7 +214,10 @@ export function calculateOrderPrices(data: PriceCalculationInput) {
   const adminCommission =
     data.adminCommission !== undefined
       ? data.adminCommission
-      : commissionFor(originalPrice, data.commissionPercent ?? DEFAULT_COMMISSION_PERCENT);
+      : commissionFor(
+          originalPrice,
+          data.commissionPercent ?? DEFAULT_COMMISSION_PERCENT,
+        );
   const additionalPrice = data.additionalPrice ?? 0;
   const advancePaid = data.advancePaid ?? 0;
   const totalPrice = originalPrice + additionalPrice;
@@ -179,7 +239,12 @@ export function calculateOrderPrices(data: PriceCalculationInput) {
 
 export async function handleCommissionBalance(
   tx: any,
-  order: { orderStatus: string; adminCommission: any; partnerId: string; completedAt?: Date | string | null },
+  order: {
+    orderStatus: string;
+    adminCommission: any;
+    partnerId: string;
+    completedAt?: Date | string | null;
+  },
   newStatus?: string,
 ) {
   // An order is settled once: completing it again after a revision charges nothing and counts nothing.
@@ -269,8 +334,13 @@ export async function assertSpecialist(prisma: any, specialistId?: string) {
  * which are a revision / the hold flag on a running order). ACCEPTED and DISPUTED are no longer written: an old client
  * still sending ACCEPTED gets Active, and DISPUTED is refused (hold the order instead).
  */
-export function normalizeOrderStatus<T extends OrderStatus | undefined>(status: T): T {
+export function normalizeOrderStatus<T extends OrderStatus | undefined>(
+  status: T,
+): T {
   if (status === OrderStatus.ACCEPTED) return OrderStatus.IN_PROGRESS as T;
-  if (status === OrderStatus.DISPUTED) throw new BadRequestException('DISPUTED is no longer used: put the order on hold instead');
+  if (status === OrderStatus.DISPUTED)
+    throw new BadRequestException(
+      'DISPUTED is no longer used: put the order on hold instead',
+    );
   return status;
 }

@@ -93,7 +93,10 @@ export class SupportCallScope implements CallScopeResolver {
     // The support lock (support-chat): who is handling this thread now, if anyone.
     const handlerId = await this.supportChat.activeHandlerId(threadId);
     // Handled by someone who can still take calls: only they ring. Otherwise every support staff member, as before.
-    const ringIds = handlerId && staff.some((person) => person.id === handlerId) ? [handlerId] : staff.map((person) => person.id);
+    const ringIds =
+      handlerId && staff.some((person) => person.id === handlerId)
+        ? [handlerId]
+        : staff.map((person) => person.id);
     return {
       ringUserIds: ringIds,
       title: `${supportName} call · ${memberName}`,

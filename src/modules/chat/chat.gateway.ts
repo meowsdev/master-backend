@@ -17,10 +17,7 @@ import { Namespace, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { getAccessSecret, getFrontendOrigins } from '../auth/auth.config';
-import {
-  ACCESS_COOKIE,
-  readCookieFromHeader,
-} from '../auth/auth-cookies.util';
+import { ACCESS_COOKIE, readCookieFromHeader } from '../auth/auth-cookies.util';
 import { isAccessTokenRevoked } from '../auth/access-token-revocation';
 import { ChatService } from './chat.service';
 import { ChatReadService } from './chat-read.service';
@@ -62,7 +59,9 @@ export class MessageHistoryDto extends ConversationRoomDto {
       const allowed = getFrontendOrigins();
       callback(
         null,
-        allowed.length === 0 || !requestOrigin || allowed.includes(requestOrigin),
+        allowed.length === 0 ||
+          !requestOrigin ||
+          allowed.includes(requestOrigin),
       );
     },
     credentials: true,
@@ -120,7 +119,9 @@ export class ChatGateway
 
   handleDisconnect(client: Socket) {
     const userId = client.data?.userId || 'unknown';
-    this.logger.log(`Socket client disconnected: ${client.id} (user: ${userId})`);
+    this.logger.log(
+      `Socket client disconnected: ${client.id} (user: ${userId})`,
+    );
   }
 
   private async authenticate(client: Socket): Promise<string> {
@@ -310,19 +311,35 @@ export class ChatGateway
    * `conversationUpdated` only (their other tabs); everyone else also gets `chatNotification`, the alert.
    * `conversationUpdated` used to go to every connected user, with the message in it; now only to members.
    */
-  private async notifyMembers(message: Awaited<ReturnType<ChatService['saveMessage']>>) {
+  private async notifyMembers(
+    message: Awaited<ReturnType<ChatService['saveMessage']>>,
+  ) {
     if (!this.reads) return;
     try {
-      const members = await this.reads.members(message.sessionId, message.orderId ?? null);
+      const members = await this.reads.members(
+        message.sessionId,
+        message.orderId ?? null,
+      );
       const alert = await this.reads.notificationFor(message);
       for (const memberId of members) {
-        this.publishToUser(memberId, 'conversationUpdated', { sessionId: message.sessionId, message });
-        if (memberId !== message.senderId) this.publishToUser(memberId, 'chatNotification', alert);
+        this.publishToUser(memberId, 'conversationUpdated', {
+          sessionId: message.sessionId,
+          message,
+        });
+        if (memberId !== message.senderId)
+          this.publishToUser(memberId, 'chatNotification', alert);
       }
       // Writing in a tab means having read it.
-      await this.reads.markRead(message.senderId, message.sessionId, message.orderId ?? null, message.createdAt);
+      await this.reads.markRead(
+        message.senderId,
+        message.sessionId,
+        message.orderId ?? null,
+        message.createdAt,
+      );
     } catch (err: unknown) {
-      this.logger.warn(`Failed to send chat alerts: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn(
+        `Failed to send chat alerts: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
@@ -331,10 +348,17 @@ export class ChatGateway
     const room = this.room(conversationId);
     if (this.server) {
       try {
-        this.server.to(room).emit('messagesRead', { conversationId, readByUserId });
+        this.server
+          .to(room)
+          .emit('messagesRead', { conversationId, readByUserId });
         // Only the reader's own tabs: this used to go to every connected user.
-        this.publishToUser(readByUserId, 'conversationRead', { conversationId, readByUserId });
-        this.logger.log(`Broadcasted messagesRead for ${conversationId} by ${readByUserId}`);
+        this.publishToUser(readByUserId, 'conversationRead', {
+          conversationId,
+          readByUserId,
+        });
+        this.logger.log(
+          `Broadcasted messagesRead for ${conversationId} by ${readByUserId}`,
+        );
       } catch (err: any) {
         this.logger.warn(`Failed to broadcast messagesRead: ${err.message}`);
       }
@@ -347,7 +371,10 @@ export class ChatGateway
     @MessageBody() dto: ConversationRoomDto,
   ) {
     const userId = await this.authorize(client, dto.conversationId);
-    const result = await this.chatService.markConversationAsRead(userId, dto.conversationId);
+    const result = await this.chatService.markConversationAsRead(
+      userId,
+      dto.conversationId,
+    );
     this.publishMessagesRead(dto.conversationId, userId);
     return result;
   }
@@ -365,4 +392,3 @@ export class ChatGateway
     );
   }
 }
-

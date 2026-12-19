@@ -68,7 +68,9 @@ export class CompleteOrderDto {
    * Digital orders only, and required for them: the finished work's drive / document link. It is saved as the
    * order's delivery, which the client can open once they have paid. Ignored for a Home & Field order.
    */
-  @ApiPropertyOptional({ example: 'https://drive.google.com/file/d/abc123/view' })
+  @ApiPropertyOptional({
+    example: 'https://drive.google.com/file/d/abc123/view',
+  })
   @IsOptional()
   @IsString()
   @MinLength(8)
@@ -76,7 +78,9 @@ export class CompleteOrderDto {
   deliveryLink?: string;
 
   /** What was delivered, if it differs from the completion note. */
-  @ApiPropertyOptional({ example: 'The source files and the PNG have been delivered.' })
+  @ApiPropertyOptional({
+    example: 'The source files and the PNG have been delivered.',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(500)

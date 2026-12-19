@@ -50,5 +50,5 @@ export function createSweep(logger: Logger, label: string): Sweep {
   }) as { (work: () => Promise<number>): Promise<number>; isRunning: boolean };
 
   Object.defineProperty(sweep, 'isRunning', { get: () => running });
-  return sweep as Sweep;
+  return sweep;
 }

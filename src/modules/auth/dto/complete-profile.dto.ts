@@ -40,7 +40,10 @@ export class CompleteProfileDto {
   })
   username?: string;
 
-  @ApiPropertyOptional({ example: 47, description: 'District id (optional). null clears the location.' })
+  @ApiPropertyOptional({
+    example: 47,
+    description: 'District id (optional). null clears the location.',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

@@ -33,7 +33,6 @@ import type { Actor } from '../../common/actor';
 import { isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
 import { loadOrderOrThrow } from '../../common/load-order';
 
-
 /** How many quotes a partner may send for one custom order (each new one replaces the unanswered one). */
 export const maxQuotesPerOrder = () =>
   Number(process.env.ORDER_QUOTE_MAX_PER_ORDER) || 3;
@@ -316,9 +315,7 @@ export class OrderQuoteService {
     if (!quote) throw new NotFoundException('Price not found');
     const order = await this.loadOrder(quote.orderId);
     if (order.client.userId !== actor.id)
-      throw new ForbiddenException(
-        'Only the client of this order can answer',
-      );
+      throw new ForbiddenException('Only the client of this order can answer');
     if (!QUOTABLE_STATUSES.includes(order.orderStatus))
       throw new BadRequestException('This order is no longer open');
 

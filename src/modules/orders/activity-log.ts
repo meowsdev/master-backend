@@ -16,7 +16,9 @@ export type CounselorDetail = 'AUTO' | 'OWN' | 'HANDOVER' | 'REBALANCE';
 
 type Writer = {
   activityLog: {
-    create(args: { data: Prisma.ActivityLogUncheckedCreateInput }): Promise<unknown>;
+    create(args: {
+      data: Prisma.ActivityLogUncheckedCreateInput;
+    }): Promise<unknown>;
     createMany(args: Prisma.ActivityLogCreateManyArgs): Promise<unknown>;
   };
 };

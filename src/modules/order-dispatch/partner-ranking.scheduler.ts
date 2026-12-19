@@ -7,7 +7,10 @@ import { PartnerRankingService } from './partner-ranking.service';
 @Injectable()
 export class PartnerRankingScheduler {
   private readonly logger = new Logger(PartnerRankingScheduler.name);
-  private readonly sweep = createSweep(this.logger, 'Refreshed partner dispatch numbers');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Refreshed partner dispatch numbers',
+  );
 
   constructor(private readonly ranking: PartnerRankingService) {}
 

@@ -8,7 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AddOrderDeliveryDto } from './dto/order-delivery.dto';
 import { OrderDeliveryService } from './order-delivery.service';
@@ -37,7 +37,7 @@ export class OrderDeliveryController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Hand the finished digital work over as a link (the order\'s partner / specialist, or staff)',
+      "Hand the finished digital work over as a link (the order's partner / specialist, or staff)",
   })
   add(
     @Param('orderId', new ParseUUIDPipe()) orderId: string,

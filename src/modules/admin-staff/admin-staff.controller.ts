@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { AdminStaffService } from './admin-staff.service';
@@ -19,14 +28,22 @@ export class AdminStaffController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Add a Manager, Support, HR or Counselor by phone number' })
+  @ApiOperation({
+    summary: 'Add a Manager, Support, HR or Counselor by phone number',
+  })
   create(@Body() dto: CreateStaffDto) {
     return this.staff.create(dto);
   }
 
   @Patch(':staffId')
-  @ApiOperation({ summary: "Change a staff member's position, or turn the account off / on" })
-  update(@Param('staffId', new ParseUUIDPipe()) staffId: string, @Body() dto: UpdateStaffDto, @Req() req: { user: { id: string } }) {
+  @ApiOperation({
+    summary: "Change a staff member's position, or turn the account off / on",
+  })
+  update(
+    @Param('staffId', new ParseUUIDPipe()) staffId: string,
+    @Body() dto: UpdateStaffDto,
+    @Req() req: { user: { id: string } },
+  ) {
     return this.staff.update(staffId, dto, req.user);
   }
 }

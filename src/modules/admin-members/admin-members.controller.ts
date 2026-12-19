@@ -10,7 +10,7 @@ import {
   Post,
   Put,
   Req,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
@@ -19,10 +19,15 @@ import { AdminMembersService } from './admin-members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { ModerateMemberDto } from './dto/moderate-member.dto';
 import {
-  SetCommissionDto, SetAutoApproveDto, SetDueLimitDto,
+  SetCommissionDto,
+  SetAutoApproveDto,
+  SetDueLimitDto,
   SetOwnOrderChargeDto,
 } from './dto/set-commission.dto';
-import { AdminPartnerProfileDto, AdminPartnerSkillsDto } from './dto/permanent-partner.dto';
+import {
+  AdminPartnerProfileDto,
+  AdminPartnerSkillsDto,
+} from './dto/permanent-partner.dto';
 import { SetServiceAreasDto } from '../partner-service-areas/dto/set-service-areas.dto';
 import { Auth } from '../auth/decorators/auth.decorator';
 
@@ -66,7 +71,7 @@ export class AdminMembersController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({
     summary:
-      "Set how much this partner may owe and still accept work, in taka; null follows the shared limit (admin only)",
+      'Set how much this partner may owe and still accept work, in taka; null follows the shared limit (admin only)',
   })
   setDueLimit(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
@@ -79,7 +84,8 @@ export class AdminMembersController {
   @Patch(':memberId/auto-approve')
   @Roles(UserRole.ADMIN)
   @ApiOperation({
-    summary: "Turn a partner's auto-approval on or off: requests and costs unanswered for an hour are approved (admin only)",
+    summary:
+      "Turn a partner's auto-approval on or off: requests and costs unanswered for an hour are approved (admin only)",
   })
   setAutoApprove(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
@@ -105,7 +111,10 @@ export class AdminMembersController {
   // A partner set up fully by an admin (owner, 2026-12-09: company employees, docs/permanent-partners.md). Admin only.
   @Patch(':memberId/company-employee')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Mark a partner as a company employee ("Permanent": commission 100%, own upazilas, no specialists) or back (admin only)' })
+  @ApiOperation({
+    summary:
+      'Mark a partner as a company employee ("Permanent": commission 100%, own upazilas, no specialists) or back (admin only)',
+  })
   setCompanyEmployee(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
     @Body() dto: SetAutoApproveDto,
@@ -115,7 +124,10 @@ export class AdminMembersController {
 
   @Patch(':memberId/auto-verified')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Let a partner get orders without an approved KYC, shown as verified (admin only)' })
+  @ApiOperation({
+    summary:
+      'Let a partner get orders without an approved KYC, shown as verified (admin only)',
+  })
   setAutoVerified(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
     @Body() dto: SetAutoApproveDto,
@@ -126,7 +138,10 @@ export class AdminMembersController {
   // Paid verification (owner, 2026-12-17): the blue tick, switched on by hand once the payment is in. Admin only.
   @Patch(':memberId/pay-verified')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Mark a member as paid-verified (blue tick beside their name) or back (admin only)' })
+  @ApiOperation({
+    summary:
+      'Mark a member as paid-verified (blue tick beside their name) or back (admin only)',
+  })
   setPayVerified(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
     @Body() dto: SetAutoApproveDto,
@@ -136,7 +151,10 @@ export class AdminMembersController {
 
   @Patch(':memberId/partner-profile')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Edit a partner's name, shop / company name and home area (admin only)" })
+  @ApiOperation({
+    summary:
+      "Edit a partner's name, shop / company name and home area (admin only)",
+  })
   setPartnerProfile(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
     @Body() dto: AdminPartnerProfileDto,
@@ -146,7 +164,9 @@ export class AdminMembersController {
 
   @Put(':memberId/service-areas')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Replace the upazilas a partner takes orders in (admin only)' })
+  @ApiOperation({
+    summary: 'Replace the upazilas a partner takes orders in (admin only)',
+  })
   setPartnerAreas(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
     @Body() dto: SetServiceAreasDto,
@@ -156,7 +176,9 @@ export class AdminMembersController {
 
   @Put(':memberId/skills')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Replace the services (skills) a partner works in (admin only)' })
+  @ApiOperation({
+    summary: 'Replace the services (skills) a partner works in (admin only)',
+  })
   setPartnerSkills(
     @Param('memberId', new ParseUUIDPipe()) memberId: string,
     @Body() dto: AdminPartnerSkillsDto,

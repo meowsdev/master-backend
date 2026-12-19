@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { counselorMay } from '../auth/counselor-permissions';
+import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
 import {
   ActivityLogType,
   OfferStatus,
@@ -15,7 +16,10 @@ import {
   UserStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { effectiveCommissionRate, readPlatformOrderCommission } from '../orders/orders.helpers';
+import {
+  effectiveCommissionRate,
+  readPlatformOrderCommission,
+} from '../orders/orders.helpers';
 import { partnerAccountWhere } from '../partner-kyc/kyc-rules';
 import {
   partnerOrderChargePercent,
@@ -63,6 +67,8 @@ const MEMBER_SELECT = {
   isVerified: true,
   /** Paid verification (premium): with isVerified it makes the tick beside the name blue. */
   isPayVerified: true,
+  /** Live sessions, read back as `isLoggedIn`: a member who has left the app gets a faded tick. */
+  ...liveSessionCountSelect(),
   districtId: true,
   upazilaId: true,
   createdAt: true,
@@ -121,8 +127,7 @@ export class AdminMembersService {
       );
     }
 
-    const role =
-      data.role === 'PARTNER' ? UserRole.PARTNER : UserRole.CLIENT;
+    const role = data.role === 'PARTNER' ? UserRole.PARTNER : UserRole.CLIENT;
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -175,14 +180,17 @@ export class AdminMembersService {
     if (!member || !MANAGEABLE_ROLES.includes(member.role))
       throw new NotFoundException('Member not found');
 
+    const { _count, ...memberFields } = member;
     const base = {
-      ...member,
+      ...memberFields,
+      // Still in the app, or logged out and only reachable by SMS (owner, 2026-12-19).
+      isLoggedIn: isLoggedIn({ _count }),
       // The page's field is still `action`; the column behind it is the shared log's `detail`.
-      moderationLog: member.moderationLog.map(({ detail, ...rest }) => ({
+      moderationLog: memberFields.moderationLog.map(({ detail, ...rest }) => ({
         action: detail,
         ...rest,
       })),
-      area: this.areaName(member.districtId, member.upazilaId),
+      area: this.areaName(memberFields.districtId, memberFields.upazilaId),
     };
     if (member.role === UserRole.PARTNER)
       return { ...base, partner: await this.partnerSection(memberId) };
@@ -234,7 +242,10 @@ export class AdminMembersService {
     await this.prisma.partnerProfile.update({
       where: { id: profile.id },
       data: enabled
-        ? { isCompanyEmployee: true, commissionRate: COMPANY_EMPLOYEE_COMMISSION }
+        ? {
+            isCompanyEmployee: true,
+            commissionRate: COMPANY_EMPLOYEE_COMMISSION,
+          }
         : { isCompanyEmployee: false, commissionRate: null },
     });
     return this.getDetails(memberId);
@@ -256,7 +267,10 @@ export class AdminMembersService {
    * partners, since clients and specialists can pay for it too.
    */
   async setPayVerified(memberId: string, enabled: boolean) {
-    const updated = await this.prisma.user.updateMany({ where: { id: memberId }, data: { isPayVerified: enabled } });
+    const updated = await this.prisma.user.updateMany({
+      where: { id: memberId },
+      data: { isPayVerified: enabled },
+    });
     if (updated.count === 0) throw new NotFoundException('Member not found');
     return this.getDetails(memberId);
   }
@@ -265,23 +279,44 @@ export class AdminMembersService {
   async setPartnerProfile(memberId: string, dto: AdminPartnerProfileDto) {
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
-      select: { districtId: true, upazilaId: true, partnerProfile: { select: { id: true } } },
+      select: {
+        districtId: true,
+        upazilaId: true,
+        partnerProfile: { select: { id: true } },
+      },
     });
-    if (!member?.partnerProfile) throw new NotFoundException('Partner not found');
+    if (!member?.partnerProfile)
+      throw new NotFoundException('Partner not found');
     const districtId = dto.districtId ?? member.districtId;
     const upazilaId = dto.upazilaId ?? member.upazilaId;
-    if ((dto.districtId !== undefined || dto.upazilaId !== undefined) && !(districtId && upazilaId && this.locations.isValidLocation(districtId, upazilaId)))
-      throw new BadRequestException('The upazila does not belong to its district');
+    if (
+      (dto.districtId !== undefined || dto.upazilaId !== undefined) &&
+      !(
+        districtId &&
+        upazilaId &&
+        this.locations.isValidLocation(districtId, upazilaId)
+      )
+    )
+      throw new BadRequestException(
+        'The upazila does not belong to its district',
+      );
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: memberId },
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-          ...(dto.districtId !== undefined || dto.upazilaId !== undefined ? { districtId, upazilaId } : {}),
+          ...(dto.districtId !== undefined || dto.upazilaId !== undefined
+            ? { districtId, upazilaId }
+            : {}),
         },
       }),
       ...(dto.companyName !== undefined
-        ? [this.prisma.partnerProfile.update({ where: { id: member.partnerProfile.id }, data: { companyName: dto.companyName?.trim() || null } })]
+        ? [
+            this.prisma.partnerProfile.update({
+              where: { id: member.partnerProfile.id },
+              data: { companyName: dto.companyName?.trim() || null },
+            }),
+          ]
         : []),
     ]);
     return this.getDetails(memberId);
@@ -295,7 +330,10 @@ export class AdminMembersService {
 
   /** An admin replaces the services (skills) a partner works in (the same rule as the partner's own screen). */
   async setPartnerSkills(memberId: string, serviceIds: string[]) {
-    const profile = await this.prisma.partnerProfile.findUnique({ where: { userId: memberId }, select: { id: true } });
+    const profile = await this.prisma.partnerProfile.findUnique({
+      where: { userId: memberId },
+      select: { id: true },
+    });
     if (!profile) throw new NotFoundException('Partner not found');
     await this.skills.syncMySkills(memberId, serviceIds);
     return this.getDetails(memberId);
@@ -351,12 +389,22 @@ export class AdminMembersService {
       throw new ForbiddenException('You cannot moderate your own account');
     const isBanAction = action === 'BAN' || action === 'UNBAN';
     // Banning is the heaviest step, so it stays with admins; managers may restrict and block.
-    if (isBanAction && actor.role !== UserRole.ADMIN && !counselorMay(actor.role, 'canBanMembers'))
+    if (
+      isBanAction &&
+      actor.role !== UserRole.ADMIN &&
+      !counselorMay(actor.role, 'canBanMembers')
+    )
       throw new ForbiddenException('Only an admin can ban or unban');
 
     const member = await this.prisma.user.findUnique({
       where: { id: memberId },
-      select: { id: true, role: true, status: true, isRestricted: true, partnerProfile: { select: { id: true, partnerStatus: true } } },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        isRestricted: true,
+        partnerProfile: { select: { id: true, partnerStatus: true } },
+      },
     });
     if (!member || !MANAGEABLE_ROLES.includes(member.role))
       throw new NotFoundException('Member not found');
@@ -364,7 +412,13 @@ export class AdminMembersService {
     // Block / Ban of a partner closes their partner side only; the number stays a client (owner, 2026-12-09).
     const partnerSide = this.partnerSideStatus(action, member);
     if (partnerSide) {
-      await this.moderatePartnerSide(actor, member, action, partnerSide, reason);
+      await this.moderatePartnerSide(
+        actor,
+        member,
+        action,
+        partnerSide,
+        reason,
+      );
       return this.getDetails(memberId);
     }
 
@@ -413,17 +467,28 @@ export class AdminMembersService {
    */
   private partnerSideStatus(
     action: ModerationAction,
-    member: { role: UserRole; status: UserStatus; partnerProfile: { partnerStatus: UserStatus } | null },
+    member: {
+      role: UserRole;
+      status: UserStatus;
+      partnerProfile: { partnerStatus: UserStatus } | null;
+    },
   ): UserStatus | null {
     const side = member.partnerProfile?.partnerStatus;
     if (!member.partnerProfile || side === undefined) return null;
-    if ((action === 'BLOCK' || action === 'BAN') && member.role === UserRole.PARTNER && member.status === UserStatus.ACTIVE) {
-      if (action === 'BLOCK' && side === UserStatus.BANNED) throw new BadRequestException('This partner is banned');
+    if (
+      (action === 'BLOCK' || action === 'BAN') &&
+      member.role === UserRole.PARTNER &&
+      member.status === UserStatus.ACTIVE
+    ) {
+      if (action === 'BLOCK' && side === UserStatus.BANNED)
+        throw new BadRequestException('This partner is banned');
       return action === 'BAN' ? UserStatus.BANNED : UserStatus.SUSPENDED;
     }
     if (member.status !== UserStatus.ACTIVE) return null;
-    if (action === 'UNBLOCK' && side === UserStatus.SUSPENDED) return UserStatus.ACTIVE;
-    if (action === 'UNBAN' && side === UserStatus.BANNED) return UserStatus.ACTIVE;
+    if (action === 'UNBLOCK' && side === UserStatus.SUSPENDED)
+      return UserStatus.ACTIVE;
+    if (action === 'UNBAN' && side === UserStatus.BANNED)
+      return UserStatus.ACTIVE;
     return null;
   }
 
@@ -434,7 +499,11 @@ export class AdminMembersService {
    */
   private async moderatePartnerSide(
     actor: Actor,
-    member: { id: string; role: UserRole; partnerProfile: { id: string } | null },
+    member: {
+      id: string;
+      role: UserRole;
+      partnerProfile: { id: string } | null;
+    },
     action: ModerationAction,
     partnerStatus: UserStatus,
     reason?: string,
@@ -442,10 +511,20 @@ export class AdminMembersService {
     const profileId = member.partnerProfile!.id;
     const isClosing = partnerStatus !== UserStatus.ACTIVE;
     await this.prisma.$transaction(async (tx) => {
-      await tx.partnerProfile.update({ where: { id: profileId }, data: { partnerStatus } });
+      await tx.partnerProfile.update({
+        where: { id: profileId },
+        data: { partnerStatus },
+      });
       if (isClosing && member.role === UserRole.PARTNER) {
-        await tx.clientProfile.upsert({ where: { userId: member.id }, update: {}, create: { userId: member.id } });
-        await tx.user.update({ where: { id: member.id }, data: { role: UserRole.CLIENT } });
+        await tx.clientProfile.upsert({
+          where: { userId: member.id },
+          update: {},
+          create: { userId: member.id },
+        });
+        await tx.user.update({
+          where: { id: member.id },
+          data: { role: UserRole.CLIENT },
+        });
       }
       if (isClosing) {
         await tx.orderOffer.updateMany({
@@ -453,7 +532,12 @@ export class AdminMembersService {
           data: { status: OfferStatus.WITHDRAWN, respondedAt: new Date() },
         });
       }
-      await logModeration(tx, { userId: member.id, actorId: actor.id, detail: `PARTNER_${action}`, reason: reason?.trim() || null });
+      await logModeration(tx, {
+        userId: member.id,
+        actorId: actor.id,
+        detail: `PARTNER_${action}`,
+        reason: reason?.trim() || null,
+      });
     });
   }
 
@@ -551,26 +635,29 @@ export class AdminMembersService {
       globalCommission,
       globalDueLimit,
     ] = await Promise.all([
-        this.prisma.serviceAssignee.count({
-          where: { userId, isActive: true },
-        }),
-        this.prisma.order.groupBy({
-          by: ['orderStatus'],
-          where: {
-            partnerId: profile.id,
-            NOT: { orderStatus: OrderStatus.PENDING },
-          },
-          _count: true,
-        }),
-        reviewsFromClients(this.prisma, { partnerId: profile.id }),
-        readPartnerOrderCharge(this.prisma),
-        readPlatformOrderCommission(this.prisma),
-        readPartnerDueLimit(this.prisma),
-      ]);
+      this.prisma.serviceAssignee.count({
+        where: { userId, isActive: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ['orderStatus'],
+        where: {
+          partnerId: profile.id,
+          NOT: { orderStatus: OrderStatus.PENDING },
+        },
+        _count: true,
+      }),
+      reviewsFromClients(this.prisma, { partnerId: profile.id }),
+      readPartnerOrderCharge(this.prisma),
+      readPlatformOrderCommission(this.prisma),
+      readPartnerDueLimit(this.prisma),
+    ]);
 
     // The services they work in, for the admin's skills editor.
     const skillIds = (
-      await this.prisma.serviceAssignee.findMany({ where: { userId, isActive: true }, select: { serviceId: true } })
+      await this.prisma.serviceAssignee.findMany({
+        where: { userId, isActive: true },
+        select: { serviceId: true },
+      })
     ).map((skill) => skill.serviceId);
 
     const { walletBalance, serviceAreas, specialistProfiles, ...rest } =
@@ -579,7 +666,10 @@ export class AdminMembersService {
       ...rest,
       rating: Number(rest.rating),
       // Orders from the platform: their own percent, or the global rate while none is set (shown as such).
-      commissionRate: effectiveCommissionRate(rest.commissionRate, globalCommission),
+      commissionRate: effectiveCommissionRate(
+        rest.commissionRate,
+        globalCommission,
+      ),
       commissionIsCustom: rest.commissionRate !== null,
       globalCommissionRate: globalCommission,
       // Orders this partner creates themselves: their own percent if set (null = the global rule, shown beside it).
@@ -587,8 +677,7 @@ export class AdminMembersService {
         rest.ownOrderChargeRate === null
           ? null
           : Number(rest.ownOrderChargeRate),
-      globalOwnOrderChargeRate:
-        partnerOrderChargePercent(globalOwnOrderCharge),
+      globalOwnOrderChargeRate: partnerOrderChargePercent(globalOwnOrderCharge),
       // A negative wallet is what the partner owes the platform.
       dueAmount: Number(walletBalance) < 0 ? -Number(walletBalance) : 0,
       // The wallet itself, as staff see it in the panel's header: below zero is a due, above it is their money.

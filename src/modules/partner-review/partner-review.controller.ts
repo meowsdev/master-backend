@@ -40,7 +40,8 @@ export class PartnerReviewController {
 
   @Get('me/received')
   @ApiOperation({
-    summary: "The signed-in person's profile summary: rating, latest reviews with who wrote each, completed orders, and total spent (client) or income (partner, specialist)",
+    summary:
+      "The signed-in person's profile summary: rating, latest reviews with who wrote each, completed orders, and total spent (client) or income (partner, specialist)",
   })
   findMine(@Req() req: { user: { id: string; role: string } }) {
     return this.partnerReviewService.receivedBy(req.user);
@@ -77,8 +78,14 @@ export class PartnerReviewController {
   @CounselorMay('canModerateReviews')
   @Patch(':id/visibility')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'ADMIN: show or hide a review (new reviews are public); the partner rating follows' })
-  setVisibility(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: ReviewVisibilityDto) {
+  @ApiOperation({
+    summary:
+      'ADMIN: show or hide a review (new reviews are public); the partner rating follows',
+  })
+  setVisibility(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReviewVisibilityDto,
+  ) {
     return this.partnerReviewService.setVisibility(id, dto.isPublic);
   }
 

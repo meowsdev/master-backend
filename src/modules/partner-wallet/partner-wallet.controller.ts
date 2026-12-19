@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { PayDueDto } from './dto/pay-due.dto';
@@ -9,7 +21,13 @@ import { AdminEarningsService } from './admin-earnings.service';
 import { DueReminderService } from './due-reminder.service';
 import { DueCashService } from './due-cash.service';
 import { DecideDueCashDto, PayDueCashDto } from './dto/due-cash.dto';
-import { ListWithdrawalsQuery, MarkWithdrawalPaidDto, RejectWithdrawalDto, RequestWithdrawalDto, SendDueReminderDto } from './dto/withdrawal.dto';
+import {
+  ListWithdrawalsQuery,
+  MarkWithdrawalPaidDto,
+  RejectWithdrawalDto,
+  RequestWithdrawalDto,
+  SendDueReminderDto,
+} from './dto/withdrawal.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { AuthenticatedRequest } from '../../common/actor';
 import { Auth } from '../auth/decorators/auth.decorator';
@@ -27,13 +45,18 @@ export class PartnerWalletController {
 
   @Get('me/earnings')
   @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: "The signed-in partner's earnings: totals, last 6 months and recent completed jobs" })
+  @ApiOperation({
+    summary:
+      "The signed-in partner's earnings: totals, last 6 months and recent completed jobs",
+  })
   earnings(@Req() req: AuthenticatedRequest) {
     return this.earningsService.earnings(req.user.id);
   }
 
   @Get('me')
-  @ApiOperation({ summary: "The signed-in partner's wallet and what they owe the platform" })
+  @ApiOperation({
+    summary: "The signed-in partner's wallet and what they owe the platform",
+  })
   summary(@Req() req: AuthenticatedRequest) {
     return this.wallet.summary(req.user.id);
   }
@@ -47,14 +70,20 @@ export class PartnerWalletController {
 
   @Get('me/due-cash')
   @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: 'PARTNER: the most they can pay in cash now, who it goes to, and cash payments waiting' })
+  @ApiOperation({
+    summary:
+      'PARTNER: the most they can pay in cash now, who it goes to, and cash payments waiting',
+  })
   myDueCash(@Req() req: AuthenticatedRequest) {
     return this.dueCash.myCash(req.user.id);
   }
 
   @Get('me/due-payments')
   @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: 'PARTNER: pay history: every due payment, cash and online, newest first' })
+  @ApiOperation({
+    summary:
+      'PARTNER: pay history: every due payment, cash and online, newest first',
+  })
   myDuePayments(@Req() req: AuthenticatedRequest) {
     return this.dueCash.myHistory(req.user.id);
   }
@@ -62,30 +91,46 @@ export class PartnerWalletController {
   @Post('me/pay-due-cash')
   @Roles(UserRole.PARTNER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'PARTNER: paid this much of the due in cash; it waits for the counselor of their latest cash order to accept' })
+  @ApiOperation({
+    summary:
+      'PARTNER: paid this much of the due in cash; it waits for the counselor of their latest cash order to accept',
+  })
   payDueCash(@Body() dto: PayDueCashDto, @Req() req: AuthenticatedRequest) {
     return this.dueCash.pay(req.user.id, dto.amount);
   }
 
   @Get('me/withdrawals')
   @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: "The signed-in partner's withdrawal requests, newest first" })
+  @ApiOperation({
+    summary: "The signed-in partner's withdrawal requests, newest first",
+  })
   myWithdrawals(@Req() req: AuthenticatedRequest) {
     return this.withdrawals.listMine(req.user.id);
   }
 
   @Post('me/withdrawals')
   @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: 'Ask for wallet money to be sent to bKash, Nagad or a bank account; the amount is held at once' })
-  requestWithdrawal(@Body() dto: RequestWithdrawalDto, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary:
+      'Ask for wallet money to be sent to bKash, Nagad or a bank account; the amount is held at once',
+  })
+  requestWithdrawal(
+    @Body() dto: RequestWithdrawalDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.withdrawals.request(req.user.id, dto);
   }
 
   @Post('me/withdrawals/:withdrawalId/cancel')
   @HttpCode(HttpStatus.OK)
   @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: 'Take back a pending withdrawal; the amount returns to the wallet' })
-  cancelWithdrawal(@Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary: 'Take back a pending withdrawal; the amount returns to the wallet',
+  })
+  cancelWithdrawal(
+    @Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.withdrawals.cancel(req.user.id, withdrawalId);
   }
 }
@@ -98,7 +143,10 @@ export class AdminDuesController {
   constructor(private readonly reminders: DueReminderService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Every partner who owes, largest due first, with when they were last reminded' })
+  @ApiOperation({
+    summary:
+      'Every partner who owes, largest due first, with when they were last reminded',
+  })
   list() {
     return this.reminders.listDues();
   }
@@ -111,9 +159,15 @@ export class AdminDuesController {
 
   @Post('remind')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Remind the chosen partners (or everyone who owes) in their Support chat and live in their app' })
+  @ApiOperation({
+    summary:
+      'Remind the chosen partners (or everyone who owes) in their Support chat and live in their app',
+  })
   remind(@Body() dto: SendDueReminderDto, @Req() req: AuthenticatedRequest) {
-    return this.reminders.remind(req.user.id, { partnerIds: dto.partnerIds, message: dto.message });
+    return this.reminders.remind(req.user.id, {
+      partnerIds: dto.partnerIds,
+      message: dto.message,
+    });
   }
 }
 
@@ -125,7 +179,10 @@ export class AdminEarningsController {
   constructor(private readonly earnings: AdminEarningsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Platform commission totals, last 6 months, per partner, and the partner wallets' })
+  @ApiOperation({
+    summary:
+      'Platform commission totals, last 6 months, per partner, and the partner wallets',
+  })
   report() {
     return this.earnings.report();
   }
@@ -146,15 +203,32 @@ export class AdminWithdrawalsController {
 
   @Post(':withdrawalId/paid')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Mark a withdrawal paid with the transaction id it was sent with' })
-  markPaid(@Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string, @Body() dto: MarkWithdrawalPaidDto, @Req() req: AuthenticatedRequest) {
-    return this.withdrawals.markPaid(withdrawalId, req.user.id, dto.transactionRef, dto.note);
+  @ApiOperation({
+    summary: 'Mark a withdrawal paid with the transaction id it was sent with',
+  })
+  markPaid(
+    @Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string,
+    @Body() dto: MarkWithdrawalPaidDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.withdrawals.markPaid(
+      withdrawalId,
+      req.user.id,
+      dto.transactionRef,
+      dto.note,
+    );
   }
 
   @Post(':withdrawalId/reject')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reject a withdrawal; the amount returns to the wallet' })
-  reject(@Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string, @Body() dto: RejectWithdrawalDto, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary: 'Reject a withdrawal; the amount returns to the wallet',
+  })
+  reject(
+    @Param('withdrawalId', new ParseUUIDPipe()) withdrawalId: string,
+    @Body() dto: RejectWithdrawalDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.withdrawals.reject(withdrawalId, req.user.id, dto.reason);
   }
 }
@@ -168,20 +242,35 @@ export class AdminDueCashController {
 
   @Get('partner/:partnerUserId')
   @ApiOperation({ summary: "A partner's cash due payments, newest first" })
-  list(@Param('partnerUserId', new ParseUUIDPipe()) partnerUserId: string, @Req() req: AuthenticatedRequest) {
+  list(
+    @Param('partnerUserId', new ParseUUIDPipe()) partnerUserId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.dueCash.listForPartner(req.user, partnerUserId);
   }
 
   @Get('order/:orderId')
-  @ApiOperation({ summary: "An order's cash due payments (who took the cash), newest first" })
-  listForOrder(@Param('orderId', new ParseUUIDPipe()) orderId: string, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary: "An order's cash due payments (who took the cash), newest first",
+  })
+  listForOrder(
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.dueCash.listForOrder(req.user, orderId);
   }
 
   @Post(':id/decide')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "The order's counselor or an admin: the cash came (the due goes down) or it did not" })
-  decide(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: DecideDueCashDto, @Req() req: AuthenticatedRequest) {
+  @ApiOperation({
+    summary:
+      "The order's counselor or an admin: the cash came (the due goes down) or it did not",
+  })
+  decide(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: DecideDueCashDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.dueCash.decide(req.user, id, dto.isReceived, dto.note);
   }
 }

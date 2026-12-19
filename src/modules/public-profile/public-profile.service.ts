@@ -6,6 +6,7 @@ import {
 import { Prisma, PartnerLevel, ReviewSide, UserRole } from '@prisma/client';
 import { canSeeContactDetails } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
+import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
 import {
   ratingsFromPartners,
   ReceivedReview,
@@ -41,6 +42,8 @@ export interface PublicProfile {
   isVerified: boolean;
   /** Paid verification: with isVerified the tick turns blue. */
   isPayVerified: boolean;
+  /** Still in the app. False means they logged out, and the tick is shown faded (owner, 2026-12-19). */
+  isLoggedIn: boolean;
   /** null for staff: they have no orders or reviews. */
   stats: {
     rating: number;
@@ -88,6 +91,7 @@ export class PublicProfileService {
         upazilaId: true,
         isVerified: true,
         isPayVerified: true,
+        ...liveSessionCountSelect(),
         partnerProfile: {
           select: { id: true, rating: true, companyName: true, level: true },
         },
@@ -108,6 +112,8 @@ export class PublicProfileService {
       // The verification tick beside the name: black for OTP, blue once the paid verification is on too.
       isVerified: target.isVerified,
       isPayVerified: target.isPayVerified,
+      // Logged out: the tick fades, so the other side knows to send an SMS instead of a message.
+      isLoggedIn: isLoggedIn(target),
     };
 
     if (STAFF_TARGET_ROLES.includes(target.role)) {
@@ -149,7 +155,10 @@ export class PublicProfileService {
     ]);
 
     // The level clients see on a partner's profile ("Top Rated Partner" and so on).
-    const level = target.role === UserRole.PARTNER ? (target.partnerProfile?.level ?? null) : null;
+    const level =
+      target.role === UserRole.PARTNER
+        ? (target.partnerProfile?.level ?? null)
+        : null;
     return { ...base, stats, services, areas, level };
   }
 

@@ -254,9 +254,15 @@ describe("an order's reviews, as each viewer gets them", () => {
       ],
     };
     const view = await viewAs('PARTNER', published);
-    expect(view.partnerReview).toEqual({ ...unpublishedReview, publishedAt: NOW });
+    expect(view.partnerReview).toEqual({
+      ...unpublishedReview,
+      publishedAt: NOW,
+    });
     const clientView = await viewAs('CLIENT', published);
-    expect(clientView.clientRating).toEqual({ ...unpublishedRating, publishedAt: NOW });
+    expect(clientView.clientRating).toEqual({
+      ...unpublishedRating,
+      publishedAt: NOW,
+    });
   });
 
   it('someone without a role sees nothing unpublished', async () => {

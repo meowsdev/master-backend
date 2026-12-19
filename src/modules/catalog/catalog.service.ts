@@ -76,7 +76,11 @@ export class CatalogService {
         group: { is: LIVE },
       },
       // Category by category (the top bar's order), then the main services inside each.
-      orderBy: [{ group: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { name: 'asc' }],
+      orderBy: [
+        { group: { sortOrder: 'asc' } },
+        { sortOrder: 'asc' },
+        { name: 'asc' },
+      ],
       select: {
         id: true,
         name: true,
@@ -126,7 +130,11 @@ export class CatalogService {
   /** One main service's chat page: header numbers and its sub-service cards (the Custom card is drawn by the app). */
   async getMainService(id: string) {
     const category = await this.prisma.serviceCategory.findFirst({
-      where: { ...LIVE, level: CatalogLevel.MAIN_SERVICE, OR: [{ id }, { slug: id }] },
+      where: {
+        ...LIVE,
+        level: CatalogLevel.MAIN_SERVICE,
+        OR: [{ id }, { slug: id }],
+      },
       select: {
         id: true,
         name: true,

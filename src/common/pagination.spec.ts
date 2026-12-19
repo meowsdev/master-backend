@@ -27,7 +27,9 @@ describe('pageArgs', () => {
 
   it('pages without a limit when only a cursor is given', () => {
     const cursor = new Date('2026-12-01T10:00:00.000Z');
-    expect(pageArgs({ cursor })).toEqual({ where: { createdAt: { lt: cursor } } });
+    expect(pageArgs({ cursor })).toEqual({
+      where: { createdAt: { lt: cursor } },
+    });
   });
 
   describe('the ORDER_LIST_MAX safety net', () => {

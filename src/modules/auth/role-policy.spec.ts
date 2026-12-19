@@ -10,7 +10,9 @@ import {
 describe('role policy: specialists are managed by an ADMIN (and counselors) only', () => {
   it('lets only ADMIN and COUNSELOR manage specialists', () => {
     for (const role of Object.values(UserRole)) {
-      expect(canManageSpecialists(role)).toBe(role === UserRole.ADMIN || role === UserRole.COUNSELOR);
+      expect(canManageSpecialists(role)).toBe(
+        role === UserRole.ADMIN || role === UserRole.COUNSELOR,
+      );
     }
   });
 
@@ -27,13 +29,22 @@ describe('role policy: specialists are managed by an ADMIN (and counselors) only
       UserRole.MANAGER,
       UserRole.SUPPORT,
     ]) {
-      expect(() => assertCanManageSpecialists(role)).toThrow(ForbiddenException);
+      expect(() => assertCanManageSpecialists(role)).toThrow(
+        ForbiddenException,
+      );
     }
     expect(() => assertCanManageSpecialists(UserRole.ADMIN)).not.toThrow();
   });
 
   it('keeps every staff role out of self sign-up', () => {
-    for (const role of [UserRole.ADMIN, UserRole.MANAGER, UserRole.SUPPORT, UserRole.SPECIALIST, UserRole.HR, UserRole.COUNSELOR]) {
+    for (const role of [
+      UserRole.ADMIN,
+      UserRole.MANAGER,
+      UserRole.SUPPORT,
+      UserRole.SPECIALIST,
+      UserRole.HR,
+      UserRole.COUNSELOR,
+    ]) {
       expect(SELF_SERVICE_SIGNUP_ROLES).not.toContain(role);
     }
   });

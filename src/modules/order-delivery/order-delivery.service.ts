@@ -20,8 +20,16 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { OrderCompletionService } from '../order-completion/order-completion.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { isOrderStaff } from '../auth/role-policy';
-import { AddOrderDeliveryDto, MAX_DELIVERY_LINK } from './dto/order-delivery.dto';
-import { assertOnOrder, isOrderClient, isWorkingPartner, ORDER_PARTY_SELECT } from '../../common/order-party';
+import {
+  AddOrderDeliveryDto,
+  MAX_DELIVERY_LINK,
+} from './dto/order-delivery.dto';
+import {
+  assertOnOrder,
+  isOrderClient,
+  isWorkingPartner,
+  ORDER_PARTY_SELECT,
+} from '../../common/order-party';
 import { loadOrderOrThrow } from '../../common/load-order';
 
 interface Actor {
@@ -49,7 +57,8 @@ const DELIVERABLE_STATUSES: OrderStatus[] = [
   OrderStatus.COMPLETED,
 ];
 
-export const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value.trim());
+export const isWebLink = (value: string) =>
+  /^https?:\/\/\S+$/i.test(value.trim());
 
 /**
  * The link is open once the order is paid in full. Until then the client sees that the delivery arrived, with the
@@ -59,7 +68,8 @@ export const isWebLink = (value: string) => /^https?:\/\/\S+$/i.test(value.trim(
 export const isDeliveryPaid = (order: {
   paymentStatus: PaymentStatus;
   dueAmount: Prisma.Decimal | number;
-}) => order.paymentStatus === PaymentStatus.PAID || Number(order.dueAmount) <= 0;
+}) =>
+  order.paymentStatus === PaymentStatus.PAID || Number(order.dueAmount) <= 0;
 
 /**
  * Digital work is handed over as a link. The partner (or the specialist on the order, or staff) sends it; whoever is
@@ -86,7 +96,13 @@ export class OrderDeliveryService {
       where: { orderId },
       orderBy: { createdAt: 'desc' },
       take: 20,
-      select: { id: true, link: true, note: true, createdAt: true, createdById: true },
+      select: {
+        id: true,
+        link: true,
+        note: true,
+        createdAt: true,
+        createdById: true,
+      },
     });
     const isLocked = this.isLockedFor(order, actor);
     return {

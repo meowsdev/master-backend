@@ -8,7 +8,9 @@ describe('generateOrderReferenceCode', () => {
   });
 
   it('does not repeat in a normal run', () => {
-    const codes = new Set(Array.from({ length: 2000 }, generateOrderReferenceCode));
+    const codes = new Set(
+      Array.from({ length: 2000 }, generateOrderReferenceCode),
+    );
     expect(codes.size).toBe(2000);
   });
 });

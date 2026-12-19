@@ -10,7 +10,7 @@ import {
   Post,
   Query,
   Req,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsString } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';

@@ -11,7 +11,10 @@ export class OrderDispatchScheduler {
    * This is the fastest cron in the app. Without the guard a single slow round trip let a second run
    * pick up the same pending orders and offer them to two waves of partners at once.
    */
-  private readonly sweep = createSweep(this.logger, 'Offered order(s) to the next group');
+  private readonly sweep = createSweep(
+    this.logger,
+    'Offered order(s) to the next group',
+  );
 
   constructor(private readonly dispatch: OrderDispatchService) {}
 

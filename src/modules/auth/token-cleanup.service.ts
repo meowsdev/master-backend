@@ -15,8 +15,14 @@ export class TokenCleanupService {
    * These two crons had no error handling at all. A database hiccup at 3am threw out of the cron
    * handler, where nothing catches it: an unhandled rejection, which modern Node turns into a crash.
    */
-  private readonly tokenSweep = createSweep(this.logger, 'Deleted stale refresh token(s)');
-  private readonly otpSweep = createSweep(this.logger, 'Cleared expired OTP code(s)');
+  private readonly tokenSweep = createSweep(
+    this.logger,
+    'Deleted stale refresh token(s)',
+  );
+  private readonly otpSweep = createSweep(
+    this.logger,
+    'Cleared expired OTP code(s)',
+  );
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -28,7 +34,9 @@ export class TokenCleanupService {
         where: {
           OR: [
             { expiresAt: { lt: now } },
-            { revokedAt: { lt: new Date(now.getTime() - REVOKED_RETENTION_MS) } },
+            {
+              revokedAt: { lt: new Date(now.getTime() - REVOKED_RETENTION_MS) },
+            },
           ],
         },
       });

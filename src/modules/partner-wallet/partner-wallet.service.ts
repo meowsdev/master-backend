@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentGateway } from '../order-completion/payment-gateway';
 import { DUE_CASH_STATUS, DueCashService } from './due-cash.service';
@@ -47,8 +52,13 @@ export class PartnerWalletService {
     const { dueAmount } = this.toSummary(partner.walletBalance);
     if (dueAmount <= 0) throw new BadRequestException('You have no due to pay');
 
-    const result = await this.gateway.charge({ method, amount: dueAmount, orderId: `wallet-${partner.id}` });
-    if (!result.success) throw new BadRequestException('The payment was not completed');
+    const result = await this.gateway.charge({
+      method,
+      amount: dueAmount,
+      orderId: `wallet-${partner.id}`,
+    });
+    if (!result.success)
+      throw new BadRequestException('The payment was not completed');
 
     return this.applyDuePayment(partner.id, dueAmount, method);
   }
@@ -61,11 +71,19 @@ export class PartnerWalletService {
     const partner = await this.loadPartner(userId);
     const { dueAmount } = this.toSummary(partner.walletBalance);
     if (dueAmount <= 0) throw new BadRequestException('You have no due to pay');
-    return this.applyDuePayment(partner.id, Math.min(amount, dueAmount), 'BKASH');
+    return this.applyDuePayment(
+      partner.id,
+      Math.min(amount, dueAmount),
+      'BKASH',
+    );
   }
 
   /** Credit the wallet and keep the pay history. Shared by an online and an approved manual payment. */
-  private async applyDuePayment(partnerId: string, dueAmount: number, method: DueMethod) {
+  private async applyDuePayment(
+    partnerId: string,
+    dueAmount: number,
+    method: DueMethod,
+  ) {
     const summary = await this.prisma.$transaction(async (tx) => {
       // Adding the exact due (not "set to 0") keeps this correct if the balance moved during the charge.
       const updated = await tx.partnerProfile.update({
@@ -74,16 +92,27 @@ export class PartnerWalletService {
         select: { walletBalance: true },
       });
       const isBlocked = Number(updated.walletBalance) < 0;
-      await tx.partnerProfile.update({ where: { id: partnerId }, data: { isBlockedForNegative: isBlocked, isAvailable: !isBlocked } });
+      await tx.partnerProfile.update({
+        where: { id: partnerId },
+        data: { isBlockedForNegative: isBlocked, isAvailable: !isBlocked },
+      });
       return this.toSummary(updated.walletBalance);
     });
     // The pay history (partner and staff). Best effort, after the money moved: a failure here never undoes a payment.
     try {
       await this.prisma.dueCashPayment.create({
-        data: { partnerId: partnerId, amount: dueAmount, method, status: DUE_CASH_STATUS.CONFIRMED, reviewedAt: new Date() },
+        data: {
+          partnerId: partnerId,
+          amount: dueAmount,
+          method,
+          status: DUE_CASH_STATUS.CONFIRMED,
+          reviewedAt: new Date(),
+        },
       });
     } catch (error) {
-      this.logger.warn(`Online due payment not added to the history: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(
+        `Online due payment not added to the history: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
     return summary;
   }

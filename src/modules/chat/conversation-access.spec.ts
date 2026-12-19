@@ -7,7 +7,9 @@ import {
 const conversationId = 'conversation-1';
 const userId = 'user-1';
 
-const makePrisma = (row: unknown = { id: conversationId, counselorId: null }) => ({
+const makePrisma = (
+  row: unknown = { id: conversationId, counselorId: null },
+) => ({
   chatSession: {
     findFirst: jest.fn().mockResolvedValue(row),
     update: jest.fn().mockResolvedValue({}),
@@ -17,7 +19,9 @@ const makePrisma = (row: unknown = { id: conversationId, counselorId: null }) =>
 
 describe('conversation access', () => {
   it('lets staff ask for the conversation by id alone', () => {
-    expect(conversationAccessWhere(conversationId, userId, true)).toEqual({ id: conversationId });
+    expect(conversationAccessWhere(conversationId, userId, true)).toEqual({
+      id: conversationId,
+    });
   });
 
   it('keeps all six ways a client or partner belongs to a conversation', () => {
@@ -66,7 +70,10 @@ describe('conversation access', () => {
   });
 
   it('does not take a conversation away from the counselor who has it', async () => {
-    const prisma = makePrisma({ id: conversationId, counselorId: 'someone-else' });
+    const prisma = makePrisma({
+      id: conversationId,
+      counselorId: 'someone-else',
+    });
     await openConversationFor(prisma, conversationId, userId, 'COUNSELOR');
     expect(prisma.chatSession.update).not.toHaveBeenCalled();
   });
@@ -81,7 +88,14 @@ describe('conversation access', () => {
   });
 
   it('works with a client that has no update or upsert at all', async () => {
-    const prisma = { chatSession: { findFirst: jest.fn().mockResolvedValue({ id: conversationId, counselorId: null }) }, chatParticipant: {} };
+    const prisma = {
+      chatSession: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: conversationId, counselorId: null }),
+      },
+      chatParticipant: {},
+    };
     await expect(
       openConversationFor(prisma, conversationId, userId, 'COUNSELOR'),
     ).resolves.toMatchObject({ id: conversationId });

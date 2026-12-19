@@ -69,11 +69,18 @@ export class LegalEscalationService {
     return this.prisma.$transaction(async (tx) => {
       // 1. Mark the order escalated and, if it is running, hold it (this used to be the DISPUTED status). The status
       //    itself is not changed; the screens show an escalated order as Hold.
-      const isRunning = order.orderStatus === 'ACCEPTED' || order.orderStatus === 'IN_PROGRESS';
+      const isRunning =
+        order.orderStatus === 'ACCEPTED' || order.orderStatus === 'IN_PROGRESS';
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: {
-          ...(isRunning ? { isOnHold: true, holdReason: 'Legal escalation', heldAt: new Date() } : {}),
+          ...(isRunning
+            ? {
+                isOnHold: true,
+                holdReason: 'Legal escalation',
+                heldAt: new Date(),
+              }
+            : {}),
           legalEscalatedAt: new Date(),
         },
       });

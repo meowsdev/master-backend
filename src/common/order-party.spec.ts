@@ -84,12 +84,8 @@ describe('order-party', () => {
 
   describe('sideOfOrder', () => {
     it('names each side', () => {
-      expect(sideOfOrder(order, as('cust', UserRole.CLIENT))).toBe(
-        'CLIENT',
-      );
-      expect(sideOfOrder(order, as('prov', UserRole.PARTNER))).toBe(
-        'PARTNER',
-      );
+      expect(sideOfOrder(order, as('cust', UserRole.CLIENT))).toBe('CLIENT');
+      expect(sideOfOrder(order, as('prov', UserRole.PARTNER))).toBe('PARTNER');
       expect(sideOfOrder(order, as('tech', UserRole.SPECIALIST))).toBe(
         'PARTNER',
       );

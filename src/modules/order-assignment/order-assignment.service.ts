@@ -149,7 +149,9 @@ export class OrderAssignmentService {
             isDigital ||
             Boolean(
               location &&
-              serviceAreas.some((area) => area.upazilaId === location.upazilaId),
+              serviceAreas.some(
+                (area) => area.upazilaId === location.upazilaId,
+              ),
             ),
           coversDistrict:
             isDigital ||

@@ -19,7 +19,10 @@ export interface ReceivedReview {
 }
 
 /** Reviews clients left on completed orders (about the partner and the specialist who did the work), newest first. */
-export async function reviewsFromClients(prisma: PrismaService, where: Prisma.OrderReviewWhereInput): Promise<ReceivedReview[]> {
+export async function reviewsFromClients(
+  prisma: PrismaService,
+  where: Prisma.OrderReviewWhereInput,
+): Promise<ReceivedReview[]> {
   const rows = await prisma.orderReview.findMany({
     // Callers outside staff screens add PUBLISHED: a review stays hidden until both sides reviewed or 72 hours passed.
     where: { ...where, side: ReviewSide.OF_PARTNER },
@@ -49,7 +52,10 @@ export async function reviewsFromClients(prisma: PrismaService, where: Prisma.Or
 }
 
 /** Ratings partners and specialists gave a client after their orders, newest first. */
-export async function ratingsFromPartners(prisma: PrismaService, where: Prisma.OrderReviewWhereInput): Promise<ReceivedReview[]> {
+export async function ratingsFromPartners(
+  prisma: PrismaService,
+  where: Prisma.OrderReviewWhereInput,
+): Promise<ReceivedReview[]> {
   const rows = await prisma.orderReview.findMany({
     where: { ...where, side: ReviewSide.OF_CLIENT },
     orderBy: { createdAt: 'desc' },
@@ -59,7 +65,17 @@ export async function ratingsFromPartners(prisma: PrismaService, where: Prisma.O
       rating: true,
       comment: true,
       createdAt: true,
-      order: { select: { referenceCode: true, partner: { select: { companyName: true, user: { select: { name: true, username: true } } } } } },
+      order: {
+        select: {
+          referenceCode: true,
+          partner: {
+            select: {
+              companyName: true,
+              user: { select: { name: true, username: true } },
+            },
+          },
+        },
+      },
     },
   });
   return rows.map((row) => ({
@@ -68,6 +84,9 @@ export async function ratingsFromPartners(prisma: PrismaService, where: Prisma.O
     rating: row.rating,
     comment: row.comment,
     createdAt: row.createdAt,
-    fromName: row.order.partner.companyName || row.order.partner.user.name || row.order.partner.user.username,
+    fromName:
+      row.order.partner.companyName ||
+      row.order.partner.user.name ||
+      row.order.partner.user.username,
   }));
 }

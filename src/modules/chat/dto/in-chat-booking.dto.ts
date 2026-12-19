@@ -48,7 +48,9 @@ export class InChatBookingDto {
   @IsString()
   preferredTime?: string;
 
-  @ApiPropertyOptional({ example: 'Please bring ladder and gas pressure gauge' })
+  @ApiPropertyOptional({
+    example: 'Please bring ladder and gas pressure gauge',
+  })
   @IsOptional()
   @IsString()
   notes?: string;

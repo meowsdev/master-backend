@@ -10,7 +10,7 @@ import {
   Patch,
   Post,
   Req,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CreateServiceAssigneeDto,
@@ -38,17 +38,24 @@ export class ServiceAssigneeController {
 
   @Post('sync-my-skills')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Sync active skills for current authenticated partner' })
+  @ApiOperation({
+    summary: 'Sync active skills for current authenticated partner',
+  })
   syncMySkills(
     @Req() req: AuthenticatedRequest,
     @Body() data: SyncMySkillsDto,
   ) {
-    return this.serviceAssigneeService.syncMySkills(req.user.id, data.serviceIds || []);
+    return this.serviceAssigneeService.syncMySkills(
+      req.user.id,
+      data.serviceIds || [],
+    );
   }
 
   @Get('my-skills')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get assigned skills for current authenticated partner' })
+  @ApiOperation({
+    summary: 'Get assigned skills for current authenticated partner',
+  })
   getMySkills(@Req() req: AuthenticatedRequest) {
     return this.serviceAssigneeService.findByUser(req.user.id);
   }

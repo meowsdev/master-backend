@@ -8,7 +8,9 @@ const orders = [
 
 function build(queryRaw: jest.Mock) {
   const prisma = {
-    specialistProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'tp1' }) },
+    specialistProfile: {
+      findUnique: jest.fn().mockResolvedValue({ id: 'tp1' }),
+    },
     order: { findMany: jest.fn().mockResolvedValue(orders) },
     $queryRaw: queryRaw,
   };
@@ -18,9 +20,19 @@ function build(queryRaw: jest.Mock) {
 describe('order list: when anyone last did something in each order', () => {
   it('adds lastActivityAt from the latest action', async () => {
     const messageAt = new Date('2026-12-05T09:00:00Z');
-    const service = build(jest.fn().mockResolvedValue([{ id: 'o1', lastActivityAt: messageAt }]));
-    const list = await service.findAllForUser({ id: 'u', role: 'SPECIALIST' as never });
-    expect(list.map((order) => [order.id, (order as { lastActivityAt: Date }).lastActivityAt])).toEqual([
+    const service = build(
+      jest.fn().mockResolvedValue([{ id: 'o1', lastActivityAt: messageAt }]),
+    );
+    const list = await service.findAllForUser({
+      id: 'u',
+      role: 'SPECIALIST',
+    });
+    expect(
+      list.map((order) => [
+        order.id,
+        (order as { lastActivityAt: Date }).lastActivityAt,
+      ]),
+    ).toEqual([
       ['o1', messageAt],
       // Nothing happened since it was placed: its placed time.
       ['o2', placed],
@@ -29,7 +41,10 @@ describe('order list: when anyone last did something in each order', () => {
 
   it('still lists the orders when the activity query fails', async () => {
     const service = build(jest.fn().mockRejectedValue(new Error('db busy')));
-    const list = await service.findAllForUser({ id: 'u', role: 'SPECIALIST' as never });
+    const list = await service.findAllForUser({
+      id: 'u',
+      role: 'SPECIALIST',
+    });
     expect(list).toHaveLength(2);
     expect((list[0] as { lastActivityAt: Date }).lastActivityAt).toBe(placed);
   });

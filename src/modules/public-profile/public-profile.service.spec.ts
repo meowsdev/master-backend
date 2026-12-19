@@ -10,7 +10,12 @@ const partner = {
   role: UserRole.PARTNER,
   districtId: 1,
   upazilaId: 2,
-  partnerProfile: { id: 'p-prof', rating: 4.5, companyName: null, level: 'TOP_RATED' },
+  partnerProfile: {
+    id: 'p-prof',
+    rating: 4.5,
+    companyName: null,
+    level: 'TOP_RATED',
+  },
   clientProfile: null,
 };
 

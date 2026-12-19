@@ -52,7 +52,9 @@ function build(
     serviceRevision: {
       create: jest
         .fn()
-        .mockImplementation(({ data }) => Promise.resolve({ id: 'r2', ...data })),
+        .mockImplementation(({ data }) =>
+          Promise.resolve({ id: 'r2', ...data }),
+        ),
     },
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
@@ -160,24 +162,40 @@ describe('ServiceRevisionService.create (digital work, before it is accepted)', 
   };
 
   it('opens the revision without touching the order, and takes the payment request back', async () => {
-    const { service, tx, prisma } = build(delivered as never);
+    const { service, tx, prisma } = build(delivered);
     const revision = await service.create(request, client);
-    expect(revision).toMatchObject({ issueDescription: 'AC is leaking again', revisionStatus: 'REQUESTED' });
+    expect(revision).toMatchObject({
+      issueDescription: 'AC is leaking again',
+      revisionStatus: 'REQUESTED',
+    });
     expect(tx.order.updateMany).not.toHaveBeenCalled();
     expect(prisma.order.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ paymentMode: null, paymentCreatedAt: null }),
+        data: expect.objectContaining({
+          paymentMode: null,
+          paymentCreatedAt: null,
+        }),
       }),
     );
   });
 
   it('a digital order with nothing delivered yet is refused, as before', async () => {
-    const { service } = build({ ...delivered, _count: { deliveries: 0 } } as never);
-    await expect(service.create(request, client)).rejects.toBeInstanceOf(BadRequestException);
+    const { service } = build({
+      ...delivered,
+      _count: { deliveries: 0 },
+    } as never);
+    await expect(service.create(request, client)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 
   it('a Home & Field order that is still running is refused, as before', async () => {
-    const { service } = build({ orderStatus: 'IN_PROGRESS', completedAt: null } as never);
-    await expect(service.create(request, client)).rejects.toBeInstanceOf(BadRequestException);
+    const { service } = build({
+      orderStatus: 'IN_PROGRESS',
+      completedAt: null,
+    });
+    await expect(service.create(request, client)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });

@@ -206,11 +206,7 @@ export class OrderCompletionService {
       order.confirmationStatus === ConfirmationStatus.PENDING;
     const result = isWaiting
       ? order
-      : await this.completeWork(
-          orderId,
-          { paymentMode: 'ONLINE' } as CompleteOrderDto,
-          actor,
-        );
+      : await this.completeWork(orderId, { paymentMode: 'ONLINE' }, actor);
     /*
      * Nothing is left to pay (the client paid the bill in advance): there is no payment to wait for, so handing
      * the work over finishes the order there and then. Without this the order stayed Active for ever, with a

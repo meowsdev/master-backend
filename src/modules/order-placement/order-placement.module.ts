@@ -7,7 +7,12 @@ import { OrderPlacementController } from './order-placement.controller';
 import { OrderPlacementService } from './order-placement.service';
 
 @Module({
-  imports: [PrismaModule, OrdersModule, LocationsModule, UnservedOrderRequestsModule],
+  imports: [
+    PrismaModule,
+    OrdersModule,
+    LocationsModule,
+    UnservedOrderRequestsModule,
+  ],
   controllers: [OrderPlacementController],
   providers: [OrderPlacementService],
 })

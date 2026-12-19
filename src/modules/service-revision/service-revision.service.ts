@@ -33,7 +33,6 @@ import type { Actor } from '../../common/actor';
 import { ORDER_PARTY_SELECT } from '../../common/order-party';
 import { settlementClear } from '../orders/order-payment-and-tip';
 
-
 /** Who may send a completed order back for revision: its client, or an admin. */
 const canRequestRevision = (
   actor: Actor,
@@ -156,7 +155,11 @@ export class ServiceRevisionService {
    * being redone — and the partner's next delivery asks for it again (order-delivery).
    */
   private async openBeforePayment(
-    order: { id: string; paymentMode: PaymentMode | null; confirmationStatus: ConfirmationStatus },
+    order: {
+      id: string;
+      paymentMode: PaymentMode | null;
+      confirmationStatus: ConfirmationStatus;
+    },
     data: CreateServiceRevisionDto,
     actor: Actor,
   ) {
@@ -252,9 +255,7 @@ export class ServiceRevisionService {
     });
     if (!revision) throw new NotFoundException('Service revision not found');
     if (revision.order.client.userId !== actor.id) {
-      throw new ForbiddenException(
-        'Only the client of this order can answer',
-      );
+      throw new ForbiddenException('Only the client of this order can answer');
     }
 
     return this.prisma.$transaction(async (tx) => {

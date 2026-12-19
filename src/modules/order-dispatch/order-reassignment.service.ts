@@ -35,7 +35,8 @@ const reassignOfferMinutes = () =>
   Number(process.env.ADMIN_OFFER_MINUTES) || 15;
 const RUNNING: OrderStatus[] = [OrderStatus.ACCEPTED, OrderStatus.IN_PROGRESS];
 /** Written on the old partner's / specialist's waiting requests when the order leaves them. */
-const CLOSED_NOTE = 'The partner was changed, so this request no longer applies.';
+const CLOSED_NOTE =
+  'The partner was changed, so this request no longer applies.';
 
 const ORDER_SELECT = {
   id: true,
@@ -142,9 +143,7 @@ export class OrderReassignmentService {
       const block = reassignBlock(order);
       if (block) throw new ConflictException(block);
       if (order.partnerId === toPartnerId)
-        throw new BadRequestException(
-          'The order is already with this partner',
-        );
+        throw new BadRequestException('The order is already with this partner');
 
       const partner = await tx.partnerProfile.findUnique({
         where: { id: toPartnerId },

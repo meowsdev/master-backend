@@ -53,7 +53,8 @@ export class ApproveStatusRequestDto {
 
   @ApiPropertyOptional({
     example: 4500,
-    description: 'Work Complete only: the bill as the admin approves it (after checking with the client).',
+    description:
+      'Work Complete only: the bill as the admin approves it (after checking with the client).',
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -73,7 +74,8 @@ export class ApproveStatusRequestDto {
 
   @ApiPropertyOptional({
     example: false,
-    description: 'Work Complete only: the requester gave wrong figures. Sends them a warning and counts it.',
+    description:
+      'Work Complete only: the requester gave wrong figures. Sends them a warning and counts it.',
   })
   @IsOptional()
   @IsBoolean()

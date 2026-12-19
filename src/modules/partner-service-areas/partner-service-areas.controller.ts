@@ -24,7 +24,10 @@ export class PartnerServiceAreasController {
 
   @Put()
   @ApiOperation({ summary: 'Replace the upazilas I take orders in' })
-  replace(@Req() req: { user: { id: string } }, @Body() dto: SetServiceAreasDto) {
+  replace(
+    @Req() req: { user: { id: string } },
+    @Body() dto: SetServiceAreasDto,
+  ) {
     return this.areas.replace(req.user.id, dto.areas);
   }
 }

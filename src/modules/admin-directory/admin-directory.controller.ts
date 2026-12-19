@@ -1,4 +1,10 @@
-import { Controller, Get, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+} from '@nestjs/common';
 import { CounselorMay } from '../auth/counselor-permissions';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
@@ -18,7 +24,9 @@ export class AdminDirectoryController {
   @Get('partners')
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'ADMIN: list partners with level, rating, wallet and KYC status' })
+  @ApiOperation({
+    summary: 'ADMIN: list partners with level, rating, wallet and KYC status',
+  })
   async partners() {
     const partners = await this.prisma.partnerProfile.findMany({
       // Only accounts that really are partners (on their partner or their client side right now), and clients
@@ -35,7 +43,16 @@ export class AdminDirectoryController {
         walletBalance: true,
         isBlockedForNegative: true,
         kyc: { select: { status: true } },
-        user: { select: { id: true, name: true, username: true, mobileNumber: true, status: true, profilePhoto: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            mobileNumber: true,
+            status: true,
+            profilePhoto: true,
+          },
+        },
         _count: { select: { orders: true } },
       },
     });

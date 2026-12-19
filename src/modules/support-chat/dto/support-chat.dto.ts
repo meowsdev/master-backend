@@ -1,12 +1,27 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class OpenSupportThreadDto {
   @IsUUID()
   memberId!: string;
 }
 
-export const SUPPORT_MESSAGE_TYPES = ['TEXT', 'AUDIO', 'IMAGE', 'FILE'] as const;
+export const SUPPORT_MESSAGE_TYPES = [
+  'TEXT',
+  'AUDIO',
+  'IMAGE',
+  'FILE',
+] as const;
 export type SupportMessageType = (typeof SUPPORT_MESSAGE_TYPES)[number];
 
 /**

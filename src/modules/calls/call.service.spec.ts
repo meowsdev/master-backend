@@ -138,12 +138,7 @@ describe('CallService', () => {
     });
 
     it('joining returns the tabs already in, and others keep ringing', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       const joined = await service.join(partner, 's-partner', call.id);
       expect(joined.peers.map((p) => p.socketId)).toEqual(['s-client']);
       expect(joined.call.startedAt).not.toBeNull();
@@ -162,23 +157,13 @@ describe('CallService', () => {
 
     it('starting where a call runs joins it instead of making a second one', async () => {
       const first = await service.start(client, 's-client', 'ORDER', ORDER);
-      const second = await service.start(
-        partner,
-        's-partner',
-        'ORDER',
-        ORDER,
-      );
+      const second = await service.start(partner, 's-partner', 'ORDER', ORDER);
       expect(second.call.id).toBe(first.call.id);
       expect(second.peers).toHaveLength(1);
     });
 
     it('ends when one person is left alone after it started', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       await service.join(partner, 's-partner', call.id);
       await service.join(specialist, 's-tech', call.id);
       service.leave('s-tech');
@@ -192,12 +177,7 @@ describe('CallService', () => {
     });
 
     it('nobody answers: ends as no-answer and ringing stops', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       jest.advanceTimersByTime(RING_TIMEOUT_MS);
       expect(out.events(CALL_EVENTS.ended)[0].payload).toEqual({
         callId: call.id,
@@ -213,12 +193,7 @@ describe('CallService', () => {
     });
 
     it('everyone declines: the call ends', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       service.decline(partner, call.id);
       expect(out.events(CALL_EVENTS.ended)).toHaveLength(0);
       service.decline(specialist, call.id);
@@ -226,12 +201,7 @@ describe('CallService', () => {
     });
 
     it('the caller hangs up before an answer: cancelled', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       service.leave('s-client', call.id);
       expect(out.events(CALL_EVENTS.ended)[0].payload).toEqual({
         callId: call.id,
@@ -240,12 +210,7 @@ describe('CallService', () => {
     });
 
     it('relays a signal only between two tabs of the same call', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       await service.join(partner, 's-partner', call.id);
       service.relaySignal('s-partner', call.id, 's-client', {
         type: 'offer',
@@ -317,12 +282,7 @@ describe('CallService', () => {
     });
 
     it('group: some decline, the one still ringing can answer; all decline ends it', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       service.decline(partner, call.id);
       expect(out.events(CALL_EVENTS.ended)).toHaveLength(0);
       const answered = await service.join(specialist, 's-tech', call.id);
@@ -371,12 +331,7 @@ describe('CallService', () => {
 
   describe('stability', () => {
     it('a dropped socket keeps its place during the grace, then leaves', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       await service.join(partner, 's-partner', call.id);
       service.handleDisconnect('s-partner');
       jest.advanceTimersByTime(RECONNECT_GRACE_MS - 1);
@@ -388,12 +343,7 @@ describe('CallService', () => {
     });
 
     it('coming back with a new socket replaces the old one; the old tab is told "moved"', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       await service.join(partner, 's-partner', call.id);
       service.handleDisconnect('s-partner');
       const back = await service.join(partner, 's-partner-2', call.id);
@@ -423,12 +373,7 @@ describe('CallService', () => {
     });
 
     it('a call that ended meanwhile cannot be joined', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       service.leave('s-client', call.id);
       await expect(
         service.join(partner, 's-partner', call.id),
@@ -438,12 +383,7 @@ describe('CallService', () => {
 
   describe('ongoing call bar (scope updates)', () => {
     it('everyone of the order hears that a call runs, changes and ends', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       const toTech = () =>
         out.sent.filter(
           (e) =>
@@ -497,12 +437,7 @@ describe('CallService', () => {
     it('staff never ring but watch every order call ("In call" badge)', async () => {
       expect(service.activeList(staffB, 's-admin', 'ORDER')).toEqual([]);
       expect(out.joinRoom).toHaveBeenCalledWith('s-admin', 'calls:watch:ORDER');
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       expect(
         out.events(CALL_EVENTS.incoming).some((e) => e.to === 'user:staff-b'),
       ).toBe(false);
@@ -522,12 +457,7 @@ describe('CallService', () => {
     });
 
     it('others only list the order calls they were told about', async () => {
-      const { call } = await service.start(
-        client,
-        's-client',
-        'ORDER',
-        ORDER,
-      );
+      const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
       expect(
         service.activeList(specialist, 's-tech', 'ORDER').map((c) => c.id),
       ).toEqual([call.id]);
@@ -589,12 +519,7 @@ describe('call history (call-log.ts)', () => {
   });
 
   it('a talked call: COMPLETED, its length, who joined; everyone who rang hears it was saved', async () => {
-    const { call } = await service.start(
-      client,
-      's-client',
-      'ORDER',
-      ORDER,
-    );
+    const { call } = await service.start(client, 's-client', 'ORDER', ORDER);
     jest.advanceTimersByTime(2_000);
     await service.join(partner, 's-partner', call.id);
     jest.advanceTimersByTime(95_000);

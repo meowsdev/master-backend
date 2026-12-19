@@ -8,7 +8,7 @@ import {
   Post,
   Query,
   Req,
-  } from '@nestjs/common';
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsISO8601, IsOptional } from 'class-validator';
 import { NotificationsService } from './notifications.service';
