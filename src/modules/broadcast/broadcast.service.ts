@@ -96,7 +96,9 @@ export class BroadcastService {
       },
       search,
     );
-    return this.withCompletedOrders(this.onlyConnected(people, audience.presence));
+    return this.withCompletedOrders(
+      this.onlyConnected(people, audience.presence),
+    );
   }
 
   /** How many will get it, how many of each kind, and the first few names. */

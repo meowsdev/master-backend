@@ -90,15 +90,26 @@ function build(
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
   const notifications = { notify: jest.fn().mockResolvedValue({ id: 'n1' }) };
+  // Who has an open socket. By default nobody is proven online, which is what a worker with no gateway sees.
+  const onlineIds = new Set<string>(
+    (storedExtra.onlineIds as string[] | undefined) ?? [],
+  );
+  const presence = {
+    isUserOnline: (id: string) => onlineIds.has(id),
+    onlineUserIds: (ids: string[]) =>
+      new Set(ids.filter((id) => onlineIds.has(id))),
+  };
   return {
     prisma,
     tx,
     events,
     notifications,
+    presence,
     service: new BroadcastService(
       prisma as never,
       notifications as never,
       events,
+      presence,
     ),
   };
 }
@@ -299,6 +310,44 @@ describe('BroadcastService', () => {
         },
       }),
     );
+  });
+
+  it('asks the database for people with no live session when LOGGED_OUT', async () => {
+    const { service, prisma } = build();
+    await service.resolveRecipients({
+      audienceRole: 'CLIENT',
+      presence: 'LOGGED_OUT',
+    });
+    const where = (
+      prisma.user.findMany.mock.calls[0] as [{ where: { AND: object[] } }]
+    )[0].where;
+    expect(JSON.stringify(where.AND)).toContain('refreshTokens');
+    expect(JSON.stringify(where.AND)).toContain('none');
+  });
+
+  it('keeps only the people with an open socket when ONLINE', async () => {
+    const { service } = build(undefined, { onlineIds: ['c1', 'c3'] });
+    const rows = await service.resolveRecipients({
+      audienceRole: 'CLIENT',
+      presence: 'ONLINE',
+    });
+    expect(rows.map((row) => row.id).sort()).toEqual(['c1', 'c3']);
+  });
+
+  it('writes down who was online the moment it was sent', async () => {
+    const { service, prisma } = build(undefined, { onlineIds: ['c1', 'c3'] });
+    await service.create('admin', {
+      audienceRole: 'CLIENT',
+      presence: 'ONLINE',
+      message: 'Offer!',
+    });
+    const data = (
+      prisma.broadcast.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ]
+    )[0].data;
+    expect(data.pickMode).toBe('SELECTED');
+    expect((data.includeIds as string[]).sort()).toEqual(['c1', 'c3']);
   });
 
   it('only cancels one that has not started', async () => {
