@@ -24,6 +24,27 @@ describe('parseSendReply', () => {
     ).toEqual([{ msisdn: '8801712345678', status: 0, messageId: '296334' }]);
   });
 
+  it('reads the array the live gateway really sends, with no "response" around it', () => {
+    // What /smsapiv4 answered in production on 2026-12-19; status 0 is Success.
+    expect(
+      parseSendReply('[{"status":0,"id":5465680,"msisdn":"8801844909225"}]', [
+        '8801844909225',
+      ]),
+    ).toEqual([{ msisdn: '8801844909225', status: 0, messageId: '5465680' }]);
+  });
+
+  it('reads a bare array for several numbers at once', () => {
+    expect(
+      parseSendReply(
+        '[{"status":0,"id":1,"msisdn":"8801712345678"},{"status":110,"id":2,"msisdn":"8801812345678"}]',
+        ['8801712345678', '8801812345678'],
+      ),
+    ).toEqual([
+      { msisdn: '8801712345678', status: 0, messageId: '1' },
+      { msisdn: '8801812345678', status: 110, messageId: '2' },
+    ]);
+  });
+
   it('applies a bare code to every number', () => {
     expect(
       parseSendReply('{"response":1000}', ['8801712345678', '8801812345678']),

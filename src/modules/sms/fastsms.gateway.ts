@@ -214,9 +214,17 @@ export function parseSendReply(
   numbers: string[],
 ): GatewayRecipientResult[] | null {
   const json = safeJson(body) as
-    { response?: unknown } | number | string | null;
-  const reply =
-    json !== null && typeof json === 'object'
+    { response?: unknown } | unknown[] | number | string | null;
+  /*
+   * The same list of results arrives in two shapes, and both are real: /smsapiv4 answers with the array on its own
+   * (`[{"status":0,"id":5465680,"msisdn":"88018..."}]`), while the documentation and /smsapiv3 wrap it in
+   * `response`. An array is checked first because `typeof [] === 'object'`: without that test a bare array fell
+   * through to `.response`, came back undefined, and a perfectly delivered SMS was recorded as failed
+   * (seen in production, 2026-12-19).
+   */
+  const reply = Array.isArray(json)
+    ? json
+    : json !== null && typeof json === 'object'
       ? json.response
       : (json ?? body.trim());
 
