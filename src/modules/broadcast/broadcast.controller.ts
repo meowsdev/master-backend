@@ -16,6 +16,8 @@ import {
   AudienceRole,
   BroadcastAudienceDto,
   CreateBroadcastDto,
+  PRESENCES,
+  Presence,
   VERIFICATIONS,
   Verification,
 } from './dto/broadcast.dto';
@@ -39,6 +41,7 @@ export class BroadcastController {
   candidates(
     @Query('role') role?: string,
     @Query('verification') verification?: string,
+    @Query('presence') presence?: string,
     @Query('search') search?: string,
   ) {
     const audienceRole: AudienceRole = (
@@ -51,8 +54,13 @@ export class BroadcastController {
     )
       ? (verification as Verification)
       : 'ALL';
+    const reach: Presence = (PRESENCES as readonly string[]).includes(
+      presence ?? '',
+    )
+      ? (presence as Presence)
+      : 'ALL';
     return this.broadcasts.candidates(
-      { audienceRole, verification: verify },
+      { audienceRole, verification: verify, presence: reach },
       search,
     );
   }

@@ -11,6 +11,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { NotificationsService } from '../notifications/notifications.service';
+import { liveSessionWhere } from '../auth/session-presence';
+import { USER_PRESENCE } from '../chat/user-presence';
+import type { UserPresence } from '../chat/user-presence';
 import { BroadcastAudienceDto, CreateBroadcastDto } from './dto/broadcast.dto';
 
 const MEMBER_ROLES: UserRole[] = [
@@ -72,21 +75,28 @@ export class BroadcastService {
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
+    @Optional()
+    @Inject(USER_PRESENCE)
+    private readonly presence?: UserPresence,
   ) {}
 
   /** People an admin can pick from: most completed orders first. */
   async candidates(
-    audience: Pick<BroadcastAudienceDto, 'audienceRole' | 'verification'>,
+    audience: Pick<
+      BroadcastAudienceDto,
+      'audienceRole' | 'verification' | 'presence'
+    >,
     search?: string,
   ) {
     const people = await this.findPeople(
       {
         audienceRole: audience.audienceRole,
         verification: audience.verification,
+        presence: audience.presence,
       },
       search,
     );
-    return this.withCompletedOrders(people);
+    return this.withCompletedOrders(this.onlyConnected(people, audience.presence));
   }
 
   /** How many will get it, how many of each kind, and the first few names. */
@@ -145,6 +155,15 @@ export class BroadcastService {
     if (recipients.length === 0)
       throw new BadRequestException('Nobody matches this selection.');
 
+    /*
+     * Online / logged out is true of a person at one moment, not of a saved audience, and the broadcast row has no
+     * column for it. So the moment the admin presses send, the people it found are written down by name (the same
+     * includeIds a hand-picked list uses). Sending re-reads that list, so the ones chosen here are the ones who get
+     * it, and a scheduled one cannot quietly go to a different crowd an hour later.
+     */
+    const isMoment = (dto.presence ?? 'ALL') !== 'ALL';
+    const storedPickMode = isMoment ? 'SELECTED' : pickMode;
+
     const broadcast = await this.prisma.broadcast.create({
       data: {
         createdById: adminId,
@@ -153,9 +172,13 @@ export class BroadcastService {
         message,
         audienceRole: dto.audienceRole,
         verification: dto.verification ?? 'ALL',
-        pickMode,
-        topN: pickMode === 'TOP' ? dto.topN : null,
-        includeIds: pickMode === 'SELECTED' ? dto.includeIds : [],
+        pickMode: storedPickMode,
+        topN: !isMoment && pickMode === 'TOP' ? dto.topN : null,
+        includeIds: isMoment
+          ? recipients.map((person) => person.id)
+          : pickMode === 'SELECTED'
+            ? (dto.includeIds ?? [])
+            : [],
         excludeIds: dto.excludeIds ?? [],
         viaApp,
         viaSms,
@@ -376,7 +399,10 @@ export class BroadcastService {
     audience: BroadcastAudienceDto,
   ): Promise<BroadcastRecipient[]> {
     const pickMode = audience.pickMode ?? 'ALL';
-    const people = await this.findPeople(audience);
+    const people = this.onlyConnected(
+      await this.findPeople(audience),
+      audience.presence,
+    );
     const exclude = new Set(audience.excludeIds ?? []);
     let chosen = people.filter((person) => !exclude.has(person.id));
     if (pickMode === 'SELECTED') {
@@ -390,7 +416,10 @@ export class BroadcastService {
   }
 
   private findPeople(
-    audience: Pick<BroadcastAudienceDto, 'audienceRole' | 'verification'>,
+    audience: Pick<
+      BroadcastAudienceDto,
+      'audienceRole' | 'verification' | 'presence'
+    >,
     search?: string,
   ) {
     const roles = rolesOf(audience.audienceRole);
@@ -414,6 +443,11 @@ export class BroadcastService {
     ];
     if (audience.verification === 'VERIFIED') and.push(verified);
     if (audience.verification === 'UNVERIFIED') and.push({ NOT: verified });
+    // Logged in / logged out is read from the refresh tokens, the same source as the faded tick beside a name.
+    if (audience.presence === 'LOGGED_IN')
+      and.push({ refreshTokens: { some: liveSessionWhere() } });
+    if (audience.presence === 'LOGGED_OUT')
+      and.push({ refreshTokens: { none: liveSessionWhere() } });
     const query = search?.trim();
     if (query)
       and.push({
@@ -448,6 +482,24 @@ export class BroadcastService {
         specialistProfile: { select: { id: true } },
       },
     });
+  }
+
+  /**
+   * Online / offline, which only the chat sockets know, so it is sifted here rather than in the query. Without a
+   * gateway (a worker process, a test) nobody can be proven online: the list is left as it is rather than emptied.
+   */
+  private onlyConnected<T extends { id: string }>(
+    people: T[],
+    presence: BroadcastAudienceDto['presence'],
+  ): T[] {
+    if (presence !== 'ONLINE' && presence !== 'OFFLINE') return people;
+    if (!this.presence) return people;
+    const online = this.presence.onlineUserIds(
+      people.map((person) => person.id),
+    );
+    return people.filter((person) =>
+      presence === 'ONLINE' ? online.has(person.id) : !online.has(person.id),
+    );
   }
 
   /** Adds each person's completed orders (as client, partner or specialist) and sorts by it, most first. */

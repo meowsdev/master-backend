@@ -29,6 +29,18 @@ export const AUDIENCE_ROLES = [
   'EVERYONE',
 ] as const;
 export const VERIFICATIONS = ['ALL', 'VERIFIED', 'UNVERIFIED'] as const;
+/**
+ * How reachable someone is right now (owner, 2026-12-19). Two different questions:
+ *  - ONLINE / OFFLINE: is an app or page open with working data this minute (the socket)? A notification arrives now.
+ *  - LOGGED_IN / LOGGED_OUT: is there still a session at all (a live refresh token)? Logged out means SMS them.
+ */
+export const PRESENCES = [
+  'ALL',
+  'ONLINE',
+  'OFFLINE',
+  'LOGGED_IN',
+  'LOGGED_OUT',
+] as const;
 export const PICK_MODES = ['ALL', 'TOP', 'SELECTED'] as const;
 /** Where it lands: the person's Support chat, or their notification bell. */
 export const BROADCAST_CHANNELS = ['MESSAGE', 'NOTIFICATION'] as const;
@@ -36,6 +48,7 @@ export type BroadcastChannel = (typeof BROADCAST_CHANNELS)[number];
 export type AudienceRole = (typeof AUDIENCE_ROLES)[number];
 export type Verification = (typeof VERIFICATIONS)[number];
 export type PickMode = (typeof PICK_MODES)[number];
+export type Presence = (typeof PRESENCES)[number];
 
 /** Who gets a broadcast. Used by the preview and by the broadcast itself. */
 export class BroadcastAudienceDto {
@@ -47,6 +60,11 @@ export class BroadcastAudienceDto {
   @IsOptional()
   @IsIn(VERIFICATIONS)
   verification?: Verification;
+
+  @ApiPropertyOptional({ enum: PRESENCES, default: 'ALL' })
+  @IsOptional()
+  @IsIn(PRESENCES)
+  presence?: Presence;
 
   @ApiPropertyOptional({ enum: PICK_MODES, default: 'ALL' })
   @IsOptional()
