@@ -30,7 +30,7 @@
     "prisma:reset": "prisma migrate reset",
     "migrate": "pnpm prisma migrate deploy",
     "generate": "pnpm prisma generate",
-    "seed": "node prisma/seed-login-users.js"
+    "seed": "node prisma/seed-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.3",
