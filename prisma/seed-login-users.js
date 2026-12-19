@@ -15,12 +15,7 @@ const { PrismaClient } = require('@prisma/client');
 
 /** Change this list to add or change a login account, then run `pnpm seed` again. */
 const LOGIN_USERS = [
-  { phone: '01700000000', role: 'ADMIN' },
-  { phone: '01705623328', role: 'ADMIN' },
   { phone: '01723289090', role: 'ADMIN' },
-  { phone: '01793483159', role: 'PARTNER' },
-  { phone: '01844909222', role: 'SPECIALIST' },
-  { phone: '01844909228', role: 'CLIENT' },
 ];
 
 /** "01712345678" → "+8801712345678", the form the app stores. */

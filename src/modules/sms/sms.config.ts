@@ -25,6 +25,8 @@ export interface SmsConfig {
   testNumbers: Set<string>;
   /** The name in the OTP message ("Your <brand> OTP is ..."). */
   brandName: string;
+  /** The website address put in an SMS, without a trailing slash; null when no real address is set. */
+  webUrl: string | null;
   baseUrl: string;
   timeoutMs: number;
   /** Longest message allowed, in SMS parts, for purposes other than OTP (an OTP must always be one part). */
@@ -34,6 +36,22 @@ export interface SmsConfig {
 }
 
 const DEFAULT_BASE_URL = 'https://smsapi.fastsmsbd.com';
+
+/** The first real web address in a value, or null: an empty value, a bare name and "*" all have none. */
+function firstUrl(value: string | undefined): string | null {
+  for (const part of (value ?? '').split(',')) {
+    const candidate = part.trim().replace(/\/+$/, '');
+    if (!candidate || candidate === '*') continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'http:' || url.protocol === 'https:')
+        return candidate;
+    } catch {
+      // Not an address: look at the next one.
+    }
+  }
+  return null;
+}
 
 function readPositiveInt(name: string, fallback: number): number {
   const parsed = Number(process.env[name]);
@@ -68,6 +86,11 @@ export function getSmsConfig(): SmsConfig {
     ),
     testNumbers: new Set(readList('SMS_TEST_NUMBERS')),
     brandName: process.env.SMS_BRAND_NAME?.trim() || 'SupeerApp',
+    // The link people tap in an SMS. Its own setting, so the public address can differ from the list of origins
+    // the browser is allowed to call the API from; that list is the fallback when it is not set.
+    webUrl:
+      firstUrl(process.env.SMS_LINK_URL) ??
+      firstUrl(process.env.FRONTEND_ORIGINS),
     baseUrl: (process.env.SMS_API_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(
       /\/+$/,
       '',

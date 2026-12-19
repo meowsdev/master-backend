@@ -29,6 +29,7 @@ import {
 import { AUTO_APPROVE_AFTER_MS, AUTO_APPROVER } from './auto-approver';
 import { AdminRequestAlertsService } from '../admin-requests/admin-request-alerts.service';
 import { OrderCounselorService } from '../order-counselor/order-counselor.service';
+import { OrderCreatedSmsService } from '../re-engagement/order-created-sms.service';
 import {
   ORDER_EVERYONE,
   OrderNotifierService,
@@ -140,6 +141,7 @@ export class OrdersService {
     @Optional() private readonly alerts?: AdminRequestAlertsService,
     @Optional() private readonly counselors?: OrderCounselorService,
     @Optional() private readonly notifier?: OrderNotifierService,
+    @Optional() private readonly orderSms?: OrderCreatedSmsService,
   ) {}
 
   /**
@@ -400,6 +402,9 @@ export class OrdersService {
             : null,
       exceptUserId: options.origin?.createdById ?? user?.id ?? null,
     });
+    // A client the app cannot reach at all (a new number, one never verified by OTP, or one that logged out) hears
+    // about the order by SMS instead; everyone else only by the bell above (owner, 2026-12-19).
+    void this.orderSms?.tellClient(createdOrder.id);
     return createdOrder;
   }
 

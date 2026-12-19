@@ -6,6 +6,7 @@ import { OrderCompletionModule } from '../order-completion/order-completion.modu
 import { AdminRequestsModule } from '../admin-requests/admin-requests.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrderCounselorModule } from '../order-counselor/order-counselor.module';
+import { ReEngagementModule } from '../re-engagement/re-engagement.module';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { OrderAutoApproveScheduler } from './order-auto-approve.scheduler';
@@ -20,6 +21,7 @@ import { HoldFollowUpScheduler } from './hold-follow-up.scheduler';
     AdminRequestsModule,
     OrderCounselorModule,
     NotificationsModule,
+    ReEngagementModule,
   ],
   controllers: [OrdersController],
   providers: [OrdersService, OrderAutoApproveScheduler, HoldFollowUpScheduler],

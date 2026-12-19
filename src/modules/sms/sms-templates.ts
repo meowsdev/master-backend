@@ -22,3 +22,15 @@ export const otpSms = (
   expiresInSeconds: number,
 ) =>
   `Your ${brandName} OTP is ${code}. It expires in ${formatDuration(expiresInSeconds)}. Do not share this code with anyone.`;
+
+/**
+ * An order was created for somebody the app cannot reach: a number nobody has signed in with, or a client who
+ * logged out (owner, 2026-12-19; re-engagement/app-reach.ts). Plain English with no currency sign, so it stays one
+ * cheap SMS; the amount is left out on purpose, since the person may not be the one holding the phone's screen.
+ */
+export const orderCreatedSms = (
+  brandName: string,
+  referenceCode: string,
+  webUrl: string,
+) =>
+  `${brandName}: an order (#${referenceCode}) has been created for you. Check it here: ${webUrl}`;

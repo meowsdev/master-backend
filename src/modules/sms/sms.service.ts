@@ -21,7 +21,14 @@ import {
  * as SKIPPED, so a new use can be built and tested before it is switched on. Add a name here when a new use comes.
  */
 export type SmsPurpose =
-  'OTP' | 'PROMO' | 'SUPPORT' | 'ORDER_UPDATE' | 'DUE_REMINDER' | 'ALERT';
+  | 'OTP'
+  /** An order exists for somebody the app cannot reach at all (re-engagement/app-reach.ts). */
+  | 'ORDER_CREATED'
+  | 'PROMO'
+  | 'SUPPORT'
+  | 'ORDER_UPDATE'
+  | 'DUE_REMINDER'
+  | 'ALERT';
 
 export interface SendSmsInput {
   purpose: SmsPurpose;
