@@ -2,6 +2,10 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { UserEventPublisher } from '../order-dispatch/user-events';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
+import type { UserPresence } from '../chat/user-presence';
+import { USER_PRESENCE } from '../chat/user-presence';
+import type { PushSender } from '../push/push-sender';
+import { PUSH_SENDER } from '../push/push-sender';
 
 /** Live event to the person's open apps: one new notification (popup + the bell's count). */
 export const NOTIFICATION_EVENT = 'notification';
@@ -41,6 +45,12 @@ export class NotificationsService {
     @Optional()
     @Inject(USER_EVENT_PUBLISHER)
     private readonly events?: UserEventPublisher,
+    @Optional()
+    @Inject(USER_PRESENCE)
+    private readonly presence?: UserPresence,
+    @Optional()
+    @Inject(PUSH_SENDER)
+    private readonly push?: PushSender,
   ) {}
 
   /** Writes one notification and tells the person's open apps. Never throws. */
@@ -64,6 +74,17 @@ export class NotificationsService {
         },
       });
       this.events?.publishToUser(input.userId, NOTIFICATION_EVENT, created);
+      /*
+       * With no app open there is nobody to hear that event, so the browser itself is asked to show it (push).
+       * An open app is deliberately left out: it already shows the popup and rings, and a push as well would
+       * be the same news twice.
+       */
+      if (!this.presence?.isUserOnline(input.userId))
+        void this.push?.sendToUser(input.userId, {
+          title: created.title,
+          body: created.body ?? undefined,
+          tag: `notification-${created.id}`,
+        });
       return created;
     } catch (error) {
       this.logger.warn(

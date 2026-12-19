@@ -1,19 +1,31 @@
 import { NotificationsService } from './notifications.service';
 
-function build() {
+function build(onlineIds: string[] = []) {
   const prisma = {
     notification: {
-      create: jest.fn().mockResolvedValue({ id: 'n1', createdAt: new Date() }),
+      create: jest.fn().mockResolvedValue({
+        id: 'n1',
+        title: 'Order #AB12CD: your "Hold" request was approved.',
+        body: null,
+        createdAt: new Date(),
+      }),
       count: jest.fn().mockResolvedValue(3),
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
   };
   const events = { publishToUser: jest.fn<void, [string, string, unknown]>() };
+  const presence = {
+    isUserOnline: (userId: string) => onlineIds.includes(userId),
+    onlineUserIds: (ids: string[]) =>
+      new Set(ids.filter((id) => onlineIds.includes(id))),
+  };
+  const push = { sendToUser: jest.fn().mockResolvedValue(undefined) };
   return {
     prisma,
     events,
-    service: new NotificationsService(prisma as never, events),
+    push,
+    service: new NotificationsService(prisma as never, events, presence, push),
   };
 }
 
@@ -70,5 +82,21 @@ describe('NotificationsService', () => {
       where: { userId: 'u1', orderId: 'o1', readAt: null },
       data: { readAt: expect.any(Date) as Date },
     });
+  });
+
+  it('asks the browser to show it when the person has no app open', async () => {
+    const { service, push } = build([]);
+    await service.notify({ userId: 'u1', type: 'ORDER', title: 'Order taken' });
+    expect(push.sendToUser).toHaveBeenCalledWith('u1', {
+      title: 'Order #AB12CD: your "Hold" request was approved.',
+      body: undefined,
+      tag: 'notification-n1',
+    });
+  });
+
+  it('sends no push while their app is open: the page shows it itself', async () => {
+    const { service, push } = build(['u1']);
+    await service.notify({ userId: 'u1', type: 'ORDER', title: 'Order taken' });
+    expect(push.sendToUser).not.toHaveBeenCalled();
   });
 });

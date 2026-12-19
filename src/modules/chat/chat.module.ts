@@ -10,9 +10,17 @@ import { ChatGateway } from './chat.gateway';
 import { ChatReadService } from './chat-read.service';
 import { ChatController } from './chat.controller';
 import { OrderConversationController } from './order-conversation.controller';
+import { PushModule } from '../push/push.module';
 
 @Module({
-  imports: [PrismaModule, ConfigModule, JwtModule.register({}), RedisModule],
+  imports: [
+    PrismaModule,
+    ConfigModule,
+    JwtModule.register({}),
+    RedisModule,
+    // A new message also reaches the people whose app is closed (push). PushModule imports nothing back.
+    PushModule,
+  ],
   controllers: [ChatController, OrderConversationController],
   providers: [
     ChatService,

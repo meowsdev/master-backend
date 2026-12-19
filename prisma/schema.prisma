@@ -197,6 +197,7 @@ model User {
   counselorLogsTo        ActivityLog[]        @relation("ActivityLogTo")
   ordersCreated          Order[]              @relation("OrderCreatedBy")
   notifications          Notification[]       @relation("UserNotifications")
+  pushSubscriptions      PushSubscription[]   @relation("UserPushSubscriptions")
   manualPayments         ManualPayment[]      @relation("ManualPaymentPayer")
   gatewayPayments        GatewayPayment[]     @relation("GatewayPaymentPayer")
 
@@ -1972,4 +1973,26 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
+}
+
+/// One browser (later one phone) that agreed to show this person notifications while the app is closed.
+model PushSubscription {
+  id         String   @id @default(uuid())
+  userId     String
+  /// Where the push is delivered: the browser's own endpoint address. One row per browser, so it is unique.
+  endpoint   String   @unique @db.VarChar(500)
+  /// Web push only: the two keys that browser gave, used to encrypt the message so only it can read it.
+  p256dh     String?  @db.VarChar(255)
+  auth       String?  @db.VarChar(255)
+  /// What kind of address this is: WEB (a browser) now, FCM (the mobile app) later. A plain string: no migration.
+  provider   String   @default("WEB") @db.VarChar(10)
+  /// Which browser it was, so a person can tell their devices apart.
+  userAgent  String?  @db.VarChar(300)
+  createdAt  DateTime @default(now())
+  /// The last time a push to it worked. A dead address is deleted, not kept.
+  lastUsedAt DateTime @default(now())
+
+  user User @relation("UserPushSubscriptions", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

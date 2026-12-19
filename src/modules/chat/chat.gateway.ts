@@ -1,4 +1,10 @@
-import { Logger, Optional, UsePipes, ValidationPipe } from '@nestjs/common';
+import {
+  Inject,
+  Logger,
+  Optional,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -19,6 +25,8 @@ import { RedisService } from '../../redis/redis.service';
 import { getAccessSecret, getFrontendOrigins } from '../auth/auth.config';
 import { ACCESS_COOKIE, readCookieFromHeader } from '../auth/auth-cookies.util';
 import { isAccessTokenRevoked } from '../auth/access-token-revocation';
+import type { PushSender } from '../push/push-sender';
+import { PUSH_SENDER } from '../push/push-sender';
 import { ChatService } from './chat.service';
 import { UserPresence, userRoom } from './user-presence';
 import { ChatReadService } from './chat-read.service';
@@ -95,6 +103,7 @@ export class ChatGateway
     private readonly config: ConfigService,
     private readonly redis: RedisService,
     @Optional() private readonly reads?: ChatReadService,
+    @Optional() @Inject(PUSH_SENDER) private readonly push?: PushSender,
   ) {}
 
   afterInit(server: Namespace) {
@@ -349,8 +358,20 @@ export class ChatGateway
           sessionId: message.sessionId,
           message,
         });
-        if (memberId !== message.senderId)
+        if (memberId !== message.senderId) {
           this.publishToUser(memberId, 'chatNotification', alert);
+          /*
+           * Nobody is there to hear that alert when the app is closed, so the browser itself is asked to show
+           * it. Someone whose app IS open is left out on purpose: their page already rings and pops the toast.
+           * One tag per chat, so twenty messages replace each other instead of stacking twenty notifications.
+           */
+          if (!this.isUserOnline(memberId))
+            void this.push?.sendToUser(memberId, {
+              title: alert.senderName || 'New message',
+              body: alert.preview,
+              tag: `chat-${alert.conversationId}`,
+            });
+        }
       }
       // Writing in a tab means having read it.
       await this.reads.markRead(

@@ -2,6 +2,8 @@ import { callLogPreview, parseCallLog } from '../calls/call-log';
 import { counselorMay } from '../auth/counselor-permissions';
 import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
 import { USER_PRESENCE } from '../chat/user-presence';
+import type { PushNotification, PushSender } from '../push/push-sender';
+import { PUSH_SENDER } from '../push/push-sender';
 import type { UserPresence } from '../chat/user-presence';
 import {
   BadRequestException,
@@ -168,6 +170,9 @@ export class SupportChatService {
     @Optional()
     @Inject(USER_PRESENCE)
     private readonly presence?: UserPresence,
+    @Optional()
+    @Inject(PUSH_SENDER)
+    private readonly push?: PushSender,
   ) {}
 
   /** Staff list of every partner or client, each with the latest message and how many they have not read. */
@@ -770,6 +775,11 @@ export class SupportChatService {
           'supportNotification',
           alert,
         );
+        this.pushAway([thread.memberId], {
+          title: 'Support',
+          body: alert.preview,
+          tag: `support-${thread.id}`,
+        });
         // Other staff: their list shows the new last message.
         await this.publishToStaff('supportUpdated', {
           threadId: thread.id,
@@ -781,11 +791,16 @@ export class SupportChatService {
         where: { id: thread.memberId },
         select: { name: true, role: true },
       });
-      await this.publishToStaff('supportNotification', {
+      const staffIds = await this.publishToStaff('supportNotification', {
         ...alert,
         memberId: thread.memberId,
         memberName: member?.name ?? null,
         memberRole: member?.role,
+      });
+      this.pushAway(staffIds, {
+        title: member?.name || 'Support chat',
+        body: alert.preview,
+        tag: `support-${thread.id}`,
       });
     } catch (err: unknown) {
       this.logger.warn(
@@ -794,8 +809,22 @@ export class SupportChatService {
     }
   }
 
-  private async publishToStaff(event: string, payload: unknown) {
-    if (!this.events) return;
+  /**
+   * Shows the notification on the browsers of the ones whose app is closed. Someone whose app is open is left
+   * out on purpose: their page already rings and pops the toast, so a push as well is the same news twice.
+   */
+  private pushAway(userIds: string[], notification: PushNotification) {
+    for (const userId of userIds)
+      if (!this.presence?.isUserOnline(userId))
+        void this.push?.sendToUser(userId, notification);
+  }
+
+  /** Returns the staff it reached, so the same list can be pushed to without asking the database twice. */
+  private async publishToStaff(
+    event: string,
+    payload: unknown,
+  ): Promise<string[]> {
+    if (!this.events) return [];
     try {
       const staff = await this.prisma.user.findMany({
         where: { role: { in: supportStaffRoles() } },
@@ -803,10 +832,12 @@ export class SupportChatService {
       });
       for (const person of staff)
         this.events.publishToUser(person.id, event, payload);
+      return staff.map((person) => person.id);
     } catch (err: unknown) {
       this.logger.warn(
         `Support staff event ${event} not sent: ${err instanceof Error ? err.message : String(err)}`,
       );
+      return [];
     }
   }
 
