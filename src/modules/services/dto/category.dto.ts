@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateCategoryDto {
@@ -13,6 +14,12 @@ export class CreateCategoryDto {
   @IsString()
   @IsNotEmpty()
   name!: string;
+
+  @ApiProperty({ example: 'এসি রিপেয়ার সার্ভিস', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(150)
+  nameBn?: string | null;
 
   /** Left out, it is made from the name. */
   @ApiProperty({ example: 'ac-repair-services', required: false })
@@ -55,6 +62,12 @@ export class UpdateCategoryDto {
   @IsString()
   @IsOptional()
   name!: string;
+
+  @ApiProperty({ example: 'এসি রিপেয়ার সার্ভিস', required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(150)
+  nameBn?: string | null;
 
   @ApiProperty({ example: 'ac-repair-services' })
   @IsString()

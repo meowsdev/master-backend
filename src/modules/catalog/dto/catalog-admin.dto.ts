@@ -30,7 +30,7 @@ export class CreateServiceGroupDto {
   @IsOptional()
   @IsString()
   @MaxLength(150)
-  nameBn?: string;
+  nameBn?: string | null;
 
   @ApiPropertyOptional({ description: 'Emoji or picture link' })
   @IsOptional()
@@ -68,6 +68,12 @@ export class UpdateMainServiceCatalogDto {
   @IsOptional()
   @IsUUID()
   groupId?: string;
+
+  @ApiPropertyOptional({ example: 'এসি সার্ভিসিং' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  nameBn?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -168,7 +174,7 @@ export class CreateVariantDto {
   @IsOptional()
   @IsString()
   @MaxLength(150)
-  nameBn?: string;
+  nameBn?: string | null;
 
   @ApiPropertyOptional({
     description:

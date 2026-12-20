@@ -120,6 +120,7 @@ export class OrderPlacementService {
       select: {
         id: true,
         name: true,
+        nameBn: true,
         iconUrl: true,
         // Which of the two kinds the main service is: a digital one is booked with a deadline and no place.
         kind: true,

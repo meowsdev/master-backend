@@ -151,7 +151,9 @@ export class ServicesService {
 
   async createService(data: CreateServiceDto) {
     // The live database requires a slug, unique inside the main service.
-    const slug = slugify(data.name, { lower: true, strict: true });
+    const slug =
+      slugify(data.name, { lower: true, strict: true }) ||
+      `service-${Date.now().toString(36)}`;
     // Every sub-service starts with one priced option, so clients can add it to the cart right away;
     // admins add more options (sizes, tons) in the catalog editor.
     return this.prisma.service.create({
@@ -161,7 +163,6 @@ export class ServicesService {
         variants: {
           create: {
             name: 'Standard',
-            nameBn: 'Standard',
             price: data.basePrice,
             priceUnit: data.priceUnit,
             durationMin: data.durationMin,
@@ -187,9 +188,15 @@ export class ServicesService {
           ? {
               OR: [
                 { name: { contains: search, mode: 'insensitive' } },
+                { nameBn: { contains: search, mode: 'insensitive' } },
                 { description: { contains: search, mode: 'insensitive' } },
                 {
                   category: { name: { contains: search, mode: 'insensitive' } },
+                },
+                {
+                  category: {
+                    nameBn: { contains: search, mode: 'insensitive' },
+                  },
                 },
               ],
             }

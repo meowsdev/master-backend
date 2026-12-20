@@ -84,6 +84,7 @@ export class CatalogService {
       select: {
         id: true,
         name: true,
+        nameBn: true,
         slug: true,
         description: true,
         shortDescription: true,
@@ -138,6 +139,7 @@ export class CatalogService {
       select: {
         id: true,
         name: true,
+        nameBn: true,
         slug: true,
         description: true,
         iconUrl: true,
@@ -253,6 +255,7 @@ export class CatalogService {
           select: {
             id: true,
             name: true,
+            nameBn: true,
             included: true,
             excluded: true,
             details: true,
@@ -302,7 +305,11 @@ export class CatalogService {
     return {
       ...rest,
       variants,
-      mainService: { id: category.id, name: category.name },
+      mainService: {
+        id: category.id,
+        name: category.name,
+        nameBn: category.nameBn,
+      },
       overview: {
         included: ownOrInherited(included, category.included),
         excluded: ownOrInherited(excluded, category.excluded),

@@ -20,7 +20,7 @@ export class ServiceDisplayFieldsDto {
   @IsOptional()
   @IsString()
   @MaxLength(150)
-  nameBn?: string;
+  nameBn?: string | null;
 
   @ApiPropertyOptional({ example: 'https://images.example.com/ac-repair.jpg' })
   @IsOptional()
