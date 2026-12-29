@@ -185,11 +185,18 @@ describe('SupportChatService', () => {
     const where = (
       findMany.mock.calls[0] as [{ where: { AND: { OR?: unknown[] }[] } }]
     )[0].where;
+    // A sent verification is listed whichever side they are sitting on, so an admin can find it and approve it.
     expect(where.AND[0].OR).toContainEqual({
-      role: { in: ['CLIENT', 'SPECIALIST'] },
       partnerProfile: {
         kyc: { status: 'PENDING', submittedAt: { not: null } },
       },
+    });
+    /*
+     * A partner side is owned, not sat on (owner, 2026-12-29): an approved partner stays in this list while they
+     * look at their client side, instead of vanishing from it the moment they switch.
+     */
+    expect(where.AND[0].OR).toContainEqual({
+      partnerProfile: { kyc: { status: 'APPROVED' } },
     });
   });
 

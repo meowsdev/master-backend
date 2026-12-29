@@ -31,14 +31,12 @@ import {
   isPdf,
 } from './chat-document';
 import { Auth } from '../auth/decorators/auth.decorator';
+import { PROFILE_PHOTO_DIR } from './profile-photo';
 import { diskUpload, memoryUpload } from './upload-options';
 
+export { PROFILE_PHOTO_DIR };
+
 export const ORDER_IMAGE_DIR = join(process.cwd(), 'uploads', 'order-images');
-export const PROFILE_PHOTO_DIR = join(
-  process.cwd(),
-  'uploads',
-  'profile-photos',
-);
 export const PAYMENT_PROOF_DIR = join(
   process.cwd(),
   'uploads',

@@ -10,12 +10,15 @@ import {
 import { counselorMay } from '../auth/counselor-permissions';
 import { NotificationsService } from '../notifications/notifications.service';
 import { KycStatus, Prisma, ServiceKind, UserRole } from '@prisma/client';
-import { existsSync } from 'fs';
-import { join } from 'path';
+import { existsSync, mkdirSync } from 'fs';
+import { copyFile } from 'fs/promises';
+import { randomUUID } from 'crypto';
+import { basename, extname, join } from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { phoneLookupVariants } from '../../common/phone';
 import { LocationsService } from '../locations/locations.service';
 import { PartnerTermsService } from '../partner-terms/partner-terms.service';
+import { PROFILE_PHOTO_DIR } from '../uploads/profile-photo';
 import { draftKycFields, draftPartnerFields } from './kyc-draft';
 import {
   AdminVerifyPartnerKycDto,
@@ -61,6 +64,7 @@ const KYC_SELECT = {
   addressDetail: true,
   nidNumber: true,
   tradeLicenseNo: true,
+  organizationName: true,
   nidFrontUrl: true,
   nidBackUrl: true,
   selfieUrl: true,
@@ -168,14 +172,21 @@ export class PartnerKycService {
         portfolioLinks: true,
         cvLink: true,
         cvFileKey: true,
-        // Also what the account's profile is filled from when the KYC is sent (owner, 2026-12-10).
+        // Also what the account's profile is filled from when the KYC is sent (owner, 2026-12-10), and what the
+        // form starts filled in with when a client applies (owner, 2026-12-29): their address and picture are
+        // already on the account, so nobody types or uploads them twice.
         user: {
           select: {
             mobileNumber: true,
             name: true,
             districtId: true,
             upazilaId: true,
-            addresses: { take: 1, select: { id: true } },
+            profilePhoto: true,
+            addresses: {
+              take: 1,
+              orderBy: { isDefault: 'desc' },
+              select: { id: true, addressText: true },
+            },
           },
         },
         kyc: { select: KYC_SELECT },
@@ -210,7 +221,40 @@ export class PartnerKycService {
       accountName: partner.user.name,
       // The login number, to start the form's phone field with.
       accountPhone: partner.user.mobileNumber,
+      // What the account already holds, so a client applying does not type their address again or upload the
+      // picture they have already given (owner, 2026-12-29). The form uses these only where it is still empty.
+      accountDistrictId: partner.user.districtId,
+      accountUpazilaId: partner.user.upazilaId,
+      accountAddress: partner.user.addresses[0]?.addressText ?? null,
+      accountPhoto: partner.user.profilePhoto,
     };
+  }
+
+  /**
+   * "Your photo" filled from the picture already on the account (owner, 2026-12-29). A KYC picture is private and
+   * must be the person's own upload, so the profile picture is *copied* into the private store under a key of
+   * theirs; the public one stays exactly where it is.
+   */
+  async photoFromProfilePicture(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { profilePhoto: true },
+    });
+    const name = user?.profilePhoto ? basename(user.profilePhoto) : '';
+    const extension = extname(name).toLowerCase();
+    // The name as it was stored, nothing else: never a path, and only the picture kinds a KYC photo may be.
+    if (
+      !/^[\w.-]+$/.test(name) ||
+      !['.jpg', '.jpeg', '.png', '.webp'].includes(extension)
+    )
+      throw new BadRequestException('There is no profile picture to use');
+    const source = join(PROFILE_PHOTO_DIR, name);
+    if (!existsSync(source))
+      throw new BadRequestException('There is no profile picture to use');
+    const key = `${userId}_${randomUUID()}${extension}`;
+    mkdirSync(KYC_FILE_DIR, { recursive: true });
+    await copyFile(source, join(KYC_FILE_DIR, key));
+    return { key };
   }
 
   /**
@@ -392,6 +436,7 @@ export class PartnerKycService {
       addressDetail: dto.addressDetail.trim(),
       nidNumber,
       tradeLicenseNo: dto.tradeLicenseNo?.trim() || null,
+      organizationName: dto.organizationName.trim(),
       nidFrontUrl: dto.nidFrontKey,
       nidBackUrl: dto.nidBackKey,
       selfieUrl: dto.selfieKey,

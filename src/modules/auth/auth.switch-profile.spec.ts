@@ -166,7 +166,7 @@ describe('Switch Account for a specialist', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('becomes a partner only with an approved KYC, and then leaves the team for good', async () => {
+  it('becomes a partner only with an approved KYC, and leaves the team doing it', async () => {
     await expect(
       build('SPECIALIST', pending, team).service.switchProfile('u1', 'PARTNER'),
     ).rejects.toBeInstanceOf(ForbiddenException);
@@ -180,13 +180,22 @@ describe('Switch Account for a specialist', () => {
       where: { id: 'u1' },
       data: { role: 'PARTNER' },
     });
-    // Out of the team: no specialist side to go back to.
-    await expect(
-      build('PARTNER', approved, {
-        id: 't1',
-        partnerAgencyId: null,
-      }).service.switchProfile('u1', 'SPECIALIST'),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  /*
+   * The specialist side is the profile row, nothing else (owner, 2026-12-29). It used to also demand a team or the
+   * specialist seat, which locked out anyone in no team the moment they looked at their client side.
+   */
+  it('goes back to the specialist side from any other side, team or no team', async () => {
+    const free = { id: 't1', partnerAgencyId: null };
+    for (const side of ['CLIENT', 'PARTNER'] as const) {
+      const { service, tx } = build(side, approved, free);
+      await service.switchProfile('u1', 'SPECIALIST');
+      expect(tx.user.update).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        data: { role: 'SPECIALIST' },
+      });
+    }
   });
 
   it('never makes a client a specialist', async () => {

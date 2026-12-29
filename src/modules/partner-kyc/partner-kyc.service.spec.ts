@@ -3,7 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import {
   KYC_FILE_DIR,
@@ -13,6 +13,7 @@ import {
   normalizeBdMobile,
 } from './kyc-rules';
 import { PartnerKycService } from './partner-kyc.service';
+import { PROFILE_PHOTO_DIR } from '../uploads/profile-photo';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -189,6 +190,7 @@ function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
           name: null,
           districtId: null,
           upazilaId: null,
+          profilePhoto: null,
           addresses: [],
         },
         kyc,
@@ -200,7 +202,10 @@ function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findUniqueOrThrow: jest.fn().mockResolvedValue({}),
     },
-    user: { update: jest.fn().mockReturnValue('user') },
+    user: {
+      update: jest.fn().mockReturnValue('user'),
+      findUnique: jest.fn().mockResolvedValue({ profilePhoto: null }),
+    },
     // The home address written from the KYC when the account has none.
     userAddress: { create: jest.fn().mockReturnValue('address') },
     partnerTermsAcceptance: {
@@ -237,6 +242,7 @@ const form = {
   upazilaId: 9,
   addressDetail: 'House 1, Road 2',
   nidNumber: '1234567890',
+  organizationName: 'Hamid Electric',
   nidFrontKey: key(USER, 1),
   nidBackKey: key(USER, 2),
   selfieKey: key(USER, 3),
@@ -259,6 +265,8 @@ describe('sending the verification', () => {
       expect.objectContaining({
         status: 'PENDING',
         fullName: 'Rahim Uddin',
+        // The company the partner owns or runs, asked with the NID (owner, 2026-12-29).
+        organizationName: 'Hamid Electric',
         nidFrontUrl: key(USER, 1),
         emergencyContacts: [
           { name: 'Karim', relation: 'Father', phone: '+8801811111111' },
@@ -420,6 +428,59 @@ describe('private pictures', () => {
     expect(() =>
       service.filePath(key(USER, 1), { id: OTHER, role: 'PARTNER' }),
     ).toThrow(ForbiddenException);
+  });
+});
+
+describe("the form started from what the account already holds", () => {
+  it('sends the account address and picture back with the verification', async () => {
+    const { service, prisma } = build();
+    prisma.partnerProfile.findUnique.mockResolvedValue({
+      id: 'pp1',
+      kycGraceUntil: null,
+      user: {
+        mobileNumber: '+8801700000000',
+        name: 'Tanvir',
+        districtId: 5,
+        upazilaId: 55,
+        profilePhoto: 'http://localhost/uploads/profile-photos/a.jpg',
+        addresses: [{ id: 'a1', addressText: 'Village, road, house' }],
+      },
+      kyc: null,
+      _count: { serviceAreas: 0 },
+    });
+    const mine = await service.findMine(USER);
+    expect(mine.accountDistrictId).toBe(5);
+    expect(mine.accountUpazilaId).toBe(55);
+    expect(mine.accountAddress).toBe('Village, road, house');
+    expect(mine.accountPhoto).toContain('a.jpg');
+  });
+
+  it("copies the account's picture into the private store as the KYC photo", async () => {
+    const { service, prisma } = build();
+    mkdirSync(PROFILE_PHOTO_DIR, { recursive: true });
+    const name = 'kyc-spec-photo.jpg';
+    writeFileSync(join(PROFILE_PHOTO_DIR, name), 'x');
+    prisma.user.findUnique.mockResolvedValue({
+      profilePhoto: `http://localhost/uploads/profile-photos/${name}`,
+    });
+    const { key: copied } = await service.photoFromProfilePicture(USER);
+    expect(kycFileOwner(copied)).toBe(USER);
+    expect(existsSync(join(KYC_FILE_DIR, copied))).toBe(true);
+    rmSync(join(KYC_FILE_DIR, copied), { force: true });
+    rmSync(join(PROFILE_PHOTO_DIR, name), { force: true });
+  });
+
+  it('refuses when there is no picture on the account, or it is not a picture', async () => {
+    const { service, prisma } = build();
+    await expect(service.photoFromProfilePicture(USER)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    prisma.user.findUnique.mockResolvedValue({
+      profilePhoto: '/uploads/profile-photos/../../etc/passwd',
+    });
+    await expect(service.photoFromProfilePicture(USER)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });
 

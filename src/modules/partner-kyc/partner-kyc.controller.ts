@@ -110,6 +110,16 @@ export class PartnerKycController {
     return { key: file.filename };
   }
 
+  @Post('me/documents/from-profile-photo')
+  @Roles(UserRole.PARTNER, UserRole.CLIENT, UserRole.SPECIALIST)
+  @ApiOperation({
+    summary:
+      "PARTNER: use the picture already on my account as the verification's photo; returns its key",
+  })
+  photoFromProfilePicture(@Req() req: AuthenticatedRequest) {
+    return this.kyc.photoFromProfilePicture(req.user.id);
+  }
+
   @Patch('me/draft')
   @Roles(UserRole.PARTNER, UserRole.CLIENT, UserRole.SPECIALIST)
   @ApiOperation({

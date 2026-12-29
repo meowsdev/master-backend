@@ -364,6 +364,9 @@ model PartnerKyc {
   addressDetail     String?   @db.VarChar(300)
   nidNumber         String?   @db.VarChar(30)
   tradeLicenseNo    String?   @db.VarChar(40)
+  /// The company or organisation the partner owns or runs; asked on the verification form and required to send it
+  /// (owner, 2026-12-29). Null on the rows verified before it was asked for.
+  organizationName  String?   @db.VarChar(120)
   status            KycStatus @default(PENDING)
   /// Old public URLs (unused) or private file keys from POST /partner-kyc/me/documents.
   nidFrontUrl       String?   @db.VarChar(255)

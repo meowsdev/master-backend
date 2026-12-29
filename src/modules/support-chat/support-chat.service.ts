@@ -15,7 +15,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { KycStatus, UserRole } from '@prisma/client';
+import { KycStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
@@ -48,6 +48,28 @@ const ROLES_BY_DIRECTORY: Record<
   PARTNER: [UserRole.PARTNER],
   SPECIALIST: [UserRole.SPECIALIST],
   CLIENT: [UserRole.CLIENT],
+};
+
+/**
+ * Which list a person belongs in is decided by the sides they own, not by the side they happen to be sitting on
+ * (owner, 2026-12-29).
+ *
+ * `User.role` says which side Switch Account last put them on, so listing by it alone made a member jump from one
+ * tab to another the moment they switched -- a partner looking at their client side vanished from the partners
+ * list, and staff could not tell who was really what. The profile rows do not move: one number with a client side
+ * and an approved partner side belongs in both lists, as it always did in the office's head.
+ *
+ * `role` is still accepted beside the profile, so nobody is lost who has a side but no profile row yet (an older
+ * account, or one made before that side wrote its row).
+ */
+const DIRECTORY_SIDE: Record<
+  'PARTNER' | 'SPECIALIST' | 'CLIENT',
+  Prisma.UserWhereInput
+> = {
+  // A partner side counts once their verification is approved; a sent-but-unapproved one is added separately below.
+  PARTNER: { partnerProfile: { kyc: { status: KycStatus.APPROVED } } },
+  SPECIALIST: { specialistProfile: { isNot: null } },
+  CLIENT: { clientProfile: { isNot: null } },
 };
 
 /** A verification sent and waiting for an admin (a saved but unsent form has no submittedAt). */
@@ -197,13 +219,18 @@ export class SupportChatService {
             ? {
                 OR: [
                   { role: { in: ROLES_BY_DIRECTORY[role] } },
-                  {
-                    role: { in: [UserRole.CLIENT, UserRole.SPECIALIST] },
-                    partnerProfile: { kyc: KYC_REQUEST },
-                  },
+                  DIRECTORY_SIDE[role],
+                  // Everyone who sent a verification to become a partner but is not one yet, whichever side they
+                  // are on, so an admin can find the request and approve it (owner, 2026-12-17).
+                  { partnerProfile: { kyc: KYC_REQUEST } },
                 ],
               }
-            : { role: { in: ROLES_BY_DIRECTORY[role] } },
+            : {
+                OR: [
+                  { role: { in: ROLES_BY_DIRECTORY[role] } },
+                  DIRECTORY_SIDE[role],
+                ],
+              },
           ...(term
             ? [
                 {

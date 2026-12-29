@@ -59,7 +59,14 @@ export interface CompanyShowcase {
    * client, partner or specialist sees on their Support chat. Any of them left empty falls back to the company
    * profile's logo, name and tagline, which is what the chat showed before.
    */
-  support: { name: string; tagline: string; logoUrl: string | null };
+  support: {
+    name: string;
+    tagline: string;
+    /** The same head and sub-head in Bangla (owner, 2026-12-29); empty = the English one is shown in both. */
+    nameBn: string;
+    taglineBn: string;
+    logoUrl: string | null;
+  };
   /** The hotline at the end: one line and the number to call. */
   hotline: { text: string; phone: string | null };
   /** Social media pages, shown as small icons beside the logo; an empty one is not shown. */
@@ -71,6 +78,12 @@ export interface CompanyShowcase {
   customCard: {
     title: string;
     subtitle: string;
+    /**
+     * The same two lines in Bangla (owner, 2026-12-29). The reader's language decides which pair the card shows;
+     * an empty Bangla line falls back to the English one, so a card written in one language is never blank.
+     */
+    titleBn: string;
+    subtitleBn: string;
     color: string | null;
     iconUrl: string | null;
   };
@@ -100,10 +113,17 @@ export const EMPTY_SHOWCASE: CompanyShowcase = {
   howItWorks: { title: '', steps: [], videoUrl: null },
   stories: { title: '', items: [] },
   app: { title: '', text: '', playStoreUrl: null, appStoreUrl: null },
-  support: { name: '', tagline: '', logoUrl: null },
+  support: { name: '', tagline: '', nameBn: '', taglineBn: '', logoUrl: null },
   hotline: { text: '', phone: null },
   social: EMPTY_SOCIAL,
-  customCard: { title: '', subtitle: '', color: null, iconUrl: null },
+  customCard: {
+    title: '',
+    subtitle: '',
+    titleBn: '',
+    subtitleBn: '',
+    color: null,
+    iconUrl: null,
+  },
 };
 
 export const CUSTOM_CARD_LIMITS = { title: 60, subtitle: 100 } as const;
@@ -115,6 +135,9 @@ export const SUPPORT_LIMITS = { name: 60, tagline: 120 } as const;
 export interface SupportIdentity {
   name: string;
   tagline: string;
+  /** The same two lines in Bangla; empty = the English one. The web picks the pair by the reader's language. */
+  nameBn: string;
+  taglineBn: string;
   logoUrl: string | null;
 }
 
@@ -131,6 +154,8 @@ export function supportIdentityOf(
   return {
     name: support.name,
     tagline: support.tagline,
+    nameBn: support.nameBn,
+    taglineBn: support.taglineBn,
     logoUrl: support.logoUrl,
   };
 }
@@ -146,6 +171,26 @@ export const SHOWCASE_LIMITS = {
   whyUs: 6,
   steps: 5,
   stories: 10,
+} as const;
+
+/**
+ * How long each typed line may be. One Bangla sentence takes two to three times the characters an English one does,
+ * and a line longer than this used to be cut mid-word while saving, with nothing said (owner, 2026-12-29). The web
+ * editor shows the same numbers as a counter under the field (`SHOWCASE_TEXT_LIMITS` in `lib/company-showcase.ts`).
+ */
+export const SHOWCASE_TEXT_LIMITS = {
+  statValue: 20,
+  statLabel: 60,
+  /** The heading of a section (Why us, How it works, What clients say, Download the app). */
+  heading: 120,
+  whyUsItem: 120,
+  stepTitle: 90,
+  stepText: 300,
+  storyQuote: 500,
+  storyName: 60,
+  storyRole: 80,
+  appText: 200,
+  hotlineText: 160,
 } as const;
 
 type Loose = Record<string, unknown>;
@@ -204,13 +249,13 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
     stats: asArray(source.stats)
       .map((row) => asObject(row))
       .map((row) => ({
-        value: text(row.value, 20),
-        label: text(row.label, 40),
+        value: text(row.value, SHOWCASE_TEXT_LIMITS.statValue),
+        label: text(row.label, SHOWCASE_TEXT_LIMITS.statLabel),
       }))
       .filter((row) => row.value && row.label)
       .slice(0, SHOWCASE_LIMITS.stats),
     whyUs: {
-      title: text(whyUs.title, 80),
+      title: text(whyUs.title, SHOWCASE_TEXT_LIMITS.heading),
       items: asArray(whyUs.items)
         .map((row) => asObject(row))
         .map((row) => ({
@@ -219,32 +264,32 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
           )
             ? (row.icon as ShowcaseIcon)
             : 'verified',
-          label: text(row.label, 40),
+          label: text(row.label, SHOWCASE_TEXT_LIMITS.whyUsItem),
         }))
         .filter((row) => row.label)
         .slice(0, SHOWCASE_LIMITS.whyUs),
       imageUrl: safeUrl(whyUs.imageUrl),
     },
     howItWorks: {
-      title: text(howItWorks.title, 80),
+      title: text(howItWorks.title, SHOWCASE_TEXT_LIMITS.heading),
       steps: asArray(howItWorks.steps)
         .map((row) => asObject(row))
         .map((row) => ({
-          title: text(row.title, 60),
-          text: text(row.text, 240),
+          title: text(row.title, SHOWCASE_TEXT_LIMITS.stepTitle),
+          text: text(row.text, SHOWCASE_TEXT_LIMITS.stepText),
         }))
         .filter((row) => row.title)
         .slice(0, SHOWCASE_LIMITS.steps),
       videoUrl: safeUrl(howItWorks.videoUrl),
     },
     stories: {
-      title: text(stories.title, 80),
+      title: text(stories.title, SHOWCASE_TEXT_LIMITS.heading),
       items: asArray(stories.items)
         .map((row) => asObject(row))
         .map((row) => ({
-          quote: text(row.quote, 400),
-          name: text(row.name, 60),
-          role: text(row.role, 80),
+          quote: text(row.quote, SHOWCASE_TEXT_LIMITS.storyQuote),
+          name: text(row.name, SHOWCASE_TEXT_LIMITS.storyName),
+          role: text(row.role, SHOWCASE_TEXT_LIMITS.storyRole),
           photoUrl: safeUrl(row.photoUrl),
           videoUrl: safeUrl(row.videoUrl),
         }))
@@ -252,23 +297,30 @@ export function cleanShowcase(input: unknown): CompanyShowcase {
         .slice(0, SHOWCASE_LIMITS.stories),
     },
     app: {
-      title: text(app.title, 80),
-      text: text(app.text, 160),
+      title: text(app.title, SHOWCASE_TEXT_LIMITS.heading),
+      text: text(app.text, SHOWCASE_TEXT_LIMITS.appText),
       playStoreUrl: safeUrl(app.playStoreUrl),
       appStoreUrl: safeUrl(app.appStoreUrl),
     },
     support: {
       name: text(support.name, SUPPORT_LIMITS.name),
       tagline: text(support.tagline, SUPPORT_LIMITS.tagline),
+      nameBn: text(support.nameBn, SUPPORT_LIMITS.name),
+      taglineBn: text(support.taglineBn, SUPPORT_LIMITS.tagline),
       logoUrl: safeUrl(support.logoUrl),
     },
-    hotline: { text: text(hotline.text, 120), phone: safePhone(hotline.phone) },
+    hotline: {
+      text: text(hotline.text, SHOWCASE_TEXT_LIMITS.hotlineText),
+      phone: safePhone(hotline.phone),
+    },
     social: Object.fromEntries(
       SOCIAL_NETWORKS.map((network) => [network, safeUrl(social[network])]),
     ) as Record<SocialNetwork, string | null>,
     customCard: {
       title: text(customCard.title, CUSTOM_CARD_LIMITS.title),
       subtitle: text(customCard.subtitle, CUSTOM_CARD_LIMITS.subtitle),
+      titleBn: text(customCard.titleBn, CUSTOM_CARD_LIMITS.title),
+      subtitleBn: text(customCard.subtitleBn, CUSTOM_CARD_LIMITS.subtitle),
       color: safeHexColor(customCard.color),
       iconUrl: safeUrl(customCard.iconUrl),
     },

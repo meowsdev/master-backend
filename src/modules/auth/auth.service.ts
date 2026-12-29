@@ -605,10 +605,7 @@ export class AuthService {
         availableRoles.push(UserRole.PARTNER);
       if (
         user.role !== UserRole.SPECIALIST &&
-        this.hasSpecialistSide({
-          role: user.role,
-          specialistProfile: specialistSide,
-        })
+        this.hasSpecialistSide({ specialistProfile: specialistSide })
       )
         availableRoles.push(UserRole.SPECIALIST);
     }
@@ -686,15 +683,19 @@ export class AuthService {
   }
 
   /** Still a specialist: on the specialist side now, or in a partner's team to go back to. */
+  /**
+   * The specialist side is the SpecialistProfile row itself, and nothing else (owner, 2026-12-29).
+   *
+   * It used to also demand that they were in a partner's team, or already sitting on the specialist side. That
+   * locked a specialist out for good: one who was in no team (`partnerAgencyId` null) switched to their client
+   * side, `User.role` became CLIENT, and from then on both halves of the test were false -- the profile row was
+   * still there, just invisible, with no way back. Anyone caught by that comes back as soon as this ships; the
+   * rows were never deleted.
+   */
   private hasSpecialistSide(user: {
-    role: UserRole;
     specialistProfile: { partnerAgencyId: string | null } | null;
   }) {
-    if (!user.specialistProfile) return false;
-    return (
-      user.role === UserRole.SPECIALIST ||
-      user.specialistProfile.partnerAgencyId !== null
-    );
+    return user.specialistProfile !== null;
   }
 
   private async canActAsPartner(userId: string): Promise<boolean> {

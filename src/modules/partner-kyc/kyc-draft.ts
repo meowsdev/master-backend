@@ -36,6 +36,7 @@ export function draftKycFields(
   put(data, 'addressDetail', dto.addressDetail?.trim());
   put(data, 'nidNumber', dto.nidNumber?.replace(/\s/g, ''));
   put(data, 'tradeLicenseNo', dto.tradeLicenseNo?.trim());
+  put(data, 'organizationName', dto.organizationName?.trim());
   put(data, 'nidFrontUrl', dto.nidFrontKey);
   put(data, 'nidBackUrl', dto.nidBackKey);
   put(data, 'selfieUrl', dto.selfieKey);

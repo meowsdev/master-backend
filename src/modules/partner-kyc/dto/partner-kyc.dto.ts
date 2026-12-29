@@ -77,6 +77,12 @@ export class SubmitPartnerKycDto {
   @IsString()
   @MaxLength(17)
   nidNumber!: string;
+  /** The company or organisation this partner owns or runs. Asked with the NID; a send without one is refused. */
+  @ApiProperty({ example: 'Hamid Electric & Services' })
+  @IsString()
+  @MinLength(2, { message: 'Write the name of your company or organisation' })
+  @MaxLength(120)
+  organizationName!: string;
   @ApiProperty() @IsString() @MaxLength(120) nidFrontKey!: string;
   @ApiProperty() @IsString() @MaxLength(120) nidBackKey!: string;
   @ApiProperty() @IsString() @MaxLength(120) selfieKey!: string;
@@ -223,6 +229,11 @@ export class SaveKycDraftDto {
   @IsString()
   @MaxLength(40)
   tradeLicenseNo?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  organizationName?: string;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
