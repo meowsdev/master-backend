@@ -15,7 +15,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { KycStatus, Prisma, UserRole } from '@prisma/client';
+import { KycStatus, Prisma, ServiceKind, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNoPhoneNumber } from '../../common/contact-privacy';
 import { USER_EVENT_PUBLISHER } from '../order-dispatch/user-events';
@@ -272,6 +272,8 @@ export class SupportChatService {
           select: {
             kyc: { select: { status: true, submittedAt: true } },
             isCompanyEmployee: true,
+            // Home & Field or Digital, so staff can tell the two apart and filter the list (owner, 2026-12-29).
+            kind: true,
             // Staff see each partner's money in the list (owner, 2026-12-17); a negative wallet is their due.
             ...(isPartners
               ? {
@@ -319,6 +321,35 @@ export class SupportChatService {
         : [],
     );
 
+    /*
+     * A specialist has no kind of their own: what they do says it (owner, 2026-12-29). The kinds of the categories
+     * their ticked services sit under, read in one query for the whole list, so staff can filter the digital ones
+     * out. A specialist who does both is in both.
+     */
+    const kindsByUser = new Map<string, ServiceKind[]>();
+    if (role === 'SPECIALIST') {
+      const skills = await this.prisma.serviceAssignee.findMany({
+        where: { userId: { in: members.map((m) => m.id) }, isActive: true },
+        select: {
+          userId: true,
+          service: {
+            select: {
+              category: {
+                select: { kind: true, group: { select: { kind: true } } },
+              },
+            },
+          },
+        },
+      });
+      for (const skill of skills) {
+        // The category this service sits under says which tab it belongs to; its own kind if it sits at the top.
+        const kind =
+          skill.service.category.group?.kind ?? skill.service.category.kind;
+        const kinds = kindsByUser.get(skill.userId) ?? [];
+        if (!kinds.includes(kind)) kindsByUser.set(skill.userId, [...kinds, kind]);
+      }
+    }
+
     // One look at the open sockets for the whole list, not one per row.
     const online =
       this.presence?.onlineUserIds(members.map((m) => m.id)) ??
@@ -351,6 +382,8 @@ export class SupportChatService {
                   kycSubmittedAt: partnerProfile?.kyc?.submittedAt ?? null,
                   // Staff see a "Permanent" tag on company employees (owner, 2026-12-09); clients never get this list.
                   isCompanyEmployee: partnerProfile?.isCompanyEmployee ?? false,
+                  // Which kind of partner: the laptop or the hammer beside their name, and the kind chips.
+                  kind: partnerProfile?.kind ?? null,
                   // Their wallet: below zero is what they owe the platform. Only staff ever get this list.
                   walletBalance: Number(
                     (partnerProfile as { walletBalance?: unknown } | null)
@@ -366,6 +399,10 @@ export class SupportChatService {
                       } | null
                     )?.serviceAreas ?? [],
                 }
+              : {}),
+            // Specialists: the kinds of work they ticked (empty while they have ticked nothing).
+            ...(role === 'SPECIALIST'
+              ? { kinds: kindsByUser.get(member.id) ?? [] }
               : {}),
             threadId: supportThread?.id ?? null,
             lastMessage,

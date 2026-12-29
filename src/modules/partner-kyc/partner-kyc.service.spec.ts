@@ -609,6 +609,30 @@ describe('an admin filling in and verifying a KYC for a partner', () => {
   });
 });
 
+describe('an admin verifying a digital partner', () => {
+  it('asks for no work area: a digital partner takes orders from anywhere', async () => {
+    const { service, prisma } = build();
+    prisma.partnerProfile.findUnique.mockResolvedValue({
+      id: 'pp1',
+      kycGraceUntil: null,
+      kind: 'DIGITAL',
+      user: {
+        mobileNumber: '+8801700000000',
+        name: 'Rahim Uddin',
+        districtId: 1,
+        upazilaId: 9,
+        profilePhoto: null,
+        addresses: [{ id: 'a1', addressText: 'House 1' }],
+      },
+      kyc: null,
+      _count: { serviceAreas: 0 },
+    });
+    await expect(
+      service.verifyForMember(USER, { ...form, serviceAreas: [] }, 'admin'),
+    ).resolves.toBeDefined();
+  });
+});
+
 describe('an admin accepting the partner terms on the partner’s behalf', () => {
   const adminForm = Object.fromEntries(
     Object.entries(form).filter(

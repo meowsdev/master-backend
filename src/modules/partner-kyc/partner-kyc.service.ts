@@ -469,7 +469,13 @@ export class PartnerKycService {
       throw new BadRequestException(
         'One of the work areas does not belong to its district',
       );
-    if (areas.length === 0 && partner._count.serviceAreas === 0)
+    // A digital partner delivers online and takes orders from anywhere, so no area is asked of them
+    // (docs/digital-service.md; owner, 2026-12-29: the office could not verify one at all without inventing one).
+    if (
+      partner.kind !== ServiceKind.DIGITAL &&
+      areas.length === 0 &&
+      partner._count.serviceAreas === 0
+    )
       throw new BadRequestException(
         'Choose at least one area where this partner works',
       );

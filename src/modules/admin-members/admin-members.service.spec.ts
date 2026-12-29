@@ -301,7 +301,12 @@ describe('AdminMembersService.create', () => {
 });
 
 type SpecialistDetails = {
-  specialist?: { profileId: string; partner: unknown; orderCount: number };
+  specialist?: {
+    profileId: string;
+    partner: unknown;
+    orderCount: number;
+    kinds: string[];
+  };
 };
 
 describe('AdminMembersService.getDetails for a specialist', () => {
@@ -316,11 +321,17 @@ describe('AdminMembersService.getDetails for a specialist', () => {
     moderationLog: [],
   };
 
-  function buildSpecialist(profile: object, reviews: object[] = []) {
+  function buildSpecialist(
+    profile: object,
+    reviews: object[] = [],
+    // What they have ticked: the categories say which kinds of work this specialist does.
+    skills: object[] = [],
+  ) {
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(memberRow) },
       specialistProfile: { upsert: jest.fn().mockResolvedValue(profile) },
       orderReview: { findMany: jest.fn().mockResolvedValue(reviews) },
+      serviceAssignee: { findMany: jest.fn().mockResolvedValue(skills) },
     };
     return {
       service: new AdminMembersService(
@@ -376,6 +387,29 @@ describe('AdminMembersService.getDetails for a specialist', () => {
       name: 'Ali Care',
       mobileNumber: '+8801700000001',
     });
+  });
+
+  it('says which kinds of work they do, from what they have ticked (each kind once)', async () => {
+    const digital = {
+      service: { category: { kind: 'HOME', group: { kind: 'DIGITAL' } } },
+    };
+    const home = { service: { category: { kind: 'HOME', group: null } } };
+    const { service } = buildSpecialist(
+      {
+        id: 'tp-1',
+        lastLoginAt: null,
+        partnerAgencyId: null,
+        partnerAgency: null,
+        _count: { orders: 0 },
+      },
+      [],
+      // Two digital services and one Home & Field one: the category they sit under decides, not their own kind.
+      [digital, digital, home],
+    );
+    const details = (await service.getDetails(
+      't-user',
+    )) as unknown as SpecialistDetails;
+    expect(details.specialist?.kinds).toEqual(['DIGITAL', 'HOME']);
   });
 
   it("lists clients' reviews of the orders the specialist did", async () => {

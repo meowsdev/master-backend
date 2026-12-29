@@ -16,6 +16,7 @@ import {
   OfferStatus,
   OrderStatus,
   Prisma,
+  ServiceKind,
   UserRole,
   UserStatus,
 } from '@prisma/client';
@@ -598,6 +599,8 @@ export class AdminMembersService {
       select: {
         id: true,
         companyName: true,
+        // Home & Field or Digital (docs/digital-service.md): shown beside their name in the panel.
+        kind: true,
         bio: true,
         rating: true,
         level: true,
@@ -746,6 +749,9 @@ export class AdminMembersService {
         profileId: profile.id,
         lastLoginAt: profile.lastLoginAt,
         orderCount: profile._count.orders,
+        // Home & Field, Digital or both: a specialist has no kind of their own, the work they tick says it
+        // (owner, 2026-12-29). Empty while they have ticked nothing.
+        kinds: await this.specialistKinds(userId),
         reviews,
         partner: profile.partnerAgency && {
           profileId: profile.partnerAgencyId,
@@ -757,6 +763,26 @@ export class AdminMembersService {
         },
       }
     );
+  }
+
+  /** The kinds of work a specialist has ticked, each kind once (the category they sit under says which). */
+  private async specialistKinds(userId: string): Promise<ServiceKind[]> {
+    const skills = await this.prisma.serviceAssignee.findMany({
+      where: { userId, isActive: true },
+      select: {
+        service: {
+          select: {
+            category: {
+              select: { kind: true, group: { select: { kind: true } } },
+            },
+          },
+        },
+      },
+    });
+    const kinds = new Set<ServiceKind>();
+    for (const skill of skills)
+      kinds.add(skill.service.category.group?.kind ?? skill.service.category.kind);
+    return [...kinds];
   }
 
   private async clientSection(userId: string) {
