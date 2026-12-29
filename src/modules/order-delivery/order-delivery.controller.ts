@@ -46,4 +46,17 @@ export class OrderDeliveryController {
   ) {
     return this.delivery.add(orderId, dto, req.user);
   }
+
+  @Post(':orderId/deliveries/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'The client accepts the delivered digital work, which completes the order (nothing left to pay)',
+  })
+  accept(
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.delivery.accept(orderId, req.user);
+  }
 }

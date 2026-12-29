@@ -26,8 +26,10 @@ import {
 } from './dto/service-revision.dto';
 import {
   REVISION_WINDOW_DAYS,
+  countsAgainstAllowance,
   hasOpenRevision,
   revisionDeadline,
+  revisionsAllowedFor,
 } from './revision-window';
 import type { Actor } from '../../common/actor';
 import { ORDER_PARTY_SELECT } from '../../common/order-party';
@@ -62,8 +64,11 @@ export class ServiceRevisionService {
         serviceKind: true,
         orderStatus: true,
         completedAt: true,
+        revisionAllowance: true,
         client: { select: { userId: true } },
-        revisions: { select: { revisionStatus: true } },
+        revisions: {
+          select: { revisionStatus: true, warrantyExpiresAt: true },
+        },
         paymentMode: true,
         confirmationStatus: true,
         _count: { select: { deliveries: true } },
@@ -84,6 +89,7 @@ export class ServiceRevisionService {
      * bill has not been settled. Afterwards the usual 7-day warranty applies, exactly as it always has.
      */
     if (this.isDeliveredNotAccepted(order)) {
+      this.assertRevisionsLeft(order);
       return this.openBeforePayment(order, data, actor);
     }
 
@@ -132,6 +138,25 @@ export class ServiceRevisionService {
       exceptUserId: actor.id,
     });
     return created;
+  }
+
+  /**
+   * The free revisions a digital order comes with (owner, 2026-12-29): the package option says how many (Basic /
+   * Standard 3, Premium 6), a custom offer may name its own, and a counselor may raise this one order's to settle
+   * a disagreement. Only the deliver → send back loop is counted; the 7-day warranty is the guarantee and is never
+   * capped. A Home & Field order never reaches this check.
+   */
+  private assertRevisionsLeft(order: {
+    revisionAllowance: number | null;
+    revisions: { warrantyExpiresAt: Date | null }[];
+  }) {
+    const allowed = revisionsAllowedFor(order);
+    const used = order.revisions.filter(countsAgainstAllowance).length;
+    if (used >= allowed) {
+      throw new BadRequestException(
+        `All ${allowed} free revisions of this order have been used. Talk to support to agree on more.`,
+      );
+    }
   }
 
   /** A digital order whose work was delivered and is waiting to be accepted (and paid for). */
@@ -192,6 +217,42 @@ export class ServiceRevisionService {
       exceptUserId: actor.id,
     });
     return created;
+  }
+
+  /**
+   * More free revisions on one digital order (owner, 2026-12-29): a counselor or admin raises the number the
+   * client was sold, to settle a disagreement. It never goes down -- taking back a round the client has already
+   * been promised is not a thing staff should be able to do by hand -- and the package option is untouched, so
+   * every other order keeps the number it was placed with. Everyone on the order is told.
+   */
+  async setAllowance(orderId: string, allowance: number, reason: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, serviceKind: true, revisionAllowance: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.serviceKind !== ServiceKind.DIGITAL) {
+      throw new BadRequestException(
+        'Free revisions are counted on digital orders only',
+      );
+    }
+    const current = revisionsAllowedFor(order);
+    if (allowance <= current) {
+      throw new BadRequestException(
+        `This order already includes ${current} free revisions. Only a bigger number can be set.`,
+      );
+    }
+    const updated = await this.prisma.order.update({
+      where: { id: order.id },
+      data: { revisionAllowance: allowance },
+      select: { id: true, revisionAllowance: true },
+    });
+    void this.notifier?.notifyOrder(order.id, {
+      to: ORDER_EVERYONE,
+      text: `This order now includes ${allowance} free revisions`,
+      body: reason.trim().slice(0, 200),
+    });
+    return updated;
   }
 
   /** Every revision on the platform, newest first. Admin only (guarded in the controller). */

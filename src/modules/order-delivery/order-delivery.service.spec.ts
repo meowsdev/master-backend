@@ -37,7 +37,10 @@ function makeService(order: Record<string, unknown> | null) {
     },
   ];
   const prisma = {
-    order: { findUnique: jest.fn().mockResolvedValue(order) },
+    order: {
+      findUnique: jest.fn().mockResolvedValue(order),
+      findMany: jest.fn().mockResolvedValue([{ id: 'order-1' }]),
+    },
     serviceRevision: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     orderDelivery: {
       findMany: jest.fn().mockResolvedValue(rows),
@@ -49,6 +52,7 @@ function makeService(order: Record<string, unknown> | null) {
   };
   const completion = {
     requestOnlinePaymentForDelivery: jest.fn().mockResolvedValue(undefined),
+    acceptDelivery: jest.fn().mockResolvedValue({ id: 'order-1' }),
   };
   return {
     prisma,
@@ -293,5 +297,89 @@ describe('a revision asked for before the work was accepted', () => {
     );
     expect(prisma.serviceRevision.updateMany).not.toHaveBeenCalled();
     expect(completion.requestOnlinePaymentForDelivery).not.toHaveBeenCalled();
+  });
+});
+
+
+/*
+ * The client's word closes a digital order (owner, 2026-12-29). Delivered work that is already paid for used to
+ * complete the moment the partner sent it, so the client had no say in it at all.
+ */
+describe('the client accepts the delivered work', () => {
+  const delivered = {
+    paymentStatus: PaymentStatus.PAID,
+    dueAmount: 0,
+    paymentMode: 'ONLINE',
+    confirmationStatus: 'PENDING',
+  };
+
+  it('says the order is waiting for the client, and when silence counts as yes', async () => {
+    const { service } = makeService(digitalOrder(delivered));
+    const result = await service.list('order-1', CLIENT);
+    expect(result.isAwaitingAcceptance).toBe(true);
+    expect(result.canAccept).toBe(true);
+    // Three days after the work was handed over.
+    expect(result.autoAcceptAt).toEqual(new Date('2026-12-15T10:00:00.000Z'));
+  });
+
+  it('shows the partner that it is waiting, but no button to accept their own work', async () => {
+    const { service } = makeService(digitalOrder(delivered));
+    const result = await service.list('order-1', PARTNER);
+    expect(result.isAwaitingAcceptance).toBe(true);
+    expect(result.canAccept).toBe(false);
+  });
+
+  it('is not waiting while the job is back for a revision', async () => {
+    const { service } = makeService(
+      digitalOrder({
+        ...delivered,
+        revisions: [{ id: 'rev-1', revisionStatus: 'REQUESTED' }],
+      }),
+    );
+    const result = await service.list('order-1', CLIENT);
+    expect(result.isAwaitingAcceptance).toBe(false);
+    expect(result.autoAcceptAt).toBeNull();
+  });
+
+  it('completes the order when the client accepts', async () => {
+    const { service, completion } = makeService(digitalOrder(delivered));
+    await service.accept('order-1', CLIENT);
+    expect(completion.acceptDelivery).toHaveBeenCalledWith(
+      'order-1',
+      CLIENT.id,
+    );
+  });
+
+  it('refuses anybody but the client: a partner cannot accept their own work', async () => {
+    const { service } = makeService(digitalOrder(delivered));
+    await expect(service.accept('order-1', PARTNER)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(service.accept('order-1', ADMIN)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('accepts by itself what nobody answered for three days', async () => {
+    const { service, prisma, completion } = makeService(
+      digitalOrder(delivered),
+    );
+    const now = new Date('2026-12-20T10:00:00.000Z');
+    await expect(service.autoAcceptOldDeliveries(now)).resolves.toBe(1);
+    expect(completion.acceptDelivery).toHaveBeenCalledWith('order-1', null);
+    // Only orders with nothing left to pay: silence never stands in for money.
+    const where = prisma.order.findMany.mock.calls[0][0].where;
+    expect(where.dueAmount).toEqual({ lte: 0 });
+    expect(where.deliveries.some.createdAt.lte).toEqual(
+      new Date('2026-12-17T10:00:00.000Z'),
+    );
+  });
+
+  it('counts none when an order changed in between', async () => {
+    const { service, completion } = makeService(digitalOrder(delivered));
+    completion.acceptDelivery.mockRejectedValue(new Error('already accepted'));
+    await expect(
+      service.autoAcceptOldDeliveries(new Date('2026-12-20T10:00:00.000Z')),
+    ).resolves.toBe(0);
   });
 });

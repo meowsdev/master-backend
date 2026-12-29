@@ -131,7 +131,10 @@ describe('cleanShowcase: what an admin saves for the Support drawer', () => {
     // The Bangla pair is cut to the same lengths, and an old saved card (no Bangla) reads back as empty.
     expect(
       cleanShowcase({
-        customCard: { titleBn: `  ${'\u0995'.repeat(70)}  `, subtitleBn: ' ফ্রি ভিজিট ' },
+        customCard: {
+          titleBn: `  ${'\u0995'.repeat(70)}  `,
+          subtitleBn: ' ফ্রি ভিজিট ',
+        },
       }).customCard,
     ).toMatchObject({ titleBn: '\u0995'.repeat(60), subtitleBn: 'ফ্রি ভিজিট' });
   });

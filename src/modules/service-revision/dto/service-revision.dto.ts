@@ -6,12 +6,35 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsInt,
   IsNotEmpty,
+  Max,
   MaxLength,
+  Min,
   IsOptional,
   IsString,
   IsUUID,
 } from 'class-validator';
+
+/**
+ * A counselor or admin giving one digital order more free revisions, to settle a disagreement (owner,
+ * 2026-12-29). It only ever goes up, and only on that one order: the package option is untouched.
+ */
+export class SetRevisionAllowanceDto {
+  @ApiProperty({ example: 5, minimum: 1, maximum: 20 })
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  allowance!: number;
+
+  @ApiProperty({
+    example: 'The client and the partner agreed on two more rounds',
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  reason!: string;
+}
 
 export class CreateServiceRevisionDto {
   @ApiProperty({ format: 'uuid' })

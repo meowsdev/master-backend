@@ -346,7 +346,8 @@ export class SupportChatService {
         const kind =
           skill.service.category.group?.kind ?? skill.service.category.kind;
         const kinds = kindsByUser.get(skill.userId) ?? [];
-        if (!kinds.includes(kind)) kindsByUser.set(skill.userId, [...kinds, kind]);
+        if (!kinds.includes(kind))
+          kindsByUser.set(skill.userId, [...kinds, kind]);
       }
     }
 

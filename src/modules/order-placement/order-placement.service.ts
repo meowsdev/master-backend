@@ -77,6 +77,20 @@ type OrderPlace = {
   addressDetail: string;
 };
 
+/**
+ * The free revisions a cart's options include (owner, 2026-12-29). A cart normally holds one option; when it
+ * holds several, the most generous one wins, so a client is never given less than the best option they bought.
+ * Null when no option names a number: the order then takes the platform default.
+ */
+const revisionsOf = (
+  picked: { variant: { freeRevisions: number | null } }[],
+) => {
+  const named = picked
+    .map((item) => item.variant.freeRevisions)
+    .filter((value): value is number => value !== null);
+  return named.length > 0 ? Math.max(...named) : null;
+};
+
 @Injectable()
 export class OrderPlacementService {
   private readonly logger = new Logger(OrderPlacementService.name);
@@ -826,7 +840,7 @@ export class OrderPlacementService {
           { serviceId: serviceIds[0], originalPrice: quote.total },
           user,
           this.serviceLocationOf(place, isDigital),
-          { serviceIds, origin },
+          { serviceIds, origin, revisionAllowance: revisionsOf(picked) },
         ),
       () => ({
         ...this.draftPlace({ ...dto, ...place }, user.id, origin),
@@ -1097,6 +1111,8 @@ export class OrderPlacementService {
         price: true,
         priceUnit: true,
         durationMin: true,
+        // Digital options carry their own free revisions (Basic / Standard 3, Premium 6); null = the default.
+        freeRevisions: true,
         serviceId: true,
         service: { select: { name: true } },
       },

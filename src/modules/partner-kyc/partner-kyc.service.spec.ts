@@ -431,7 +431,7 @@ describe('private pictures', () => {
   });
 });
 
-describe("the form started from what the account already holds", () => {
+describe('the form started from what the account already holds', () => {
   it('sends the account address and picture back with the verification', async () => {
     const { service, prisma } = build();
     prisma.partnerProfile.findUnique.mockResolvedValue({

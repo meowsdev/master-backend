@@ -254,6 +254,18 @@ export class OrderQuoteService {
     assertQuoteHasNoPhoneNumber(dto);
     const { items, totalAmount } = buildQuoteItems(dto.items);
     const deadline = this.resolveDeadline(order, dto.deadline);
+    /*
+     * The free revisions a custom offer names (owner, 2026-12-29), the way Fiverr's "Create an offer" does: the
+     * client accepts a price and a number of rounds in one go. Digital only -- a Home & Field order counts no
+     * revisions -- and left out, the order keeps the number it was placed with.
+     */
+    if (
+      dto.freeRevisions !== undefined &&
+      order.serviceKind !== ServiceKind.DIGITAL
+    )
+      throw new BadRequestException(
+        'Only a digital order carries free revisions with its price',
+      );
     const resume = liftAutoHold(order);
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -265,6 +277,11 @@ export class OrderQuoteService {
       // A new price restarts the 72 hours, so the hold they ran out into is lifted.
       if (resume)
         await tx.order.update({ where: { id: orderId }, data: resume });
+      if (dto.freeRevisions !== undefined)
+        await tx.order.update({
+          where: { id: orderId },
+          data: { revisionAllowance: dto.freeRevisions },
+        });
       // A digital order's new delivery deadline goes with the price the client is accepting.
       if (deadline)
         await tx.orderBookingDetail.update({

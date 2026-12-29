@@ -9,7 +9,9 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  ConfirmationStatus,
   OrderStatus,
+  PaymentMode,
   PaymentStatus,
   Prisma,
   RevisionStatus,
@@ -42,6 +44,9 @@ const ORDER_SELECT = {
   serviceKind: true,
   orderStatus: true,
   paymentStatus: true,
+  // Waiting for the client: either their payment, or -- with the bill already settled -- their acceptance.
+  paymentMode: true,
+  confirmationStatus: true,
   dueAmount: true,
   // Set once the order was settled: after that a revision is the warranty one, finished with "Revision Done".
   completedAt: true,
@@ -59,6 +64,12 @@ const DELIVERABLE_STATUSES: OrderStatus[] = [
 
 export const isWebLink = (value: string) =>
   /^https?:\/\/\S+$/i.test(value.trim());
+
+/**
+ * How long a delivered digital job waits for the client's word before it counts as accepted (owner,
+ * 2026-12-29). Without it a client who never answers would hold the partner's money for ever.
+ */
+export const DELIVERY_AUTO_ACCEPT_DAYS = 3;
 
 /**
  * The link is open once the order is paid in full. Until then the client sees that the delivery arrived, with the
@@ -105,11 +116,21 @@ export class OrderDeliveryService {
       },
     });
     const isLocked = this.isLockedFor(order, actor);
+    const isAwaitingAcceptance = this.isAwaitingAcceptance(order, rows.length);
     return {
       /** True only for the client of an unpaid order: the links are hidden but the deliveries are not. */
       isLocked,
       dueAmount: Number(order.dueAmount),
       canAdd: this.mayAdd(order, actor),
+      /** The work is delivered and paid for, and waits for the client to say it is good. */
+      isAwaitingAcceptance,
+      /** Only the client of such an order sees the Accept button; nobody accepts their own work. */
+      canAccept: isAwaitingAcceptance && isOrderClient(order, actor),
+      /** When silence counts as acceptance, so the card can say so. Null when nothing is waiting. */
+      autoAcceptAt:
+        isAwaitingAcceptance && rows[0]
+          ? autoAcceptMoment(rows[0].createdAt)
+          : null,
       items: rows.map((row) => ({
         id: row.id,
         note: row.note,
@@ -118,6 +139,67 @@ export class OrderDeliveryService {
         link: isLocked ? null : row.link,
       })),
     };
+  }
+
+  /**
+   * The client accepts the delivered work, and the order completes (owner, 2026-12-29). Only the client of the
+   * order: the partner cannot accept their own work, and staff settle an order from the status box instead.
+   */
+  async accept(orderId: string, actor: Actor) {
+    const order = await this.loadOrder(orderId);
+    if (!isOrderClient(order, actor))
+      throw new ForbiddenException(
+        'Only the client of this order can accept the work',
+      );
+    if (!this.completion)
+      throw new BadRequestException('The order cannot be completed right now');
+    return this.completion.acceptDelivery(orderId, actor.id);
+  }
+
+  /**
+   * The three-day rule: work delivered and paid for that the client has not answered counts as accepted, and
+   * the order closes. Only orders with nothing left to pay are swept -- silence can never stand in for money.
+   * Returns how many were accepted.
+   */
+  async autoAcceptOldDeliveries(now = new Date()): Promise<number> {
+    const cutoff = new Date(
+      now.getTime() - DELIVERY_AUTO_ACCEPT_DAYS * 24 * 60 * 60 * 1000,
+    );
+    const waiting = await this.prisma.order.findMany({
+      where: {
+        serviceKind: ServiceKind.DIGITAL,
+        orderStatus: OrderStatus.IN_PROGRESS,
+        paymentMode: PaymentMode.ONLINE,
+        confirmationStatus: ConfirmationStatus.PENDING,
+        dueAmount: { lte: 0 },
+        // A job sent back for revision is not waiting to be accepted; it is being redone.
+        revisions: {
+          none: {
+            revisionStatus: {
+              in: [RevisionStatus.REQUESTED, RevisionStatus.ACCEPTED],
+            },
+          },
+        },
+        deliveries: { some: { createdAt: { lte: cutoff } } },
+        // The newest delivery has to be old too: a fresh one restarts the three days.
+        NOT: { deliveries: { some: { createdAt: { gt: cutoff } } } },
+      },
+      select: { id: true },
+      take: 100,
+    });
+    let accepted = 0;
+    for (const order of waiting) {
+      try {
+        await this.completion?.acceptDelivery(order.id, null);
+        accepted += 1;
+      } catch (error) {
+        // Accepted or paid a moment ago, or changed in between: the next sweep sees the new state.
+        this.logger.warn(
+          `Order ${order.id} was not auto-accepted: ${(error as Error).message}`,
+        );
+      }
+    }
+    return accepted;
   }
 
   /** The partner / specialist on the order (or staff) hands the finished work over. */
@@ -247,7 +329,29 @@ export class OrderDeliveryService {
   private mayAdd(order: LoadedOrder, actor: Actor) {
     return isOrderStaff(actor.role) || isWorkingPartner(order, actor);
   }
+
+  /** Delivered, nothing left to pay, and still running: it is the client's word the order is waiting for. */
+  private isAwaitingAcceptance(order: LoadedOrder, deliveries: number) {
+    return (
+      deliveries > 0 &&
+      order.orderStatus === OrderStatus.IN_PROGRESS &&
+      order.paymentMode === PaymentMode.ONLINE &&
+      order.confirmationStatus === ConfirmationStatus.PENDING &&
+      Number(order.dueAmount) <= 0 &&
+      !order.revisions.some(
+        (revision) =>
+          revision.revisionStatus === RevisionStatus.REQUESTED ||
+          revision.revisionStatus === RevisionStatus.ACCEPTED,
+      )
+    );
+  }
 }
+
+/** Three days after the work was handed over: when nobody answering counts as "the work is good". */
+export const autoAcceptMoment = (deliveredAt: Date) =>
+  new Date(
+    deliveredAt.getTime() + DELIVERY_AUTO_ACCEPT_DAYS * 24 * 60 * 60 * 1000,
+  );
 
 /** A delivery link must be a real web link: a bare file name helps nobody and cannot be opened. */
 export function assertDeliveryLink(raw: string | undefined): string {

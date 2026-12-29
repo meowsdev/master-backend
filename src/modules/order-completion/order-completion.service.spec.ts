@@ -769,6 +769,84 @@ describe('completion notifications', () => {
     });
   });
 
+  /*
+   * Digital work is handed to the client as a link, so the client -- not the partner -- says when it is good
+   * (owner, 2026-12-29). Even a fully paid digital order waits for that word; Home & Field above is untouched.
+   */
+  describe('a digital order the client already paid for in full', () => {
+    const digital = {
+      serviceKind: 'DIGITAL',
+      dueAmount: 0,
+      advancePaid: 2900,
+    };
+    const link = 'https://drive.google.com/file/d/abc/view';
+
+    it('waits for the client to accept instead of completing itself', async () => {
+      const { service, tx, prisma } = build(digital);
+      await service.complete(
+        'order-1',
+        { paymentMode: 'ONLINE', deliveryLink: link },
+        PARTNER,
+      );
+      // The waiting state is written; nothing settles the order.
+      expect(prisma.order.update).toHaveBeenCalled();
+      expect(tx.order.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ orderStatus: 'COMPLETED' }),
+        }),
+      );
+    });
+
+    it('completes when the client accepts the work', async () => {
+      const { service, tx } = build({
+        ...digital,
+        paymentMode: 'ONLINE',
+        confirmationStatus: 'PENDING',
+      });
+      await service.acceptDelivery('order-1', CLIENT.id);
+      expect(tx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            orderStatus: 'COMPLETED',
+            dueAmount: 0,
+            paymentStatus: 'PAID',
+          }),
+        }),
+      );
+    });
+
+    it('accepts only once, however many times it is pressed', async () => {
+      const { service, tx } = build({
+        ...digital,
+        paymentMode: 'ONLINE',
+        confirmationStatus: 'PENDING',
+      });
+      tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.acceptDelivery('order-1', CLIENT.id),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('refuses to accept an order that still owes money: that one is paid, not accepted', async () => {
+      const { service } = build({
+        serviceKind: 'DIGITAL',
+        dueAmount: 1500,
+        paymentMode: 'ONLINE',
+        confirmationStatus: 'PENDING',
+      });
+      await expect(
+        service.acceptDelivery('order-1', CLIENT.id),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses to accept an order that is not waiting for anything', async () => {
+      const { service } = build(digital);
+      await expect(
+        service.acceptDelivery('order-1', CLIENT.id),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   /* The money still due must keep the old behaviour exactly: the order waits for the client. */
   describe('an order with money still due', () => {
     it('still waits for the client to pay online', async () => {

@@ -31,3 +31,24 @@ export function revisionDeadline(order: {
     new Date(order.completedAt).getTime() + REVISION_WINDOW_DAYS * DAY_MS,
   );
 }
+
+/**
+ * How many free revisions a digital order includes when nothing says otherwise (owner, 2026-12-29). A package
+ * option may carry its own number (Basic / Standard 3, Premium 6) and a counselor may raise one order's, but
+ * an order that names neither gets this.
+ */
+export const DEFAULT_DIGITAL_REVISIONS = 3;
+
+/** This order's allowance: its own copy, or the platform default. */
+export const revisionsAllowedFor = (order: {
+  revisionAllowance: number | null;
+}) => order.revisionAllowance ?? DEFAULT_DIGITAL_REVISIONS;
+
+/**
+ * Revisions counted against the allowance: the deliver → send back → deliver again loop, before the client
+ * accepts the work. The 7-day service warranty after a completed order is the guarantee, not an iteration of
+ * the job, so it is never counted and never capped (it carries a `warrantyExpiresAt`, which these do not).
+ */
+export const countsAgainstAllowance = (revision: {
+  warrantyExpiresAt: Date | string | null;
+}) => revision.warrantyExpiresAt === null;

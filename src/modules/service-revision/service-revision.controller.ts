@@ -18,6 +18,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import {
   CreateServiceRevisionDto,
   PostRevisionFeedbackeDto,
+  SetRevisionAllowanceDto,
   UpdateServiceRevisionDto,
 } from './dto/service-revision.dto';
 import { ServiceRevisionService } from './service-revision.service';
@@ -58,6 +59,24 @@ export class ServiceRevisionController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.serviceRevisionService.findByOrder(orderId, req.user);
+  }
+
+  @CounselorMay('canSendToRevision')
+  @Patch('order/:orderId/allowance')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary:
+      'Give one digital order more free revisions (counselor or admin). It can only go up.',
+  })
+  setAllowance(
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+    @Body() data: SetRevisionAllowanceDto,
+  ) {
+    return this.serviceRevisionService.setAllowance(
+      orderId,
+      data.allowance,
+      data.reason,
+    );
   }
 
   @Get(':id')

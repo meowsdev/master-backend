@@ -155,7 +155,8 @@ export class OrderCompletionService {
         ? this.completeCashAsStaff(orderId, dto, actor)
         : this.requestCashCompletion(orderId, dto, actor);
     const result = await this.withCosts(orderId, dto.expenses, actor, () =>
-      this.completeWork(orderId, dto, actor),
+      // Digital work waits for the client to accept it, even when the bill is already paid (owner, 2026-12-29).
+      this.completeWork(orderId, dto, actor, isDigital),
     );
     // The finished work's link, saved only once the completion itself went through. The client sees that it
     // arrived but can open it only after paying (order-delivery).
@@ -204,22 +205,45 @@ export class OrderCompletionService {
     const isWaiting =
       order.paymentMode === PaymentMode.ONLINE &&
       order.confirmationStatus === ConfirmationStatus.PENDING;
-    const result = isWaiting
-      ? order
-      : await this.completeWork(orderId, { paymentMode: 'ONLINE' }, actor);
     /*
-     * Nothing is left to pay (the client paid the bill in advance): there is no payment to wait for, so handing
-     * the work over finishes the order there and then. Without this the order stayed Active for ever, with a
-     * ৳0 payment card nobody could send (owner, 2026-12-12).
+     * The order now waits for the client, and nothing closes it by itself (owner, 2026-12-29). With money still
+     * due that wait is the payment, as before. With nothing due it is the client's "I have the work": handing
+     * the work over used to complete such an order on the spot, so the client never had a say in work they had
+     * already paid for. acceptDelivery, or the three-day sweep behind it, closes it now.
      */
-    const fresh = await this.loadOrder(orderId);
+    return isWaiting
+      ? order
+      : this.completeWork(orderId, { paymentMode: 'ONLINE' }, actor, true);
+  }
+
+  /**
+   * Digital only: the client says the delivered work is good (owner, 2026-12-29). Nothing is charged — this is
+   * only for an order whose bill is already settled — so accepting is what completes it, through the very path
+   * an online payment of ৳0 took before. An order that still owes money is completed by paying, not here.
+   */
+  async acceptDelivery(orderId: string, exceptUserId: string | null) {
+    const order = await this.loadOrder(orderId);
     if (
-      fresh.orderStatus === OrderStatus.IN_PROGRESS &&
-      Number(fresh.dueAmount) <= 0
+      order.orderStatus !== OrderStatus.IN_PROGRESS ||
+      order.paymentMode !== PaymentMode.ONLINE ||
+      order.confirmationStatus !== ConfirmationStatus.PENDING
     ) {
-      return this.confirmManualOnlinePayment(orderId, 0);
+      throw new BadRequestException(
+        'This order is not waiting for the work to be accepted',
+      );
     }
-    return result;
+    if (Number(order.dueAmount) > 0)
+      throw new BadRequestException(
+        `৳${Number(order.dueAmount)} is still due: the order completes when the payment is made`,
+      );
+    const settled = await this.settleOnline(order, PaymentMode.BKASH, 0);
+    void this.notifier?.notifyOrder(orderId, {
+      to: ORDER_EVERYONE,
+      text: 'The client accepted the work',
+      body: 'The order is complete.',
+      ...(exceptUserId ? { exceptUserId } : {}),
+    });
+    return settled;
   }
 
   /**
@@ -500,6 +524,8 @@ export class OrderCompletionService {
     orderId: string,
     dto: CompleteOrderDto,
     actor: Actor,
+    /** Digital work: the client accepts it (or pays for it) before the order closes, so it never settles here. */
+    waitsForAcceptance = false,
   ) {
     const order = await this.loadOrder(orderId);
     this.assertWorkingOnOrder(order, actor);
@@ -530,7 +556,7 @@ export class OrderCompletionService {
        * every online payment uses, so the money is handled identically: the advance the client already paid
        * is credited to the partner and the platform's commission is taken. Nothing is charged now.
        */
-      if (this.nothingLeftToPay(order)) {
+      if (this.nothingLeftToPay(order) && !waitsForAcceptance) {
         const settled = await this.settleOnline(order, PaymentMode.BKASH, 0);
         void this.notifier?.notifyOrder(orderId, {
           to: ORDER_EVERYONE,

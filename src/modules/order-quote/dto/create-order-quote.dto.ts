@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -95,4 +96,16 @@ export class CreateOrderQuoteDto {
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'deadline must be YYYY-MM-DD' })
   deadline?: string;
+
+  /**
+   * Digital orders only (owner, 2026-12-29): how many free revisions the offer includes, the way a Fiverr custom
+   * offer names them. It lands on the order, so the client accepts a price and a number of rounds together.
+   * Left out, the order keeps what it already had (the option's number, or the platform default).
+   */
+  @ApiPropertyOptional({ example: 3, minimum: 0, maximum: 20 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  freeRevisions?: number;
 }

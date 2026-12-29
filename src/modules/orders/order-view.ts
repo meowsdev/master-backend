@@ -4,10 +4,14 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
-import { OrderStatus, UserRole } from '@prisma/client';
+import { OrderStatus, ServiceKind, UserRole } from '@prisma/client';
 import { map } from 'rxjs';
 import { isOrderChatOpen } from '../chat/order-chat-policy';
-import { revisionDeadline } from '../service-revision/revision-window';
+import {
+  countsAgainstAllowance,
+  revisionDeadline,
+  revisionsAllowedFor,
+} from '../service-revision/revision-window';
 import { orderTiming, TimingSource } from '../order-timing/timing-rules';
 import { isOrderStaff } from '../auth/role-policy';
 import { reviewWindowEndsAt } from '../partner-review/review-publishing';
@@ -177,6 +181,8 @@ export function buildAssignmentCard(
 }
 
 type OrderLike = AssigneeSource & {
+  serviceKind?: ServiceKind;
+  revisionAllowance?: number | null;
   orderStatus?: OrderStatus;
   partnerReview?: unknown;
   completedAt?: Date | null;
@@ -314,6 +320,29 @@ function creatorView(order: object) {
   return { createdBy: creator ? { name: creator.name ?? null } : null };
 }
 
+/**
+ * The free revisions of a digital order, for both sides to see (owner, 2026-12-29): how many the order includes
+ * and how many of them the client has already used. Only the deliver → send back loop counts; the 7-day warranty
+ * is the guarantee, not an iteration. A Home & Field order gets neither field, exactly as before.
+ */
+function digitalRevisionView(order: {
+  serviceKind?: ServiceKind;
+  revisionAllowance?: number | null;
+  revisions?: { warrantyExpiresAt?: Date | null }[] | null;
+}) {
+  if (order.serviceKind !== ServiceKind.DIGITAL || !order.revisions) return {};
+  return {
+    revisionsAllowed: revisionsAllowedFor({
+      revisionAllowance: order.revisionAllowance ?? null,
+    }),
+    revisionsUsed: order.revisions.filter((revision) =>
+      countsAgainstAllowance({
+        warrantyExpiresAt: revision.warrantyExpiresAt ?? null,
+      }),
+    ).length,
+  };
+}
+
 const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
   const source = order as OrderLike;
   return {
@@ -335,6 +364,7 @@ const addOrderView = <T extends object>(order: T, viewer?: Viewer) => {
         : undefined,
     /** Last moment the client (or an admin) may send it back for revision: 7 days after completion. */
     revisionDeadline: revisionDeadline(source)?.toISOString() ?? null,
+    ...digitalRevisionView(order),
     /** False when the client has not verified their number by OTP: the partner can only take cash. */
     canPayOnline: clientCanPayOnline(order),
     /** The unverified client's number, for the partner / specialist on this order only; null otherwise. */

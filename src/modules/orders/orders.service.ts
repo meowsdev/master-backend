@@ -159,6 +159,8 @@ export class OrdersService {
     options: {
       serviceIds?: string[];
       isPricePending?: boolean;
+      /** Digital orders: the free revisions the picked option includes. Left out, the platform default applies. */
+      revisionAllowance?: number | null;
       origin?: OrderOrigin;
       unassigned?: {
         status: 'HOLD' | 'CANCELLED';
@@ -340,6 +342,12 @@ export class OrdersService {
           serviceId: data.serviceId,
           categoryId: serviceRow?.categoryId ?? null,
           serviceKind,
+          // The order's own copy of its free revisions, for the same reason as serviceKind above: an option
+          // edited later must not change an order already running under the number the client was shown.
+          revisionAllowance:
+            serviceKind === ServiceKind.DIGITAL
+              ? (options.revisionAllowance ?? null)
+              : null,
           isPricePending: options.isPricePending ?? false,
           ...(unassigned?.status === 'HOLD'
             ? {

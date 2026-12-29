@@ -199,3 +199,98 @@ describe('ServiceRevisionService.create (digital work, before it is accepted)', 
     );
   });
 });
+
+/* The free revisions a digital order is sold with (owner, 2026-12-29). */
+describe('ServiceRevisionService free revisions', () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const delivered = {
+    serviceKind: 'DIGITAL',
+    orderStatus: 'IN_PROGRESS',
+    completedAt: null,
+    _count: { deliveries: 1 },
+    paymentMode: 'ONLINE',
+    confirmationStatus: 'PENDING',
+  };
+  // A round of the deliver -> send back loop: no warranty date, so it counts against the allowance.
+  const round = { revisionStatus: 'COMPLETED', warrantyExpiresAt: null };
+
+  it('allows the third round and refuses the fourth, with the default of 3', async () => {
+    const third = build({ ...delivered, revisions: [round, round] });
+    await expect(third.service.create(request, client)).resolves.toMatchObject({
+      revisionStatus: 'REQUESTED',
+    });
+
+    const fourth = build({
+      ...delivered,
+      revisions: [round, round, round],
+    });
+    await expect(fourth.service.create(request, client)).rejects.toThrow(
+      /All 3 free revisions/,
+    );
+  });
+
+  it("follows the order's own number when the option sold more of them", async () => {
+    const { service } = build({
+      ...delivered,
+      revisionAllowance: 6,
+      revisions: [round, round, round],
+    } as never);
+    await expect(service.create(request, client)).resolves.toMatchObject({
+      revisionStatus: 'REQUESTED',
+    });
+  });
+
+  it('does not count the 7-day warranty against the allowance', async () => {
+    const warranty = {
+      revisionStatus: 'COMPLETED',
+      warrantyExpiresAt: NOW,
+    };
+    const { service } = build({
+      ...delivered,
+      revisions: [warranty, warranty, warranty, round],
+    });
+    await expect(service.create(request, client)).resolves.toMatchObject({
+      revisionStatus: 'REQUESTED',
+    });
+  });
+
+  it("raises one order's allowance, and never lowers it", async () => {
+    const { service, prisma } = build();
+    const order = { id: 'o1', serviceKind: 'DIGITAL', revisionAllowance: null };
+    const orders = prisma.order as typeof prisma.order & {
+      update: jest.Mock;
+    };
+    orders.findUnique = jest.fn().mockResolvedValue(order);
+    orders.update = jest
+      .fn()
+      .mockResolvedValue({ id: 'o1', revisionAllowance: 5 });
+
+    await expect(service.setAllowance('o1', 5, 'agreed')).resolves.toEqual({
+      id: 'o1',
+      revisionAllowance: 5,
+    });
+    expect(orders.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { revisionAllowance: 5 } }),
+    );
+
+    await expect(service.setAllowance('o1', 2, 'agreed')).rejects.toThrow(
+      /already includes 3/,
+    );
+  });
+
+  it('refuses to count revisions on a Home & Field order', async () => {
+    const { service, prisma } = build();
+    prisma.order.findUnique = jest.fn().mockResolvedValue({
+      id: 'o1',
+      serviceKind: 'HOME',
+      revisionAllowance: null,
+    });
+    await expect(
+      service.setAllowance('o1', 5, 'agreed'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

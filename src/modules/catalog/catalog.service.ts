@@ -22,6 +22,8 @@ const VARIANT_SELECT = {
   originalPrice: true,
   priceUnit: true,
   durationMin: true,
+  // Digital options: the free revisions the client is buying, shown on the option before they order.
+  freeRevisions: true,
 } satisfies Prisma.ServiceVariantSelect;
 /** Only reviews the platform shows publicly (published: both sides reviewed or 72 hours passed). */
 const PUBLIC_REVIEW: Prisma.OrderReviewWhereInput = {

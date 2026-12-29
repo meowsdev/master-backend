@@ -781,7 +781,9 @@ export class AdminMembersService {
     });
     const kinds = new Set<ServiceKind>();
     for (const skill of skills)
-      kinds.add(skill.service.category.group?.kind ?? skill.service.category.kind);
+      kinds.add(
+        skill.service.category.group?.kind ?? skill.service.category.kind,
+      );
     return [...kinds];
   }
 

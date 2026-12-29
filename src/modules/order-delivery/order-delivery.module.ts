@@ -3,6 +3,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrderCompletionModule } from '../order-completion/order-completion.module';
 import { OrderDeliveryController } from './order-delivery.controller';
+import { OrderDeliveryScheduler } from './order-delivery.scheduler';
 import { OrderDeliveryService } from './order-delivery.service';
 
 /**
@@ -17,7 +18,7 @@ import { OrderDeliveryService } from './order-delivery.service';
     forwardRef(() => OrderCompletionModule),
   ],
   controllers: [OrderDeliveryController],
-  providers: [OrderDeliveryService],
+  providers: [OrderDeliveryService, OrderDeliveryScheduler],
   exports: [OrderDeliveryService],
 })
 export class OrderDeliveryModule {}

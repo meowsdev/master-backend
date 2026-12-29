@@ -15,6 +15,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  Max,
 } from 'class-validator';
 
 const MAX_LIST = 30;
@@ -211,6 +212,18 @@ export class CreateVariantDto {
   @IsInt()
   @Min(0)
   durationMin?: number;
+
+  @ApiPropertyOptional({
+    example: 3,
+    description:
+      'Digital options only: free revisions this option includes (Basic 3, Premium 6). Left out = the platform default.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  freeRevisions?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()

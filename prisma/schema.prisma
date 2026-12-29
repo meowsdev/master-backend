@@ -504,6 +504,8 @@ model ServiceVariant {
   originalPrice Decimal?  @db.Decimal(10, 2)
   priceUnit     PriceUnit @default(FIXED)
   durationMin   Int?
+  /// Digital options only (docs/digital-service.md): free revisions this option includes, e.g. Basic 3, Premium 6. Null = the platform default.
+  freeRevisions Int?
   sortOrder     Int       @default(0)
   isActive      Boolean   @default(true)
   isDeleted     Boolean   @default(false)
@@ -718,6 +720,10 @@ model Order {
   /// Copied from the order's category when it is placed, and never read from the category again: a category moved
   /// between the two tabs must not change how an order already running under the old rules behaves.
   serviceKind             ServiceKind        @default(HOME)
+  /// How many free revisions this order includes, copied from the option the client picked when it was placed
+  /// (docs/digital-service.md), set by a custom offer, or raised by a counselor for this one order. Null = the
+  /// platform default. Like serviceKind, it is the order's own copy: changing the option later never moves it.
+  revisionAllowance       Int?
   /// Client-facing reference, e.g. A94K2B. Random, unique, never reused.
   referenceCode           String             @unique @db.VarChar(6)
   completedAt             DateTime?
