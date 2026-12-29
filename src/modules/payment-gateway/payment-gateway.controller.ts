@@ -41,6 +41,20 @@ const text = (value: unknown) =>
 export class PaymentGatewayController {
   constructor(private readonly online: OnlinePaymentService) {}
 
+  @Post('quote/:quoteId/pay')
+  @Auth()
+  @Roles(UserRole.CLIENT)
+  @ApiOperation({
+    summary:
+      "CLIENT: Accept & Pay -- accept a digital order's price by paying it. The price is accepted only once the money is in.",
+  })
+  payForQuote(
+    @Param('quoteId') quoteId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.online.startQuoteAccept(quoteId, req.user.id);
+  }
+
   @Post('digital/start')
   @Auth()
   @Roles(UserRole.CLIENT)

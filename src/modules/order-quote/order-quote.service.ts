@@ -323,22 +323,55 @@ export class OrderQuoteService {
     });
   }
 
+  /**
+   * The order and the price a client is answering, with every check that answer needs: it is their order, the
+   * order is still open, and the price is real. Shared by Accept / Reject and by a price paid for online.
+   */
+  private async answerable(quoteId: string, clientUserId: string) {
+    const quote = await this.prisma.orderQuote.findUnique({
+      where: { id: quoteId },
+    });
+    if (!quote) throw new NotFoundException('Price not found');
+    const order = await this.loadOrder(quote.orderId);
+    if (order.client.userId !== clientUserId)
+      throw new ForbiddenException('Only the client of this order can answer');
+    if (!QUOTABLE_STATUSES.includes(order.orderStatus))
+      throw new BadRequestException('This order is no longer open');
+    return { quote, order };
+  }
+
+  /**
+   * A digital price is accepted by paying it (owner, 2026-12-29): the client's button is "Accept & Pay", the
+   * gateway takes the money, and `OnlinePaymentService.settle()` calls this once it is really in. Nothing about
+   * the order changes before that -- Accept on its own is refused for a digital order, in `respond` below, so
+   * an unpaid order can never move from Negotiating to Active.
+   */
+  async acceptPaidQuote(quoteId: string, clientUserId: string) {
+    const { quote, order } = await this.answerable(quoteId, clientUserId);
+    return this.applyAnswer(quoteId, 'ACCEPTED', quote, order);
+  }
+
   /** Only the order's client answers. Accepting prices the order; rejecting cancels it. Both happen in one transaction. */
   async respond(
     quoteId: string,
     decision: 'ACCEPTED' | 'REJECTED',
     actor: Actor,
   ) {
-    const quote = await this.prisma.orderQuote.findUnique({
-      where: { id: quoteId },
-    });
-    if (!quote) throw new NotFoundException('Price not found');
-    const order = await this.loadOrder(quote.orderId);
-    if (order.client.userId !== actor.id)
-      throw new ForbiddenException('Only the client of this order can answer');
-    if (!QUOTABLE_STATUSES.includes(order.orderStatus))
-      throw new BadRequestException('This order is no longer open');
+    const { quote, order } = await this.answerable(quoteId, actor.id);
+    // Digital: accepting is paying. The client's Accept & Pay goes to the gateway (payment-gateway/quote/:id/pay).
+    if (decision === 'ACCEPTED' && order.serviceKind === ServiceKind.DIGITAL)
+      throw new BadRequestException(
+        'This price is accepted by paying it: use Accept & Pay',
+      );
+    return this.applyAnswer(quoteId, decision, quote, order);
+  }
 
+  private async applyAnswer(
+    quoteId: string,
+    decision: 'ACCEPTED' | 'REJECTED',
+    quote: { totalAmount: Prisma.Decimal | number },
+    order: Awaited<ReturnType<OrderQuoteService['loadOrder']>>,
+  ) {
     const answered = await this.prisma.$transaction(async (tx) => {
       // The PENDING guard makes a double tap (or two tabs) apply the answer once.
       const claimed = await tx.orderQuote.updateMany({
@@ -399,6 +432,8 @@ export class OrderQuoteService {
           isPricePending: true,
           orderStatus: { in: QUOTABLE_STATUSES },
           client: { user: { isVerified: false } },
+          // A digital price is accepted by paying it, so it can never be accepted for the client (owner, 2026-12-29).
+          serviceKind: ServiceKind.HOME,
         },
       },
       orderBy: { createdAt: 'asc' },

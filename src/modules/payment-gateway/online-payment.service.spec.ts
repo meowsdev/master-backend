@@ -3,6 +3,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import type { SslcommerzClient } from './sslcommerz.client';
 import type { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
 import type { DigitalCheckoutService } from '../digital-checkout/digital-checkout.service';
+import type { OrderQuoteService } from '../order-quote/order-quote.service';
 
 /*
  * What matters here is that money is only ever counted when the gateway's own validation says so, for the amount
@@ -69,11 +70,21 @@ function build(options: {
     place,
     amountFor: jest.fn().mockResolvedValue(500),
   } as unknown as DigitalCheckoutService;
+  // "Accept & Pay": settle() accepts the price the money was for, then puts the money against the order.
+  const acceptPaidQuote = jest.fn().mockResolvedValue({});
+  const quotes = { acceptPaidQuote } as unknown as OrderQuoteService;
   return {
-    service: new OnlinePaymentService(prisma, sslcommerz, advance, checkout),
+    service: new OnlinePaymentService(
+      prisma,
+      sslcommerz,
+      advance,
+      checkout,
+      quotes,
+    ),
     prisma,
     confirmGatewayAdvance,
     place,
+    acceptPaidQuote,
     updateMany,
   };
 }
@@ -224,3 +235,70 @@ describe('a digital order paid for before it is placed', () => {
   });
 });
 
+
+/*
+ * "Accept & Pay" (owner, 2026-12-29): the money accepts the price. The order must have its price before the
+ * payment is put against it, so the quote is accepted first and the advance credited second.
+ */
+describe('a digital price accepted by paying it', () => {
+  const quoteRow = {
+    id: 'g2',
+    status: 'INITIATED',
+    amount: 5000,
+    orderId: 'o1',
+    purpose: 'QUOTE_ACCEPT',
+    payerId: 'u-client',
+    payload: { quoteId: 'q1' },
+  };
+
+  it('accepts the price, then puts the money against the order', async () => {
+    const { service, acceptPaidQuote, confirmGatewayAdvance } = build({
+      row: quoteRow,
+      validation: {
+        status: 'VALID',
+        amount: 5000,
+        currency: 'BDT',
+        cardType: 'BKASH-BKash',
+      },
+    });
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'PAID',
+      orderId: 'o1',
+    });
+    expect(acceptPaidQuote).toHaveBeenCalledWith('q1', 'u-client');
+    expect(confirmGatewayAdvance).toHaveBeenCalledWith(
+      'o1',
+      5000,
+      'SPTEST',
+      'BKASH',
+    );
+  });
+
+  it('keeps the money and leaves the order alone when the price cannot be accepted', async () => {
+    const { service, acceptPaidQuote, confirmGatewayAdvance, prisma } = build({
+      row: quoteRow,
+      validation: {
+        status: 'VALID',
+        amount: 5000,
+        currency: 'BDT',
+        cardType: 'BKASH-BKash',
+      },
+    });
+    acceptPaidQuote.mockRejectedValueOnce(new Error('already answered'));
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'PAID',
+      orderId: 'o1',
+    });
+    expect(confirmGatewayAdvance).not.toHaveBeenCalled();
+    expect(
+      (prisma as unknown as { gatewayPayment: { update: jest.Mock } })
+        .gatewayPayment.update,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          failReason: expect.stringContaining('could not be accepted'),
+        }),
+      }),
+    );
+  });
+});

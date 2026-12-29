@@ -8,7 +8,13 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PaymentMode, Prisma } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentMode,
+  Prisma,
+  QuoteStatus,
+  ServiceKind,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
@@ -20,11 +26,22 @@ import {
   DigitalCheckoutService,
 } from '../digital-checkout/digital-checkout.service';
 import { DigitalCheckoutDto } from '../digital-checkout/dto/digital-checkout.dto';
+import { OrderQuoteService } from '../order-quote/order-quote.service';
 import { SslcommerzClient } from './sslcommerz.client';
 
 /** The states one attempt goes through. A row only ever leaves INITIATED once. */
 const INITIATED = 'INITIATED';
 const PAID = 'PAID';
+
+/** The purpose written on an "Accept & Pay": the money accepts a digital order's price. */
+export const QUOTE_ACCEPT = 'QUOTE_ACCEPT';
+
+/** A price can still be answered while the order is open. */
+const QUOTE_PAYABLE_STATUSES: OrderStatus[] = [
+  OrderStatus.PENDING,
+  OrderStatus.ACCEPTED,
+  OrderStatus.IN_PROGRESS,
+];
 
 /** The gateway says what was paid with; the order's receipt keeps one of our own methods. */
 function methodOf(cardType: string | null): PaymentMode {
@@ -58,6 +75,7 @@ export class OnlinePaymentService implements OnModuleInit {
     private readonly sslcommerz: SslcommerzClient,
     private readonly advance: OrderAdvancePaymentService,
     private readonly checkout: DigitalCheckoutService,
+    private readonly quotes: OrderQuoteService,
     @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
@@ -149,6 +167,83 @@ export class OnlinePaymentService implements OnModuleInit {
       customerEmail: payer?.email,
     });
     return { tranId, gatewayUrl };
+  }
+
+  /**
+   * "Accept & Pay": the client accepts a digital order's price by paying it (owner, 2026-12-29).
+   *
+   * Accepting and paying are one action, so there is no moment where a price is agreed and the money is not in.
+   * Nothing about the order changes here -- the quote is still PENDING and the order is still Negotiating --
+   * until `settle()` has the gateway's word for the money. Then the quote is accepted and the payment is put
+   * against the order, which leaves nothing due and the order Active with its deadline running.
+   *
+   * The ordinary advance rules do not apply: this is not an advance towards a bill, it *is* the bill, and under
+   * those rules an order with no agreed price may only take the small pending-price advance.
+   */
+  async startQuoteAccept(quoteId: string, clientUserId: string) {
+    const quote = await this.prisma.orderQuote.findUnique({
+      where: { id: quoteId },
+      select: {
+        id: true,
+        status: true,
+        totalAmount: true,
+        order: {
+          select: {
+            id: true,
+            referenceCode: true,
+            orderStatus: true,
+            serviceKind: true,
+            isPricePending: true,
+            advancePaid: true,
+            client: { select: { userId: true } },
+          },
+        },
+      },
+    });
+    if (!quote) throw new NotFoundException('Price not found');
+    const order = quote.order;
+    if (order.client.userId !== clientUserId)
+      throw new ForbiddenException('This is not your order');
+    if (order.serviceKind !== ServiceKind.DIGITAL)
+      throw new BadRequestException(
+        'Only a digital order’s price is accepted by paying it',
+      );
+    if (quote.status !== QuoteStatus.PENDING || !order.isPricePending)
+      throw new BadRequestException(
+        'This price was already answered or replaced',
+      );
+    if (!QUOTE_PAYABLE_STATUSES.includes(order.orderStatus))
+      throw new BadRequestException('This order is no longer open');
+
+    // What is left of the offered price: money already paid towards the order comes off it.
+    const payAmount = Math.max(
+      1,
+      Math.floor(Number(quote.totalAmount) - Number(order.advancePaid)),
+    );
+    const payer = await this.prisma.user.findUnique({
+      where: { id: clientUserId },
+      select: { name: true, mobileNumber: true, email: true },
+    });
+    const tranId = this.newTranId();
+    await this.prisma.gatewayPayment.create({
+      data: {
+        purpose: QUOTE_ACCEPT,
+        tranId,
+        payerId: clientUserId,
+        orderId: order.id,
+        amount: payAmount,
+        payload: { quoteId: quote.id } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const { gatewayUrl } = await this.sslcommerz.initiate({
+      tranId,
+      amount: payAmount,
+      productName: `Order ${order.referenceCode}`,
+      customerName: payer?.name || 'Client',
+      customerPhone: payer?.mobileNumber || '',
+      customerEmail: payer?.email,
+    });
+    return { tranId, gatewayUrl, amount: payAmount };
   }
 
   /**
@@ -267,6 +362,34 @@ export class OnlinePaymentService implements OnModuleInit {
           },
         });
         return { status: PAID, orderId: null };
+      }
+    }
+
+    /*
+     * "Accept & Pay": the money is in, so the price the client paid for is accepted now -- before it is put
+     * against the order, so the order has its price by the time the payment lands on it. A failure here leaves
+     * the row PAID with the reason on it: the client's money is real, and the office finishes it by hand.
+     */
+    if (orderId && row.purpose === QUOTE_ACCEPT) {
+      const quoteId = (row.payload as { quoteId?: string } | null)?.quoteId;
+      try {
+        if (!quoteId) throw new Error('the payment carries no price to accept');
+        await this.quotes.acceptPaidQuote(quoteId, row.payerId);
+      } catch (error) {
+        this.logger.error(
+          `Paid online but the price could not be accepted (${tranId}): ${String(error)}`,
+        );
+        await this.prisma.gatewayPayment.update({
+          where: { tranId },
+          data: {
+            failReason:
+              `Paid, but the price could not be accepted: ${String(error)}`.slice(
+                0,
+                300,
+              ),
+          },
+        });
+        return { status: PAID, orderId };
       }
     }
 

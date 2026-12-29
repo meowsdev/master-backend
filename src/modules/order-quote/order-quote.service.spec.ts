@@ -384,3 +384,68 @@ describe('OrderQuoteService.autoAcceptUnverifiedQuotes', () => {
     expect(tx.order.update).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * "Accept & Pay" (owner, 2026-12-29): a digital order's price is accepted by paying it. Accept on its own must
+ * be refused, or an unpaid order would move from Negotiating to Active; the money is what accepts it.
+ */
+describe('a digital order’s price is accepted by paying it', () => {
+  const client = { id: 'cust', role: 'CLIENT' as never };
+
+  it('refuses a plain Accept on a digital order', async () => {
+    const { service, tx } = setup(order({ serviceKind: 'DIGITAL' }));
+    await expect(
+      service.respond('q1', 'ACCEPTED', client),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('still lets the client reject a digital price', async () => {
+    const { service, tx } = setup(order({ serviceKind: 'DIGITAL' }));
+    await service.respond('q1', 'REJECTED', client);
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { orderStatus: 'CANCELLED' } }),
+    );
+  });
+
+  it('prices the order once the money for that price is in', async () => {
+    const { service, tx } = setup(order({ serviceKind: 'DIGITAL' }));
+    await service.acceptPaidQuote('q1', 'cust');
+    expect(tx.orderQuote.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'q1', status: 'PENDING' },
+        data: expect.objectContaining({ status: 'ACCEPTED' }),
+      }),
+    );
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ totalPrice: 2000 }),
+      }),
+    );
+  });
+
+  it('refuses to accept a paid price for anyone but the order’s client', async () => {
+    const { service } = setup(order({ serviceKind: 'DIGITAL' }));
+    await expect(
+      service.acceptPaidQuote('q1', 'someone-else'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('never auto-accepts a digital price for an unverified client', async () => {
+    const { service, prisma } = setup();
+    (
+      prisma as unknown as { orderQuote: { findMany: jest.Mock } }
+    ).orderQuote.findMany = jest.fn().mockResolvedValue([]);
+    await service.autoAcceptUnverifiedQuotes(new Date());
+    expect(
+      (prisma as unknown as { orderQuote: { findMany: jest.Mock } }).orderQuote
+        .findMany,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          order: expect.objectContaining({ serviceKind: 'HOME' }),
+        }),
+      }),
+    );
+  });
+});
