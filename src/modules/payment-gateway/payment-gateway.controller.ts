@@ -16,7 +16,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import type { AuthenticatedRequest } from '../../common/actor';
 import { StartOnlinePaymentDto } from './dto/start-online-payment.dto';
 import { DigitalCheckoutDto } from '../digital-checkout/dto/digital-checkout.dto';
-import { DigitalCheckoutService } from '../digital-checkout/digital-checkout.service';
 import { OnlinePaymentService } from './online-payment.service';
 
 /** What the gateway posts back to us. Only tran_id, val_id and status are read. */
@@ -40,27 +39,14 @@ const text = (value: unknown) =>
 @ApiTags('Online payment')
 @Controller('payment-gateway')
 export class PaymentGatewayController {
-  constructor(
-    private readonly online: OnlinePaymentService,
-    private readonly checkout: DigitalCheckoutService,
-  ) {}
-
-  @Get('digital/booking-fee')
-  @Auth()
-  @ApiOperation({
-    summary:
-      'What a custom digital request costs to start, as an admin set it (the amount comes off the bill)',
-  })
-  async bookingFee() {
-    return { amount: await this.checkout.bookingFee() };
-  }
+  constructor(private readonly online: OnlinePaymentService) {}
 
   @Post('digital/start')
   @Auth()
   @Roles(UserRole.CLIENT)
   @ApiOperation({
     summary:
-      'CLIENT: pay for a digital order before it is placed. The order is created only once the money is in.',
+      'CLIENT: pay for a digital package before it is placed. The order is created only once the money is in.',
   })
   startDigital(
     @Body() dto: DigitalCheckoutDto,

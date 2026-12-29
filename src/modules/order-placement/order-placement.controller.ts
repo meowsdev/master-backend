@@ -82,13 +82,16 @@ export class OrderPlacementController {
     summary:
       'Client custom order: no price until the partner visits and the client accepts a quote',
   })
-  async placeCustom(
+  placeCustom(
     @Body() dto: ClientCustomOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
     assertNotOfficeStaff(req.user);
-    // A custom digital request starts with its booking fee: payment-gateway/digital/start places it.
-    await this.placement.assertNotDigital({ categoryId: dto.categoryId });
+    /*
+     * A custom digital request needs no payment to start (owner, 2026-12-29): the order is placed, the client and
+     * the partner talk the work over in the chat, and the money is asked for once a price is agreed. Only a
+     * digital *package* is paid for before it exists, through payment-gateway/digital/start.
+     */
     return this.placement.placeClientCustomOrder(dto, req.user);
   }
 

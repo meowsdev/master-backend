@@ -80,6 +80,22 @@ describe("the admin's wording", () => {
     expect(saved.benefits).toEqual(['First', 'Second']);
   });
 
+  /*
+   * One list per kind of service (owner, 2026-12-29). An older row holding only `points` still shows them on a
+   * Home & Field order, and a digital order falls back to the built-in digital wording rather than to nothing.
+   */
+  it('keeps a separate list of points for digital orders', () => {
+    const saved = toOrderConfirmNotice({
+      points: ['Home one'],
+      digitalPoints: ['Digital one', ' ', 'Digital two'],
+    });
+    expect(saved.points).toEqual(['Home one']);
+    expect(saved.digitalPoints).toEqual(['Digital one', 'Digital two']);
+    expect(toOrderConfirmNotice({ points: ['Home one'] }).digitalPoints).toEqual(
+      DEFAULT_ORDER_CONFIRM_NOTICE.digitalPoints,
+    );
+  });
+
   it('stays switched on unless it is turned off', () => {
     expect(toOrderConfirmNotice({ isOn: false }).isOn).toBe(false);
     expect(toOrderConfirmNotice({ isOn: 'yes' }).isOn).toBe(true);

@@ -2,8 +2,11 @@
  * What a client is shown about a placed order (owner, 2026-12-17): the notice they agree to the moment they confirm
  * it, and the offer to pay now that greets them while the order is running.
  *
- * Only two things here are an admin's to change (owner, 2026-12-18): the notice's `points` and the advance panel's
- * `benefits`. Every heading, first line and button label is fixed, written once below and never editable — they say
+ * Only three things here are an admin's to change: the notice's `points` and `digitalPoints` and the advance
+ * panel's `benefits`. The notice has one list per kind of service (owner, 2026-12-29): `points` is what a Home &
+ * Field client agrees to, `digitalPoints` what a Digital client agrees to, written separately in Settings and
+ * shown in the same place at the same moment. An older row with only `points` keeps showing them on Home & Field
+ * orders and the built-in Digital wording on digital ones. Every heading, first line and button label is fixed, written once below and never editable — they say
  * the same thing on every order, so a screen to retype them was only a way to get them wrong. A value saved for one
  * of them before this rule is ignored, not deleted.
  *
@@ -27,8 +30,10 @@ export interface OrderConfirmNotice {
   noticeTitle: string;
   /** Fixed. */
   noticeLead: string;
-  /** An admin's: the points they are agreeing to, one line each. */
+  /** An admin's: the points a Home & Field client agrees to, one line each. */
   points: string[];
+  /** An admin's: the points a Digital client agrees to, one line each. */
+  digitalPoints: string[];
   /** Fixed. */
   agreeLabel: string;
 }
@@ -50,6 +55,12 @@ export const DEFAULT_ORDER_CONFIRM_NOTICE: OrderConfirmNotice = {
   points: [
     'The price may change after the visit.',
     'The time and work needed may change too.',
+    'Any change needs your yes in the chat.',
+  ],
+  digitalPoints: [
+    'The price may change if the work grows.',
+    'Delivery time counts from the advance payment.',
+    'Revisions follow what the package allows.',
     'Any change needs your yes in the chat.',
   ],
   agreeLabel: 'I understand and agree',
@@ -79,6 +90,7 @@ export function toOrderConfirmNotice(value: unknown): OrderConfirmNotice {
     // The two an admin writes. Everything else is the fixed wording above, whatever an older row holds.
     benefits: lines(stored.benefits, fallback.benefits),
     points: lines(stored.points, fallback.points),
+    digitalPoints: lines(stored.digitalPoints, fallback.digitalPoints),
     advanceTitle: fallback.advanceTitle,
     advanceLead: fallback.advanceLead,
     payLabel: fallback.payLabel,

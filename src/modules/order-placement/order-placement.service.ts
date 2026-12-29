@@ -992,13 +992,14 @@ export class OrderPlacementService {
   }
 
   /**
-   * A digital order is born paid (owner, 2026-12-29). The client's own placement endpoints refuse one, so the
-   * only way in is `POST payment-gateway/digital/start`, which sends the client to the gateway and places the
-   * order from `DigitalCheckoutService` once the money is confirmed.
+   * A digital **package** is born paid (owner, 2026-12-29). A client picking one is refused here, so the only
+   * way in is `POST payment-gateway/digital/start`, which sends them to the gateway and places the order from
+   * `DigitalCheckoutService` once the money is confirmed.
    *
-   * Staff and partner endpoints are deliberately untouched: they book for somebody else and cannot pay for them.
-   * This is a controller-level check on purpose -- `DigitalCheckoutService` calls the place* methods below
-   * directly, after the payment, and must still be allowed through.
+   * A digital **custom** request is not checked: it is placed with no payment, and the money is asked for after
+   * a price is agreed in the chat. Staff and partner endpoints are deliberately untouched too: they book for
+   * somebody else and cannot pay for them. This is a controller-level check on purpose --
+   * `DigitalCheckoutService` calls the place* methods below directly, after the payment, and must get through.
    */
   async assertNotDigital(ids: {
     categoryId?: string | null;
@@ -1016,7 +1017,7 @@ export class OrderPlacementService {
         : null;
     if (kind === ServiceKind.DIGITAL)
       throw new BadRequestException(
-        'A digital order is confirmed only after its payment',
+        'A digital package is confirmed only after its payment',
       );
   }
 

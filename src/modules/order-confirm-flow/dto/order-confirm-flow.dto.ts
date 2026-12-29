@@ -39,12 +39,22 @@ export class OrderConfirmNoticeDto {
 
   @ApiPropertyOptional({
     type: [String],
-    description: 'The points the client agrees to, one line each',
+    description:
+      'The points a Home & Field client agrees to, one line each',
   })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   points?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'The points a Digital client agrees to, one line each',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  digitalPoints?: string[];
 
   @ApiPropertyOptional() @IsOptional() @IsString() agreeLabel?: string;
 }

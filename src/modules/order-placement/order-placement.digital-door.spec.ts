@@ -3,8 +3,9 @@ import { ServiceKind } from '@prisma/client';
 import { OrderPlacementService } from './order-placement.service';
 
 /*
- * The door a client cannot walk through (owner, 2026-12-29): a digital order is confirmed only after its payment,
- * so the client's own placement endpoints refuse it. Home & Field is untouched.
+ * The door a client cannot walk through (owner, 2026-12-29): a digital package is confirmed only after its
+ * payment, so the cart endpoint refuses it. A digital custom request is not checked at all -- it is placed first
+ * and paid for later -- and Home & Field is untouched.
  */
 function build(kind: ServiceKind | null) {
   const prisma = {
@@ -29,7 +30,7 @@ function build(kind: ServiceKind | null) {
 }
 
 describe('OrderPlacementService.assertNotDigital', () => {
-  it('refuses a digital main service picked by a client', async () => {
+  it('refuses a digital package picked by a client', async () => {
     const { service } = build(ServiceKind.DIGITAL);
     await expect(
       service.assertNotDigital({ categoryId: 'cat-1' }),
