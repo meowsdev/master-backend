@@ -9,6 +9,7 @@ import {
 import {
   ExtraChargeStatus,
   OrderStatus,
+  PaymentStatus,
   Prisma,
   UserRole,
 } from '@prisma/client';
@@ -237,10 +238,11 @@ export class OrderExtraChargeService {
       throw new ConflictException('This request was already answered');
 
     if (decision === 'APPROVED') {
-      const { commissionRate } = await tx.order.findUniqueOrThrow({
-        where: { id: orderId },
-        select: { commissionRate: true },
-      });
+      const { commissionRate, paymentStatus } =
+        await tx.order.findUniqueOrThrow({
+          where: { id: orderId },
+          select: { commissionRate: true, paymentStatus: true },
+        });
       await tx.order.update({
         where: { id: orderId },
         data: {
@@ -255,6 +257,15 @@ export class OrderExtraChargeService {
           totalPrice: { increment: request.totalAmount },
           dueAmount: { increment: request.totalAmount },
           priceEditCount: { increment: 1 },
+          /*
+           * The bill grew, so an order already settled owes money again. Left saying PAID it would show the
+           * client no due and no Pay Now, with nowhere to pay the extra work they approved (owner, 2026-12-29).
+           * Only PAID moves, and only to PARTIAL: an unpaid or refunded order is left as it is.
+           */
+          ...(Number(request.totalAmount) > 0 &&
+          paymentStatus === PaymentStatus.PAID
+            ? { paymentStatus: PaymentStatus.PARTIAL }
+            : {}),
         },
       });
     }

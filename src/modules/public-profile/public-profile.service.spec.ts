@@ -15,6 +15,7 @@ const partner = {
     rating: 4.5,
     companyName: null,
     level: 'TOP_RATED',
+    kind: 'HOME',
   },
   clientProfile: null,
 };
@@ -66,6 +67,8 @@ describe('PublicProfileService', () => {
     expect(profile.areas).toEqual([{ districtId: 1, upazilaId: 2 }]);
     // The client sees which level of partner this is.
     expect(profile.level).toBe('TOP_RATED');
+    // Home & Field or Digital: the panel hides the service areas of a digital partner.
+    expect(profile.kind).toBe('HOME');
     expect(profile.stats).toMatchObject({
       rating: 4.5,
       count: 1,

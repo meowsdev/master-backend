@@ -9,6 +9,7 @@ import { counselorMay } from '../auth/counselor-permissions';
 import {
   OrderCreator,
   OrderStatus,
+  PaymentStatus,
   Prisma,
   ServiceKind,
   QuoteStatus,
@@ -66,6 +67,8 @@ const ORDER_SELECT = {
   serviceKind: true,
   orderStatus: true,
   isPricePending: true,
+  // The accepted price may leave money owed on an order already settled: its payment status is then rewritten.
+  paymentStatus: true,
   advancePaid: true,
   commissionRate: true,
   createdByRole: true,
@@ -338,6 +341,7 @@ export class OrderQuoteService {
               Number(quote.totalAmount),
               Number(order.advancePaid),
               Number(order.commissionRate),
+              order.paymentStatus,
             ),
             // Accepted after the 72 hours ran out: the order carries on.
             ...(liftAutoHold(order) ?? {}),
@@ -405,6 +409,7 @@ export class OrderQuoteService {
               Number(quote.totalAmount),
               Number(order.advancePaid),
               Number(order.commissionRate),
+              order.paymentStatus,
             ),
             ...(liftAutoHold(order) ?? {}),
           },
@@ -463,17 +468,30 @@ export class OrderQuoteService {
   }
 }
 
-/** The order's price fields once the client accepts a quote. The platform's share uses the order's commission percent. */
+/**
+ * The order's price fields once the client accepts a quote. The platform's share uses the order's commission
+ * percent.
+ *
+ * An order that was already paid for can be priced again -- a revision costing ৳1000 more, accepted by the
+ * client -- and then owes money once more. Left saying PAID, the client is shown no due and no Pay Now, with no
+ * way to pay what they just agreed to (owner, 2026-12-29). So a bill that leaves something owed takes the
+ * payment status back to PARTIAL. Nothing is ever marked PAID here, and a refunded order is left alone.
+ */
 export function acceptedQuotePrices(
   total: number,
   advancePaid: number,
   commissionPercent: number = DEFAULT_COMMISSION_PERCENT,
+  paymentStatus?: PaymentStatus,
 ): Prisma.OrderUpdateInput {
+  const due = Math.max(0, total - advancePaid);
   return {
     isPricePending: false,
     originalPrice: total,
     totalPrice: total,
     adminCommission: commissionFor(total, commissionPercent),
-    dueAmount: Math.max(0, total - advancePaid),
+    dueAmount: due,
+    ...(due > 0 && paymentStatus === PaymentStatus.PAID
+      ? { paymentStatus: PaymentStatus.PARTIAL }
+      : {}),
   };
 }

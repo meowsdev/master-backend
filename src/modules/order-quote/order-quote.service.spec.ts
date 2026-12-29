@@ -188,6 +188,24 @@ describe('OrderQuoteService', () => {
     });
   });
 
+  /* A revision priced ৳1000 higher on an order already settled: it owes again, so it stops saying PAID. */
+  it('takes a paid order back to PARTIAL when the new price leaves money due', () => {
+    expect(acceptedQuotePrices(3000, 2000, 12, 'PAID')).toMatchObject({
+      dueAmount: 1000,
+      paymentStatus: 'PARTIAL',
+    });
+    // Nothing owed, or never paid: the payment status is left exactly as it was.
+    expect(acceptedQuotePrices(2000, 2000, 12, 'PAID')).not.toHaveProperty(
+      'paymentStatus',
+    );
+    expect(acceptedQuotePrices(3000, 2000, 12, 'UNPAID')).not.toHaveProperty(
+      'paymentStatus',
+    );
+    expect(acceptedQuotePrices(3000, 2000, 12, 'REFUNDED')).not.toHaveProperty(
+      'paymentStatus',
+    );
+  });
+
   describe("quotation orders (the + button's Quotation)", () => {
     const admin = { id: 'adm', role: 'ADMIN' as never };
     const quotation = (overrides: Record<string, unknown> = {}) =>

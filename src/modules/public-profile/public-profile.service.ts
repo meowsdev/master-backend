@@ -5,7 +5,13 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma, PartnerLevel, ReviewSide, UserRole } from '@prisma/client';
+import {
+  Prisma,
+  PartnerLevel,
+  ReviewSide,
+  ServiceKind,
+  UserRole,
+} from '@prisma/client';
 import { canSeeContactDetails } from '../../common/contact-privacy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isLoggedIn, liveSessionCountSelect } from '../auth/session-presence';
@@ -65,8 +71,10 @@ export interface PublicProfile {
     mainServiceId: string;
     mainServiceName: string;
   }[];
-  /** Upazilas a partner takes orders in. */
+  /** Upazilas a partner takes orders in. Always empty for a digital partner, who works from anywhere. */
   areas: { districtId: number; upazilaId: number }[];
+  /** Home & Field or Digital, for a partner; null for everyone else. Missing on an older client. */
+  kind?: ServiceKind | null;
   /** A partner's level (New, Level 1, Level 2, Top Rated); null for everyone else. Optional for older clients. */
   level?: PartnerLevel | null;
 }
@@ -104,7 +112,14 @@ export class PublicProfileService {
         isPayVerified: true,
         ...liveSessionCountSelect(),
         partnerProfile: {
-          select: { id: true, rating: true, companyName: true, level: true },
+          select: {
+            id: true,
+            rating: true,
+            companyName: true,
+            level: true,
+            // Home & Field or Digital: a digital partner is never shown a service area (docs/digital-service.md).
+            kind: true,
+          },
         },
         clientProfile: { select: { id: true, rating: true } },
       },
@@ -172,7 +187,14 @@ export class PublicProfileService {
       target.role === UserRole.PARTNER
         ? (target.partnerProfile?.level ?? null)
         : null;
-    return { ...base, stats, services, areas, level };
+    return {
+      ...base,
+      stats,
+      services,
+      areas,
+      level,
+      kind: target.partnerProfile?.kind ?? null,
+    };
   }
 
   private async stats(

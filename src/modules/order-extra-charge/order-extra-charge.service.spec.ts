@@ -89,6 +89,39 @@ describe('OrderExtraChargeService.respond', () => {
     );
   });
 
+  /*
+   * A revision's extra bill on an order already settled: it owes money again, so the order stops saying PAID.
+   * Otherwise the client is shown no due and no Pay Now (owner, 2026-12-29).
+   */
+  it('takes a paid order back to PARTIAL when extra work is approved', async () => {
+    const { service, tx } = build();
+    tx.order.findUniqueOrThrow.mockResolvedValue({
+      commissionRate: 10,
+      paymentStatus: 'PAID',
+    });
+    await service.respond('r1', 'APPROVED', CLIENT);
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          dueAmount: { increment: 1600 },
+          paymentStatus: 'PARTIAL',
+        }),
+      }),
+    );
+  });
+
+  it('leaves the payment status alone on an order that was not paid', async () => {
+    const { service, tx } = build();
+    tx.order.findUniqueOrThrow.mockResolvedValue({
+      commissionRate: 10,
+      paymentStatus: 'UNPAID',
+    });
+    await service.respond('r1', 'APPROVED', CLIENT);
+    expect(tx.order.update.mock.calls[0][0].data).not.toHaveProperty(
+      'paymentStatus',
+    );
+  });
+
   it('changes nothing on the order when rejected', async () => {
     const { service, tx } = build();
     await service.respond('r1', 'REJECTED', CLIENT);
