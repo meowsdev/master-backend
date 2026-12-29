@@ -991,6 +991,35 @@ export class OrderPlacementService {
     return category;
   }
 
+  /**
+   * A digital order is born paid (owner, 2026-12-29). The client's own placement endpoints refuse one, so the
+   * only way in is `POST payment-gateway/digital/start`, which sends the client to the gateway and places the
+   * order from `DigitalCheckoutService` once the money is confirmed.
+   *
+   * Staff and partner endpoints are deliberately untouched: they book for somebody else and cannot pay for them.
+   * This is a controller-level check on purpose -- `DigitalCheckoutService` calls the place* methods below
+   * directly, after the payment, and must still be allowed through.
+   */
+  async assertNotDigital(ids: {
+    categoryId?: string | null;
+    serviceId?: string | null;
+  }) {
+    const kind = ids.categoryId
+      ? (await this.categoryOrFail(ids.categoryId)).kind
+      : ids.serviceId
+        ? (
+            await this.prisma.service.findFirst({
+              where: { id: ids.serviceId, isActive: true, isDeleted: false },
+              select: { category: { select: { kind: true } } },
+            })
+          )?.category.kind
+        : null;
+    if (kind === ServiceKind.DIGITAL)
+      throw new BadRequestException(
+        'A digital order is confirmed only after its payment',
+      );
+  }
+
   private draftPlace(
     // Every caller spreads the resolved place over the dto, so an online job carries ONLINE_PLACE here.
     dto: OrderPlace & Pick<OrderPlaceFieldsDto, 'scheduledDate' | 'timeSlot'>,

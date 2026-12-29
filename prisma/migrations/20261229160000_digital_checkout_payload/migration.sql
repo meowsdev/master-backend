@@ -1,0 +1,11 @@
+-- Pay first, then the order exists (owner, 2026-12-29): a digital order is never created before its money
+-- arrives. The order the client is paying for is kept on the payment attempt until the gateway confirms it,
+-- and only then is it placed.
+--
+-- Additive and safe: one nullable JSONB column on GatewayPayment. Nothing is read, written or removed, so no
+-- pg_dump is needed before it. Every payment that exists today has NULL here and behaves exactly as it does
+-- now (purpose ORDER_ADVANCE, which always carries an orderId instead).
+--
+-- Rollback: ALTER TABLE "GatewayPayment" DROP COLUMN "payload";
+--           (and deploy the backend and web of the version before this one, which never write it)
+ALTER TABLE "GatewayPayment" ADD COLUMN "payload" JSONB;

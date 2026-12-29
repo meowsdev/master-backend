@@ -2,6 +2,7 @@ import { OnlinePaymentService } from './online-payment.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { SslcommerzClient } from './sslcommerz.client';
 import type { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
+import type { DigitalCheckoutService } from '../digital-checkout/digital-checkout.service';
 
 /*
  * What matters here is that money is only ever counted when the gateway's own validation says so, for the amount
@@ -14,6 +15,8 @@ function build(options: {
     amount: number;
     orderId: string | null;
     purpose: string;
+    payerId?: string;
+    payload?: unknown;
   } | null;
   validation?: {
     status: string;
@@ -31,6 +34,8 @@ function build(options: {
           amount: 500,
           orderId: 'o1',
           purpose: 'ORDER_ADVANCE',
+          payerId: 'u-client',
+          payload: null,
         }
       : options.row;
   const updateMany = jest
@@ -58,10 +63,17 @@ function build(options: {
   const advance = {
     confirmGatewayAdvance,
   } as unknown as OrderAdvancePaymentService;
+  // A digital order is placed only once its money is in; these tests pay for orders that already exist.
+  const place = jest.fn().mockResolvedValue({ id: 'o-new' });
+  const checkout = {
+    place,
+    amountFor: jest.fn().mockResolvedValue(500),
+  } as unknown as DigitalCheckoutService;
   return {
-    service: new OnlinePaymentService(prisma, sslcommerz, advance),
+    service: new OnlinePaymentService(prisma, sslcommerz, advance, checkout),
     prisma,
     confirmGatewayAdvance,
+    place,
     updateMany,
   };
 }
@@ -160,3 +172,55 @@ describe('settling an online payment', () => {
     );
   });
 });
+
+/* Pay first, then the order exists (owner, 2026-12-29). */
+describe('a digital order paid for before it is placed', () => {
+  const checkoutRow = {
+    id: 'g2',
+    status: 'INITIATED',
+    amount: 500,
+    orderId: null,
+    purpose: 'DIGITAL_CHECKOUT',
+    payerId: 'u-client',
+    payload: { kind: 'CART', cart: { categoryId: 'c1' } },
+  };
+
+  it('places the order once the gateway confirms, and credits the money to it', async () => {
+    const { service, place, confirmGatewayAdvance, prisma } = build({
+      row: checkoutRow,
+    });
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toEqual({
+      status: 'PAID',
+      orderId: 'o-new',
+    });
+    expect(place).toHaveBeenCalledWith(checkoutRow.payload, 'u-client');
+    // The attempt is tied to the order it just made, so the client is sent back into its chat.
+    expect(prisma.gatewayPayment.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { orderId: 'o-new' } }),
+    );
+    expect(confirmGatewayAdvance).toHaveBeenCalledWith(
+      'o-new',
+      500,
+      'SPTEST',
+      expect.any(String),
+    );
+  });
+
+  it('keeps the money and places nothing when the gateway refuses the payment', async () => {
+    const { service, place, confirmGatewayAdvance } = build({
+      row: checkoutRow,
+      validation: {
+        status: 'FAILED',
+        amount: 500,
+        currency: 'BDT',
+        cardType: null,
+      },
+    });
+    await expect(service.settle('SPTEST', 'VAL1')).resolves.toMatchObject({
+      status: 'FAILED',
+    });
+    expect(place).not.toHaveBeenCalled();
+    expect(confirmGatewayAdvance).not.toHaveBeenCalled();
+  });
+});
+

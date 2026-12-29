@@ -15,5 +15,6 @@ import { OrderPlacementService } from './order-placement.service';
   ],
   controllers: [OrderPlacementController],
   providers: [OrderPlacementService],
+  exports: [OrderPlacementService],
 })
 export class OrderPlacementModule {}

@@ -1900,8 +1900,11 @@ model GatewayPayment {
   tranId     String    @unique @db.VarChar(40)
   /// Who paid.
   payerId    String
-  /// The order it belongs to.
+  /// The order it belongs to. Null while a digital order is still being paid for: the order does not exist yet.
   orderId    String?
+  /// DIGITAL_CHECKOUT only (docs/digital-service.md): the order the client is paying for, kept here until the
+  /// money arrives and it is placed. Null for every other purpose.
+  payload    Json?
   amount     Decimal   @db.Decimal(10, 2)
   /// What the gateway gave back: the id its validation answers to, what was paid with, and the bank's own id.
   valId      String?   @db.VarChar(60)

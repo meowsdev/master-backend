@@ -65,8 +65,13 @@ export class OrderPlacementController {
   @ApiOperation({
     summary: 'Place a cart as one order; the price is computed on the server',
   })
-  placeCart(@Body() dto: PlaceCartOrderDto, @Req() req: AuthenticatedRequest) {
+  async placeCart(
+    @Body() dto: PlaceCartOrderDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     assertNotOfficeStaff(req.user);
+    // A digital package is paid for first: it comes through payment-gateway/digital/start, never from here.
+    await this.placement.assertNotDigital({ categoryId: dto.categoryId });
     return this.placement.placeCartOrder(dto, req.user);
   }
 
@@ -77,11 +82,13 @@ export class OrderPlacementController {
     summary:
       'Client custom order: no price until the partner visits and the client accepts a quote',
   })
-  placeCustom(
+  async placeCustom(
     @Body() dto: ClientCustomOrderDto,
     @Req() req: AuthenticatedRequest,
   ) {
     assertNotOfficeStaff(req.user);
+    // A custom digital request starts with its booking fee: payment-gateway/digital/start places it.
+    await this.placement.assertNotDigital({ categoryId: dto.categoryId });
     return this.placement.placeClientCustomOrder(dto, req.user);
   }
 
@@ -91,8 +98,9 @@ export class OrderPlacementController {
   @ApiOperation({
     summary: 'Place an order; the price is computed on the server',
   })
-  place(@Body() dto: PlaceOrderDto, @Req() req: AuthenticatedRequest) {
+  async place(@Body() dto: PlaceOrderDto, @Req() req: AuthenticatedRequest) {
     assertNotOfficeStaff(req.user);
+    await this.placement.assertNotDigital({ serviceId: dto.serviceId });
     return this.placement.placeOrder(dto, req.user);
   }
 

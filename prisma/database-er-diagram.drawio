@@ -7191,8 +7191,203 @@
         <mxCell id="T_ServiceRevision_r10_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_ServiceRevision_r10">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="T_ManualPayment" value="ManualPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
+        <mxCell id="T_GatewayPayment" value="GatewayPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="40" y="4060" width="310" height="314" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="26" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r0_c0" value="PK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=1;" vertex="1" parent="T_GatewayPayment_r0">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r0_c1" value="id" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=5;" vertex="1" parent="T_GatewayPayment_r0">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r0_c2" value="UUID" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r0">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r1" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="44" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r1_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r1">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r1_c1" value="purpose" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r1">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r1_c2" value="VARCHAR(24)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r1">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r2" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="62" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r2_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r2">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r2_c1" value="status" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r2">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r2_c2" value="VARCHAR(12)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r2">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r3" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="80" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r3_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r3">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r3_c1" value="provider" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r3">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r3_c2" value="VARCHAR(20)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r3">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r4" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="98" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r4_c0" value="U" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r4">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r4_c1" value="tranId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r4">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r4_c2" value="VARCHAR(40)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r4">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r5" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="116" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r5_c0" value="FK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFCDD2;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r5">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r5_c1" value="payerId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFCDD2;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=4;" vertex="1" parent="T_GatewayPayment_r5">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r5_c2" value="UUID" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r5">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r6" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="134" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r6_c0" value="FK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#C8E6C9;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r6">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r6_c1" value="orderId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#C8E6C9;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=4;" vertex="1" parent="T_GatewayPayment_r6">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r6_c2" value="UUID" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r6">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r7" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="152" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r7_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r7">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r7_c1" value="payload" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r7">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r7_c2" value="JSONB" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r7">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r8" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="170" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r8_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r8">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r8_c1" value="amount" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r8">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r8_c2" value="DECIMAL(10,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r8">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r9" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="188" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r9_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r9">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r9_c1" value="valId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r9">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r9_c2" value="VARCHAR(60)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r9">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r10" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="206" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r10_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r10">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r10_c1" value="cardType" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r10">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r10_c2" value="VARCHAR(40)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r10">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r11" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="224" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r11_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r11">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r11_c1" value="bankTranId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r11">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r11_c2" value="VARCHAR(60)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r11">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r12" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="242" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r12_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r12">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r12_c1" value="failReason" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r12">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r12_c2" value="VARCHAR(300)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r12">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r13" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="260" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r13_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r13">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r13_c1" value="paidAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r13">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r13_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r13">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r14" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="278" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r14_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r14">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r14_c1" value="createdAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r14">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r14_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r14">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r15" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
+          <mxGeometry y="296" width="310" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r15_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r15">
+          <mxGeometry x="0" width="34" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r15_c1" value="updatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r15">
+          <mxGeometry x="34" width="158" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_GatewayPayment_r15_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r15">
+          <mxGeometry x="192" width="118" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="T_ManualPayment" value="ManualPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="396" y="4060" width="310" height="314" as="geometry" />
         </mxCell>
         <mxCell id="T_ManualPayment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_ManualPayment">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7387,7 +7582,7 @@
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_WithdrawalRequest" value="WithdrawalRequest" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="396" y="4060" width="310" height="296" as="geometry" />
+          <mxGeometry x="752" y="4060" width="310" height="296" as="geometry" />
         </mxCell>
         <mxCell id="T_WithdrawalRequest_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_WithdrawalRequest">
           <mxGeometry y="26" width="310" height="18" as="geometry" />
@@ -7567,189 +7762,6 @@
           <mxGeometry x="34" width="158" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_WithdrawalRequest_r14_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_WithdrawalRequest_r14">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment" value="GatewayPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="752" y="4060" width="310" height="296" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r0" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="26" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r0_c0" value="PK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=1;" vertex="1" parent="T_GatewayPayment_r0">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r0_c1" value="id" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=5;" vertex="1" parent="T_GatewayPayment_r0">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r0_c2" value="UUID" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r0">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r1" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="44" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r1_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r1">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r1_c1" value="purpose" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r1">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r1_c2" value="VARCHAR(24)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r1">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r2" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="62" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r2_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r2">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r2_c1" value="status" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r2">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r2_c2" value="VARCHAR(12)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r2">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r3" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="80" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r3_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r3">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r3_c1" value="provider" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r3">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r3_c2" value="VARCHAR(20)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r3">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r4" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="98" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r4_c0" value="U" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r4">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r4_c1" value="tranId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r4">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r4_c2" value="VARCHAR(40)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r4">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r5" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="116" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r5_c0" value="FK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFCDD2;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r5">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r5_c1" value="payerId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFCDD2;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=4;" vertex="1" parent="T_GatewayPayment_r5">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r5_c2" value="UUID" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r5">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r6" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="134" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r6_c0" value="FK" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#C8E6C9;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r6">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r6_c1" value="orderId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#C8E6C9;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;fontStyle=4;" vertex="1" parent="T_GatewayPayment_r6">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r6_c2" value="UUID" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r6">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r7" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="152" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r7_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r7">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r7_c1" value="amount" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r7">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r7_c2" value="DECIMAL(10,2)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r7">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r8" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="170" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r8_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r8">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r8_c1" value="valId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r8">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r8_c2" value="VARCHAR(60)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r8">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r9" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="188" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r9_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r9">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r9_c1" value="cardType" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r9">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r9_c2" value="VARCHAR(40)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r9">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r10" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="206" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r10_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r10">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r10_c1" value="bankTranId" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r10">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r10_c2" value="VARCHAR(60)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r10">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r11" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="224" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r11_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r11">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r11_c1" value="failReason" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r11">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r11_c2" value="VARCHAR(300)" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r11">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r12" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="242" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r12_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r12">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r12_c1" value="paidAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r12">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r12_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r12">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r13" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="260" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r13_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r13">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r13_c1" value="createdAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r13">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r13_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r13">
-          <mxGeometry x="192" width="118" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r14" value="" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1" parent="T_GatewayPayment">
-          <mxGeometry y="278" width="310" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r14_c0" value="" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=center;spacingLeft=2;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r14">
-          <mxGeometry x="0" width="34" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r14_c1" value="updatedAt" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=1;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r14">
-          <mxGeometry x="34" width="158" height="18" as="geometry" />
-        </mxCell>
-        <mxCell id="T_GatewayPayment_r14_c2" value="TIMESTAMP" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;overflow=hidden;fillColor=#FFFFFF;strokeColor=#000000;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=5;spacingRight=4;fontSize=10;fontColor=#000000;" vertex="1" parent="T_GatewayPayment_r14">
           <mxGeometry x="192" width="118" height="18" as="geometry" />
         </mxCell>
         <mxCell id="T_DueCashPayment" value="DueCashPayment" style="shape=table;startSize=26;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=1;columnLines=1;html=1;whiteSpace=wrap;fillColor=#EEEEEE;strokeColor=#000000;strokeWidth=1;fontSize=12;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">

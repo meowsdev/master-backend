@@ -8,13 +8,18 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PaymentMode } from '@prisma/client';
+import { PaymentMode, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderAdvancePaymentService } from '../order-advance-payment/order-advance-payment.service';
 import { OrderNotifierService } from '../notifications/order-notifier.service';
 import { advanceProblem } from '../order-advance-payment/advance-rules';
 import { readAdvanceLimits } from '../order-confirm-flow/order-confirm-flow.service';
 import { sslcommerzAddressWarnings } from './sslcommerz.config';
+import {
+  DIGITAL_CHECKOUT,
+  DigitalCheckoutService,
+} from '../digital-checkout/digital-checkout.service';
+import { DigitalCheckoutDto } from '../digital-checkout/dto/digital-checkout.dto';
 import { SslcommerzClient } from './sslcommerz.client';
 
 /** The states one attempt goes through. A row only ever leaves INITIATED once. */
@@ -52,6 +57,7 @@ export class OnlinePaymentService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly sslcommerz: SslcommerzClient,
     private readonly advance: OrderAdvancePaymentService,
+    private readonly checkout: DigitalCheckoutService,
     @Optional() private readonly notifier?: OrderNotifierService,
   ) {}
 
@@ -123,7 +129,7 @@ export class OnlinePaymentService implements OnModuleInit {
       select: { name: true, mobileNumber: true, email: true },
     });
 
-    const tranId = `SP${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const tranId = this.newTranId();
     await this.prisma.gatewayPayment.create({
       data: {
         purpose: 'ORDER_ADVANCE',
@@ -146,6 +152,43 @@ export class OnlinePaymentService implements OnModuleInit {
   }
 
   /**
+   * A digital order is paid for before it exists (owner, 2026-12-29): the order body is kept on the payment
+   * attempt and placed by `settle()` once the money is really in. A package is paid in full, a custom request
+   * pays the booking fee an admin set. Nothing is written to the orders table here.
+   */
+  async startDigitalCheckout(body: DigitalCheckoutDto, clientUserId: string) {
+    const payAmount = await this.checkout.amountFor(body);
+    const payer = await this.prisma.user.findUnique({
+      where: { id: clientUserId },
+      select: { name: true, mobileNumber: true, email: true },
+    });
+    const tranId = this.newTranId();
+    await this.prisma.gatewayPayment.create({
+      data: {
+        purpose: DIGITAL_CHECKOUT,
+        tranId,
+        payerId: clientUserId,
+        amount: payAmount,
+        payload: body as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const { gatewayUrl } = await this.sslcommerz.initiate({
+      tranId,
+      amount: payAmount,
+      productName: 'Digital order',
+      customerName: payer?.name || 'Client',
+      customerPhone: payer?.mobileNumber || '',
+      customerEmail: payer?.email,
+    });
+    return { tranId, gatewayUrl, amount: payAmount };
+  }
+
+  /** Our own id for one attempt, sent to the gateway as its tran_id. */
+  private newTranId() {
+    return `SP${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  }
+
+  /**
    * The gateway told us about a payment (its IPN, or the browser coming back). The money is counted only if the
    * gateway's own validation call says so, for the amount we started with.
    */
@@ -161,6 +204,8 @@ export class OnlinePaymentService implements OnModuleInit {
         amount: true,
         orderId: true,
         purpose: true,
+        payerId: true,
+        payload: true,
       },
     });
     if (!row) throw new NotFoundException('Unknown payment');
@@ -197,10 +242,38 @@ export class OnlinePaymentService implements OnModuleInit {
     });
     if (claimed.count === 0) return { status: PAID, orderId: row.orderId };
 
-    if (row.orderId) {
+    /*
+     * A digital order that did not exist until now: the money is in, so it is placed. A failure here leaves the
+     * row PAID with the reason on it, for the office to place by hand -- the client's money is real either way,
+     * and losing the payment would be far worse than an order that needs one person's attention.
+     */
+    let orderId = row.orderId;
+    if (!orderId && row.purpose === DIGITAL_CHECKOUT) {
+      try {
+        const placed = await this.checkout.place(row.payload, row.payerId);
+        orderId = placed.id;
+        await this.prisma.gatewayPayment.update({
+          where: { tranId },
+          data: { orderId },
+        });
+      } catch (error) {
+        this.logger.error(
+          `Paid online but the digital order could not be placed (${tranId}): ${String(error)}`,
+        );
+        await this.prisma.gatewayPayment.update({
+          where: { tranId },
+          data: {
+            failReason: `Paid, but the order could not be placed: ${String(error)}`.slice(0, 300),
+          },
+        });
+        return { status: PAID, orderId: null };
+      }
+    }
+
+    if (orderId) {
       try {
         await this.advance.confirmGatewayAdvance(
-          row.orderId,
+          orderId,
           expected,
           tranId,
           methodOf(checked.cardType),
@@ -208,7 +281,7 @@ export class OnlinePaymentService implements OnModuleInit {
       } catch (error) {
         // The money is really in the company's account, so the row stays PAID: the office settles it by hand.
         this.logger.error(
-          `Paid online but not applied to order ${row.orderId} (${tranId}): ${String(error)}`,
+          `Paid online but not applied to order ${orderId} (${tranId}): ${String(error)}`,
         );
         await this.prisma.gatewayPayment.update({
           where: { tranId },
@@ -222,7 +295,7 @@ export class OnlinePaymentService implements OnModuleInit {
         });
       }
     }
-    return { status: PAID, orderId: row.orderId };
+    return { status: PAID, orderId };
   }
 
   /** The client gave up, or the gateway refused it. Nothing is credited, and the counselor is told. */

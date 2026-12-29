@@ -13,7 +13,7 @@ import {
 } from './order-confirm-notice';
 import { SaveOrderConfirmNoticeDto } from './dto/order-confirm-flow.dto';
 
-const SETTINGS_ID = 'default';
+export const SETTINGS_ID = 'default';
 
 /*
  * The two amounts for an order with no price yet. Fixed, not an admin's to set (owner, 2026-12-18): a custom job
