@@ -284,6 +284,20 @@ export class PartnerKycService {
    * form is actually sent. An approved verification is locked, as everywhere else.
    */
   async saveDraft(userId: string, dto: SaveKycDraftDto) {
+    await this.writeDraft(userId, dto);
+    return this.findMine(userId);
+  }
+
+  /**
+   * The same save, done by the office on a member's behalf: the office fills in the very same form, so it keeps
+   * what is typed between steps the very same way (owner, 2026-12-30).
+   */
+  async saveDraftForMember(memberUserId: string, dto: SaveKycDraftDto) {
+    await this.writeDraft(memberUserId, dto);
+    return this.findForMember(memberUserId);
+  }
+
+  private async writeDraft(userId: string, dto: SaveKycDraftDto) {
     const partner = await this.partnerOf(userId);
     if (partner.kyc?.status === KycStatus.APPROVED)
       throw new ConflictException(
@@ -306,7 +320,6 @@ export class PartnerKycService {
         data: partnerFields,
       }),
     ]);
-    return this.findMine(userId);
   }
 
   /** Sends (or sends again) the form. An approved KYC is locked: a change goes through support. */
@@ -552,7 +565,10 @@ export class PartnerKycService {
    * partner form can then be filled in and verified for them. Their own side (specialist or client) is left
    * exactly as it is: the role changes only when they use Switch Account. Safe to call again.
    */
-  async applyForMember(memberUserId: string) {
+  async applyForMember(
+    memberUserId: string,
+    kind: ServiceKind = ServiceKind.HOME,
+  ) {
     const user = await this.prisma.user.findUnique({
       where: { id: memberUserId },
       select: { role: true },
@@ -567,10 +583,16 @@ export class PartnerKycService {
       throw new BadRequestException(
         'Only a client or a specialist can be given a partner side',
       );
+    // The office picks Home & Field or Digital on the same tabs the partner picks on; an approved verification
+    // keeps the kind it was approved with, exactly as `apply` does.
+    const existing = await this.prisma.partnerProfile.findUnique({
+      where: { userId: memberUserId },
+      select: { kyc: { select: { status: true } } },
+    });
     await this.prisma.partnerProfile.upsert({
       where: { userId: memberUserId },
-      create: { userId: memberUserId },
-      update: {},
+      create: { userId: memberUserId, kind },
+      update: existing?.kyc?.status === KycStatus.APPROVED ? {} : { kind },
     });
     return this.findForMember(memberUserId);
   }
@@ -686,31 +708,17 @@ export class PartnerKycService {
     return { count };
   }
 
+  /*
+   * What the office sees of a member's verification. Exactly what the partner's own form reads of theirs
+   * (`findMine`), because it IS the same form filled in on their behalf (owner, 2026-12-30): the kind of partner,
+   * the digital profile and what the account already holds were missing here, so the office's form could not show
+   * the Home & Field / Digital tabs or start half filled in the way the partner's own does.
+   */
   async findForMember(memberUserId: string) {
-    const partner = await this.prisma.partnerProfile.findUnique({
-      where: { userId: memberUserId },
-      select: {
-        kycGraceUntil: true,
-        isAutoVerified: true,
-        user: { select: { name: true, mobileNumber: true } },
-        kyc: { select: KYC_SELECT },
-      },
+    const mine = await this.findMine(memberUserId).catch(() => {
+      throw new NotFoundException('Partner not found');
     });
-    if (!partner) throw new NotFoundException('Partner not found');
-    return {
-      kyc: partner.kyc,
-      canReceiveOrders: kycAllowsOrders({
-        kycGraceUntil: partner.kycGraceUntil,
-        kyc: partner.kyc,
-        isAutoVerified: partner.isAutoVerified,
-      }),
-      graceUntil:
-        partner.kyc?.status === KycStatus.APPROVED
-          ? null
-          : partner.kycGraceUntil,
-      accountName: partner.user.name,
-      mobileNumber: partner.user.mobileNumber,
-    };
+    return { ...mine, mobileNumber: mine.accountPhone };
   }
 
   /** Admin: approve, or reject with the reason the partner will see. Only a KYC waiting for review. */

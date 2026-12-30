@@ -298,11 +298,28 @@ export class ServicesService {
     return service;
   }
 
+  /*
+   * The package decides how its price is counted and how long the work takes; its options follow it, exactly as they
+   * do when the package is created above. Without this, a package edited to "fixed" keeps options still priced per
+   * unit - and the card, the cart, the quantity limit and the work clock all read the option, not the package
+   * (owner, 2026-12-30). Orders already placed keep their own snapshot and are untouched.
+   */
   async updateSingleService(id: string, data: UpdateServiceDto) {
-    return this.prisma.service.update({
-      where: { id },
-      data,
-    });
+    const optionsFollow = {
+      ...(data.priceUnit !== undefined ? { priceUnit: data.priceUnit } : {}),
+      ...(data.durationMin !== undefined ? { durationMin: data.durationMin } : {}),
+    };
+    if (Object.keys(optionsFollow).length === 0) {
+      return this.prisma.service.update({ where: { id }, data });
+    }
+    const [service] = await this.prisma.$transaction([
+      this.prisma.service.update({ where: { id }, data }),
+      this.prisma.serviceVariant.updateMany({
+        where: { serviceId: id, isDeleted: false },
+        data: optionsFollow,
+      }),
+    ]);
+    return service;
   }
 
   async deleteSingleService(id: string) {

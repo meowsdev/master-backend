@@ -33,6 +33,10 @@ import {
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { SetServiceAreasDto } from '../partner-service-areas/dto/set-service-areas.dto';
+import { PartnerServiceAreasService } from '../partner-service-areas/partner-service-areas.service';
+import { SyncMySkillsDto } from '../service-assignee/dto/service-assignee.dto';
+import { ServiceAssigneeService } from '../service-assignee/service-assignee.service';
 import { KYC_FILE_DIR, KYC_FILE_EXTENSIONS } from './kyc-rules';
 import { PartnerKycService } from './partner-kyc.service';
 import type { AuthenticatedRequest } from '../../common/actor';
@@ -46,7 +50,11 @@ import { Auth } from '../auth/decorators/auth.decorator';
 @Auth()
 @Controller('partner-kyc')
 export class PartnerKycController {
-  constructor(private readonly kyc: PartnerKycService) {}
+  constructor(
+    private readonly kyc: PartnerKycService,
+    private readonly areas: PartnerServiceAreasService,
+    private readonly skills: ServiceAssigneeService,
+  ) {}
 
   @Get('me')
   @Roles(UserRole.PARTNER, UserRole.CLIENT, UserRole.SPECIALIST)
@@ -191,8 +199,72 @@ export class PartnerKycController {
     summary:
       "ADMIN: open a partner side for an existing account (a specialist or client), so the office can fill in and verify their partner form. Does not change the account's role.",
   })
-  applyForMember(@Param('userId', new ParseUUIDPipe()) userId: string) {
-    return this.kyc.applyForMember(userId);
+  applyForMember(
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body() dto: ApplyAsPartnerDto,
+  ) {
+    return this.kyc.applyForMember(userId, dto.kind);
+  }
+
+  @CounselorMay('canReviewKyc')
+  @Patch('member/:userId/draft')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary:
+      "ADMIN: save a member's verification form half way, one step at a time, while filling it in for them. Nothing is sent for review; the rules are checked when it is verified.",
+  })
+  saveDraftForMember(
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body() dto: SaveKycDraftDto,
+  ) {
+    return this.kyc.saveDraftForMember(userId, dto);
+  }
+
+  /*
+   * Step 3 of the form, done for a member: the same work areas and the same services the partner picks on their
+   * own form, answered in the same shape, so one form serves both (owner, 2026-12-30). They are kept behind the
+   * KYC permission, which is what lets a counselor fill the form in at all.
+   */
+  @CounselorMay('canReviewKyc')
+  @Get('member/:userId/service-areas')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'ADMIN: the upazilas this partner takes orders in' })
+  memberAreas(@Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.areas.list(userId);
+  }
+
+  @CounselorMay('canReviewKyc')
+  @Put('member/:userId/service-areas')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'ADMIN: replace the upazilas this partner takes orders in',
+  })
+  setMemberAreas(
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body() dto: SetServiceAreasDto,
+  ) {
+    return this.areas.replace(userId, dto.areas);
+  }
+
+  @CounselorMay('canReviewKyc')
+  @Get('member/:userId/skills')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'ADMIN: the services this partner works in' })
+  memberSkills(@Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.skills.findByUser(userId);
+  }
+
+  @CounselorMay('canReviewKyc')
+  @Put('member/:userId/skills')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'ADMIN: replace the services this partner works in',
+  })
+  setMemberSkills(
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body() dto: SyncMySkillsDto,
+  ) {
+    return this.skills.syncMySkills(userId, dto.serviceIds || []);
   }
 
   @CounselorMay('canReviewKyc')
