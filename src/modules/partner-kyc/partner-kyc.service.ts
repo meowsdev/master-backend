@@ -484,14 +484,27 @@ export class PartnerKycService {
       );
     // A digital partner delivers online and takes orders from anywhere, so no area is asked of them
     // (docs/digital-service.md; owner, 2026-12-29: the office could not verify one at all without inventing one).
-    if (
-      partner.kind !== ServiceKind.DIGITAL &&
-      areas.length === 0 &&
-      partner._count.serviceAreas === 0
-    )
+    const isDigital = partner.kind === ServiceKind.DIGITAL;
+    if (!isDigital && areas.length === 0 && partner._count.serviceAreas === 0)
       throw new BadRequestException(
         'Choose at least one area where this partner works',
       );
+    /*
+     * The office fills in the same form the partner fills in, so it is held to the same rules: nothing may be
+     * skipped because an admin is typing it (owner, 2026-12-30). A digital partner's CV and links were asked of
+     * the partner but not of the office, which is the one place the two could come out different.
+     */
+    const links = isDigital ? cleanLinks(dto.portfolioLinks) : [];
+    if (isDigital) {
+      const cvLink = dto.cvLink?.trim() || partner.cvLink;
+      const cvFileKey = dto.cvFileKey?.trim() || partner.cvFileKey;
+      if (!cvLink && !cvFileKey)
+        throw new BadRequestException('Give a CV link or upload their CV');
+      if (dto.cvLink?.trim() && !isWebLink(dto.cvLink))
+        throw new BadRequestException(
+          'The CV link must start with http:// or https://',
+        );
+    }
 
     const fields = this.checkedForm(
       dto,
@@ -555,6 +568,32 @@ export class PartnerKycService {
           ]
         : []),
       ...this.profileFromKyc(memberUserId, partner.user, fields),
+      // A digital partner says what they are good at, and shows it, instead of saying where they work. The same
+      // write as the partner's own send, so the office's entry leaves the profile in the same state.
+      ...(isDigital
+        ? [
+            this.prisma.partnerProfile.update({
+              where: { id: partner.id },
+              data: {
+                ...(dto.bio !== undefined
+                  ? { bio: dto.bio.trim() || null }
+                  : {}),
+                ...(dto.experienceYears !== undefined
+                  ? { experienceYears: dto.experienceYears }
+                  : {}),
+                ...(dto.portfolioLinks !== undefined
+                  ? { portfolioLinks: links }
+                  : {}),
+                ...(dto.cvLink !== undefined
+                  ? { cvLink: dto.cvLink.trim() || null }
+                  : {}),
+                ...(dto.cvFileKey !== undefined
+                  ? { cvFileKey: dto.cvFileKey.trim() || null }
+                  : {}),
+              },
+            }),
+          ]
+        : []),
     ]);
     return this.findForMember(memberUserId);
   }

@@ -196,6 +196,8 @@ function build(kyc: Record<string, unknown> | null = null, serviceAreas = 1) {
         kyc,
         _count: { serviceAreas },
       }),
+      // A digital partner's bio, links and CV are written here, by their own send and by the office's entry.
+      update: jest.fn().mockReturnValue('partner-profile'),
     },
     partnerKyc: {
       upsert: jest.fn().mockReturnValue('upsert'),
@@ -628,8 +630,40 @@ describe('an admin verifying a digital partner', () => {
       _count: { serviceAreas: 0 },
     });
     await expect(
-      service.verifyForMember(USER, { ...form, serviceAreas: [] }, 'admin'),
+      service.verifyForMember(
+        USER,
+        { ...form, serviceAreas: [], cvLink: 'https://cv.example.com/r.pdf' },
+        'admin',
+      ),
     ).resolves.toBeDefined();
+  });
+
+  /*
+   * The office fills in the partner's own form, so it is held to the partner's own rules: a digital partner is
+   * asked for a CV, and an admin typing the form may not skip it (owner, 2026-12-30).
+   */
+  it('asks the office for the CV the partner would be asked for', async () => {
+    const { service, prisma } = build();
+    prisma.partnerProfile.findUnique.mockResolvedValue({
+      id: 'pp1',
+      kycGraceUntil: null,
+      kind: 'DIGITAL',
+      cvLink: null,
+      cvFileKey: null,
+      user: {
+        mobileNumber: '+8801700000000',
+        name: 'Rahim Uddin',
+        districtId: 1,
+        upazilaId: 9,
+        profilePhoto: null,
+        addresses: [{ id: 'a1', addressText: 'House 1' }],
+      },
+      kyc: null,
+      _count: { serviceAreas: 0 },
+    });
+    await expect(
+      service.verifyForMember(USER, { ...form, serviceAreas: [] }, 'admin'),
+    ).rejects.toThrow('CV');
   });
 });
 
@@ -686,7 +720,10 @@ describe('the office opening a partner side for an existing account', () => {
   function build(role: string | null) {
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(role ? { role } : null) },
-      partnerProfile: { upsert: jest.fn() },
+      partnerProfile: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn(),
+      },
     };
     const service = new PartnerKycService(
       prisma as never,
@@ -702,7 +739,31 @@ describe('the office opening a partner side for an existing account', () => {
     await service.applyForMember(USER);
     expect(prisma.partnerProfile.upsert).toHaveBeenCalledWith({
       where: { userId: USER },
-      create: { userId: USER },
+      create: { userId: USER, kind: 'HOME' },
+      update: { kind: 'HOME' },
+    });
+  });
+
+  // The office picks Home & Field or Digital on the same tabs the partner picks on (owner, 2026-12-30).
+  it('opens it as the kind the office picked', async () => {
+    const { service, prisma } = build('CLIENT');
+    await service.applyForMember(USER, 'DIGITAL' as never);
+    expect(prisma.partnerProfile.upsert).toHaveBeenCalledWith({
+      where: { userId: USER },
+      create: { userId: USER, kind: 'DIGITAL' },
+      update: { kind: 'DIGITAL' },
+    });
+  });
+
+  it('leaves an approved partner on the kind they were approved with', async () => {
+    const { service, prisma } = build('PARTNER');
+    prisma.partnerProfile.findUnique.mockResolvedValue({
+      kyc: { status: 'APPROVED' },
+    });
+    await service.applyForMember(USER, 'DIGITAL' as never);
+    expect(prisma.partnerProfile.upsert).toHaveBeenCalledWith({
+      where: { userId: USER },
+      create: { userId: USER, kind: 'DIGITAL' },
       update: {},
     });
   });
