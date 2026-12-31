@@ -3,6 +3,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { ChatService } from './chat.service';
 import { ChatBookingService } from './chat-booking.service';
 import { ChatSessionService } from './chat-session.service';
+import { DirectThreadService } from './direct-thread.service';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { RedisModule } from '../../redis/redis.module';
@@ -26,6 +27,7 @@ import { PushModule } from '../push/push.module';
     ChatService,
     ChatBookingService,
     ChatSessionService,
+    DirectThreadService,
     ChatGateway,
     ChatReadService,
   ],
@@ -33,6 +35,7 @@ import { PushModule } from '../push/push.module';
     ChatService,
     ChatBookingService,
     ChatSessionService,
+    DirectThreadService,
     ChatGateway,
     ChatReadService,
   ],

@@ -1,0 +1,27 @@
+-- The partner's own "find me" switch (owner, 2026-12-31: "অন করে রাখলে যে কেউ ফিল্টারে পাবে, অফ করে রাখলে পাবে না").
+--
+-- WHAT THIS CHANGES
+--   One new column on PartnerProfile, "isDiscoverable", NOT NULL DEFAULT true. Every partner that exists today
+--   keeps being findable, so nobody disappears from the directory the moment this ships.
+--
+-- WHY NOT "isAvailable", WHICH ALREADY EXISTS
+--   `isAvailable` is dispatch machinery, not a setting: wallet-ledger turns it off when a wallet goes into the
+--   red, legal-escalation turns it off on a block, and order-dispatch + partner-eligibility read it to decide
+--   whether a partner is offered orders at all. Handing a partner a switch on that column would (a) stop their
+--   orders as a side effect they were never told about, and (b) be flipped back by the system behind them, so
+--   their own switch would look broken. The two questions -- "may clients find me" and "may orders reach me" --
+--   are now two columns.
+--
+-- WHAT COULD BREAK
+--   Nothing running today. The only readers of the directory are the Inbox partner lists in master-web and
+--   supeerapp, both written today; order dispatch, eligibility, the wallet and legal escalation are untouched
+--   and still read `isAvailable` exactly as before.
+--
+-- HOW TO ROLL IT BACK
+--   The column holds a setting, not a record: no data is lost by dropping it, and every partner simply becomes
+--   findable again. Dump the table first all the same:
+--     pg_dump --data-only -t '"PartnerProfile"' <db> > partner-profile-backup.sql
+--   Then:
+--     ALTER TABLE "PartnerProfile" DROP COLUMN "isDiscoverable";
+
+ALTER TABLE "PartnerProfile" ADD COLUMN "isDiscoverable" BOOLEAN NOT NULL DEFAULT true;

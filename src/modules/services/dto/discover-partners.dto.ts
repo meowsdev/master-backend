@@ -1,6 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ServiceKind } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 
 export class DiscoverPartnersQueryDto {
   @ApiPropertyOptional({ description: 'Filter by specific service ID' })
@@ -12,6 +19,15 @@ export class DiscoverPartnersQueryDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    enum: ServiceKind,
+    description:
+      'Only partners who do this kind of work. Left out, both kinds are answered.',
+  })
+  @IsOptional()
+  @IsEnum(ServiceKind)
+  kind?: ServiceKind;
 
   @ApiPropertyOptional({ example: 23.8103, description: 'Client Latitude' })
   @IsOptional()

@@ -15,6 +15,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { SupportChatModule } from './modules/support-chat/support-chat.module';
 import { PartnerServiceAreasModule } from './modules/partner-service-areas/partner-service-areas.module';
 import { PublicProfileModule } from './modules/public-profile/public-profile.module';
+import { PartnerMarketingModule } from './modules/partner-marketing/partner-marketing.module';
 import { AdminMembersModule } from './modules/admin-members/admin-members.module';
 import { AdminStaffModule } from './modules/admin-staff/admin-staff.module';
 import { OrderAssignmentModule } from './modules/order-assignment/order-assignment.module';
@@ -82,6 +83,7 @@ import { CallsModule } from './modules/calls/calls.module';
     CallsModule,
     PartnerServiceAreasModule,
     PublicProfileModule,
+    PartnerMarketingModule,
     AdminMembersModule,
     AdminStaffModule,
     OrderAssignmentModule,

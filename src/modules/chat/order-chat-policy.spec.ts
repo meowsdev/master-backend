@@ -1,5 +1,9 @@
 import { OrderStatus, RevisionStatus } from '@prisma/client';
-import { isOrderChatOpen, mustChatInsideAnOrder } from './order-chat-policy';
+import {
+  canWriteWithoutAnOrder,
+  isOrderChatOpen,
+  mustChatInsideAnOrder,
+} from './order-chat-policy';
 
 const order = (orderStatus: OrderStatus, ...revisions: RevisionStatus[]) => ({
   orderStatus,
@@ -99,5 +103,24 @@ describe('an unserved Hold order (placed where no partner serves the area)', () 
         unservedAt: new Date(),
       }),
     ).toBe(true);
+  });
+});
+
+describe('canWriteWithoutAnOrder', () => {
+  it('refuses a client, partner or specialist in a service conversation', () => {
+    for (const role of ['CLIENT', 'PARTNER', 'SPECIALIST']) {
+      expect(canWriteWithoutAnOrder(role, false)).toBe(false);
+    }
+  });
+
+  it('lets staff write to a service conversation as a whole', () => {
+    expect(canWriteWithoutAnOrder('COUNSELOR', false)).toBe(true);
+    expect(canWriteWithoutAnOrder('ADMIN', false)).toBe(true);
+  });
+
+  it('lets anyone write in a direct thread, which has no order tabs', () => {
+    for (const role of ['CLIENT', 'PARTNER', 'SPECIALIST', 'ADMIN']) {
+      expect(canWriteWithoutAnOrder(role, true)).toBe(true);
+    }
   });
 });

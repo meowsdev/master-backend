@@ -160,9 +160,25 @@ export class PublicProfileService {
         where: { AND: [takesPartIn(viewer.id), takesPartIn(userId)] },
         select: { id: true },
       });
-      if (!shared)
+      /*
+       * An order was the only way to meet somebody until the Inbox arrived (owner, 2026-12-31). A client who
+       * has written to a partner, or a partner who was written to, may read the other's profile before any
+       * order exists -- otherwise the name at the top of the chat opens onto a refusal.
+       */
+      const thread = shared
+        ? null
+        : await this.prisma.chatSession.findFirst({
+            where: {
+              OR: [
+                { clientId: viewer.id, directPartnerId: userId },
+                { clientId: userId, directPartnerId: viewer.id },
+              ],
+            },
+            select: { id: true },
+          });
+      if (!shared && !thread)
         throw new ForbiddenException(
-          'You can only see people you have an order with',
+          'You can only see people you have an order or a chat with',
         );
     }
 

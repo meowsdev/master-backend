@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { categoryChatWhere } from './category-chat';
 
 @Injectable()
 export class ChatSessionService {
@@ -35,13 +36,8 @@ export class ChatSessionService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      let session = await tx.chatSession.findUnique({
-        where: {
-          clientProfileId_categoryId: {
-            clientProfileId: data.clientProfileId,
-            categoryId: service.categoryId,
-          },
-        },
+      let session = await tx.chatSession.findFirst({
+        where: categoryChatWhere(data.clientProfileId, service.categoryId),
         include: {
           participants: {
             include: {

@@ -18,6 +18,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertPartner } from '../orders/orders.helpers';
+import { categoryChatWhere } from '../chat/category-chat';
 import { isCustomServiceId } from '../order-placement/custom-service';
 import { orderTiming, TIMING_SELECT } from '../order-timing/timing-rules';
 import { OrderDispatchService } from './order-dispatch.service';
@@ -508,13 +509,8 @@ export class OrderReassignmentService {
       body: 'The new partner will finish the work.',
     });
     try {
-      const session = await this.prisma.chatSession.findUnique({
-        where: {
-          clientProfileId_categoryId: {
-            clientProfileId: order.clientId,
-            categoryId: order.service.categoryId,
-          },
-        },
+      const session = await this.prisma.chatSession.findFirst({
+        where: categoryChatWhere(order.clientId, order.service.categoryId),
         select: { id: true, partnerId: true },
       });
       if (session) {

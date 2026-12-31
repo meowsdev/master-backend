@@ -136,6 +136,8 @@ describe('OrderDispatchService', () => {
         { isBlockedForNegative: true },
       ]);
       expect(where).not.toHaveProperty('isBlockedForNegative');
+      // A partner who switched their own find-me off is offered nothing new (owner, 2026-12-31).
+      expect(where.isDiscoverable).toBe(true);
       expect(where.user).toMatchObject({
         role: 'PARTNER',
         status: 'ACTIVE',

@@ -9,7 +9,6 @@ import { PrismaService } from '../../prisma/prisma.service';
 import slugify from 'slugify';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
 import { CreateServiceDto, UpdateServiceDto } from './dto/service.dto';
-import { DiscoverPartnersQueryDto } from './dto/discover-partners.dto';
 import { CatalogLevel } from '@prisma/client';
 
 @Injectable()
@@ -307,7 +306,9 @@ export class ServicesService {
   async updateSingleService(id: string, data: UpdateServiceDto) {
     const optionsFollow = {
       ...(data.priceUnit !== undefined ? { priceUnit: data.priceUnit } : {}),
-      ...(data.durationMin !== undefined ? { durationMin: data.durationMin } : {}),
+      ...(data.durationMin !== undefined
+        ? { durationMin: data.durationMin }
+        : {}),
     };
     if (Object.keys(optionsFollow).length === 0) {
       return this.prisma.service.update({ where: { id }, data });
@@ -331,109 +332,5 @@ export class ServicesService {
         isDeleted: true,
       },
     });
-  }
-
-  async discoverPartners(query: DiscoverPartnersQueryDto) {
-    const {
-      serviceId,
-      categoryId,
-      latitude,
-      longitude,
-      radiusKm = 25,
-      search,
-    } = query;
-    // 1. Load the partners from the database
-    const partners = await this.prisma.partnerProfile.findMany({
-      where: {
-        isBlockedForNegative: false,
-        user: {
-          status: 'ACTIVE',
-          name: search ? { contains: search, mode: 'insensitive' } : undefined,
-          serviceAssignments: serviceId
-            ? { some: { serviceId, isActive: true } }
-            : categoryId
-              ? { some: { service: { categoryId }, isActive: true } }
-              : undefined,
-        },
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            mobileNumber: true,
-            profilePhoto: true,
-            status: true,
-            addresses: true,
-          },
-        },
-        kyc: {
-          select: { status: true },
-        },
-      },
-    });
-    // 2. If a GPS location was given, measure the distance with Haversine and filter on it
-    let results = partners.map((partner) => {
-      let distanceKm: number | null = null;
-      if (latitude !== undefined && longitude !== undefined) {
-        // Take the coordinates of the partner's default address, or their first one
-        const partnerAddress =
-          partner.user.addresses.find((a) => a.isDefault) ||
-          partner.user.addresses[0];
-        if (partnerAddress?.latitude && partnerAddress?.longitude) {
-          distanceKm = this.calculateHaversineDistance(
-            latitude,
-            longitude,
-            Number(partnerAddress.latitude),
-            Number(partnerAddress.longitude),
-          );
-        }
-      }
-      return {
-        ...partner,
-        distanceKm: distanceKm !== null ? Number(distanceKm.toFixed(1)) : null,
-      };
-    });
-    // 3. Radius filtering (when the client gave a location and the distance falls outside the radius)
-    if (latitude !== undefined && longitude !== undefined && radiusKm) {
-      results = results.filter(
-        (p) => p.distanceKm === null || p.distanceKm <= radiusKm,
-      );
-    }
-    // 4. Ordered by the PRD rule: Rating (highest first) ➝ Online status (active first) ➝ Distance (closest first)
-    results.sort((a, b) => {
-      // Online status comes first
-      if (a.isAvailable !== b.isAvailable) {
-        return a.isAvailable ? -1 : 1;
-      }
-      // Sort by rating
-      const ratingDiff = Number(b.rating) - Number(a.rating);
-      if (ratingDiff !== 0) return ratingDiff;
-      // Sort by distance
-      if (a.distanceKm !== null && b.distanceKm !== null) {
-        return a.distanceKm - b.distanceKm;
-      }
-      return 0;
-    });
-    return results;
-  }
-  // The Haversine formula
-  private calculateHaversineDistance(
-    lat1: number,
-    lon1: number,
-    lat2: number,
-    lon2: number,
-  ): number {
-    const R = 6371; // the Earth's radius, in kilometres
-    const dLat = ((lat2 - lat1) * Math.PI) / 180;
-    const dLon = ((lon2 - lon1) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((lat1 * Math.PI) / 180) *
-        Math.cos((lat2 * Math.PI) / 180) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
   }
 }

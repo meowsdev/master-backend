@@ -1,5 +1,6 @@
 import { OrderStatus, UserRole } from '@prisma/client';
 import { isUnassignedHold } from './order-chat-policy';
+import { categoryChatWhere } from './category-chat';
 import {
   Controller,
   ForbiddenException,
@@ -132,13 +133,8 @@ export class OrderConversationController {
       select: { categoryId: true },
     });
     const session = category
-      ? await this.prisma.chatSession.findUnique({
-          where: {
-            clientProfileId_categoryId: {
-              clientProfileId: order.clientId,
-              categoryId: category.categoryId,
-            },
-          },
+      ? await this.prisma.chatSession.findFirst({
+          where: categoryChatWhere(order.clientId, category.categoryId),
           select: { id: true },
         })
       : null;
@@ -239,13 +235,8 @@ export class OrderConversationController {
         select: { categoryId: true },
       });
       const existing = category
-        ? await this.prisma.chatSession.findUnique({
-            where: {
-              clientProfileId_categoryId: {
-                clientProfileId: order.clientId,
-                categoryId: category.categoryId,
-              },
-            },
+        ? await this.prisma.chatSession.findFirst({
+            where: categoryChatWhere(order.clientId, category.categoryId),
           })
         : null;
       if (existing) return existing;

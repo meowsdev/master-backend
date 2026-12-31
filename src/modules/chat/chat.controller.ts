@@ -30,7 +30,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ChatGateway } from './chat.gateway';
 import { ChatService } from './chat.service';
 import { ChatReadService } from './chat-read.service';
+import { DirectThreadService } from './direct-thread.service';
 import { CreateChatSessionDto } from './dto/create-chatSession.dto';
+import { OpenDirectThreadDto } from './dto/direct-thread.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import {
   CONVERSATION_ACCESS_DENIED,
@@ -102,6 +104,7 @@ export class ChatController {
     private readonly chatService: ChatService,
     private readonly prisma: PrismaService,
     private readonly chatGateway: ChatGateway,
+    private readonly direct: DirectThreadService,
     @Optional() private readonly reads?: ChatReadService,
   ) {}
 
@@ -199,6 +202,27 @@ export class ChatController {
     });
   }
 
+  /**
+   * The client's own thread with one partner, from the Inbox (owner, 2026-12-31). Separate from
+   * `POST /chat/conversations`, which is the client's chat for a main service and is what every order is a
+   * tab inside: overloading that one would have put two meanings on the same route.
+   */
+  @Post('direct')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Open your own thread with one partner' })
+  async openDirectThread(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: OpenDirectThreadDto,
+  ) {
+    return this.direct.getOrCreate({
+      clientUserId: req.user.id,
+      // No role on the session is not a client: the thread is refused rather than opened.
+      clientRole: req.user.role ?? '',
+      partnerUserId: dto.partnerId,
+      serviceId: dto.serviceId,
+    });
+  }
+
   @Get('conversations')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -207,10 +231,14 @@ export class ChatController {
   async getMyConversations(
     @Req() req: AuthenticatedRequest,
     @Query('unreadOnly') unreadOnly?: string,
+    @Query('direct') direct?: string,
   ) {
     return this.chatService.getUserConversations(
       req.user.id,
       unreadOnly === 'true',
+      // Left out, the answer is the service chats alone, exactly what this route returned before direct
+      // threads existed: the office's chat list on the web must not change shape under it.
+      direct === 'true' ? 'DIRECT' : 'SERVICE',
     );
   }
 

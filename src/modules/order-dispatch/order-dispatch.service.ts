@@ -265,6 +265,14 @@ export class OrderDispatchService {
         // A negative wallet still gets the offer (and its notification); accepting waits until the due is
         // cleared (assertPartner). Such a partner is marked unavailable only because of the wallet.
         OR: [{ isAvailable: true }, { isBlockedForNegative: true }],
+        /*
+         * The partner's own find-me switch, turned off (owner, 2026-12-31: off means no new work either, the
+         * way Fiverr's Out of Office does). It keeps a NEW offer away and nothing more: an offer they already
+         * have, an order already theirs, and an order an admin hands them by name are all untouched, and so
+         * is a company employee's own upazila work below -- an employee's assignments are the company's to
+         * make, not theirs to switch off.
+         */
+        isDiscoverable: true,
         ...(alreadyOfferedIds.length > 0
           ? { id: { notIn: alreadyOfferedIds } }
           : {}),

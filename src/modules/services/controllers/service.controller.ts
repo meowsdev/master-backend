@@ -14,13 +14,17 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ServicesService } from '../services.service';
 import { CreateServiceDto, UpdateServiceDto } from '../dto/service.dto';
 import { DiscoverPartnersQueryDto } from '../dto/discover-partners.dto';
+import { PartnerDiscoveryService } from '../partner-discovery.service';
 import { UserRole } from '@prisma/client';
 import { Auth } from '../../auth/decorators/auth.decorator';
 
 @ApiTags('Service')
 @Controller('service')
 export class ServiceController {
-  constructor(private readonly service: ServicesService) {}
+  constructor(
+    private readonly service: ServicesService,
+    private readonly partners: PartnerDiscoveryService,
+  ) {}
 
   @ApiOperation({ summary: 'Create service (ADMIN, MANAGER only)' })
   @Auth([UserRole.ADMIN, UserRole.MANAGER], 'canManageServices')
@@ -55,10 +59,10 @@ export class ServiceController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Discover partners with GPS distance (Haversine) and rating filter',
+      'The partner directory: who does this work, with GPS distance (Haversine). Open to a signed-out person, so it answers with nothing private.',
   })
   discoverPartners(@Query() query: DiscoverPartnersQueryDto) {
-    return this.service.discoverPartners(query);
+    return this.partners.discover(query);
   }
 
   @Get(':id')

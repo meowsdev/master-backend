@@ -264,6 +264,11 @@ model PartnerProfile {
   /// approved KYC. Null (every new partner): no orders until the KYC is approved.
   kycGraceUntil        DateTime?
   isAvailable          Boolean      @default(true)
+  /// The partner's own "find me" switch, the one they see (owner, 2026-12-31: Fiverr's toggle). Off: clients do
+  /// not find them in the directory and cannot start a chat; their public page still opens for anyone holding
+  /// the link. Deliberately NOT `isAvailable`, which is dispatch machinery the system itself turns off (a
+  /// wallet in the red, a legal block) and which decides whether orders are offered at all.
+  isDiscoverable       Boolean      @default(true)
   monthlyEarnings      Decimal      @default(0.0) @db.Decimal(10, 2)
   walletBalance        Decimal      @default(0.0) @db.Decimal(10, 2)
   /// The platform's share of the orders this partner gets from the platform, in percent (10 = 10%), set by an admin
@@ -285,6 +290,10 @@ model PartnerProfile {
   /// The partner side's own Block / Ban (owner, 2026-12-09): SUSPENDED or BANNED closes the partner side only;
   /// the account (User.status) stays ACTIVE and works as a client. ACTIVE = may be a partner.
   partnerStatus        UserStatus   @default(ACTIVE)
+  /// The code in this partner's own share link, supeer.app/r/<code> (owner, 2026-12-31). It exists so a click
+  /// can be counted before the page is even reached, and so a shared link keeps working when the username
+  /// changes. Null: this partner has not been given one yet; it is made the first time they ask for it.
+  shareCode            String?      @unique @db.VarChar(12)
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 
@@ -303,6 +312,8 @@ model PartnerProfile {
   dueReminders       DueReminder[]
   dispatchStats      PartnerDispatchStats?
   termsAcceptances   PartnerTermsAcceptance[]
+  profileVisits      ProfileVisit[]
+  profileVisitDays   ProfileVisitDaily[]
 }
 
 model CounselorProfile {
@@ -610,6 +621,17 @@ model ChatSession {
   serviceId       String
   /// One chat per client per main service; orders of that service are tabs inside it.
   categoryId      String
+  /// Which of the two kinds of thread this row is (owner, 2026-12-31).
+  ///
+  /// `""` is the client's own chat for this main service -- the one every order of that service is a tab
+  /// inside, the only kind that existed before. A **user id** is a direct thread the client opened with that
+  /// one partner from the Inbox, which never holds an order (`Message.orderId` is always null there).
+  ///
+  /// It is a plain string, not a relation and never null, for one reason each: the partner's id is also kept
+  /// in `partnerId`, which already has the foreign key and the `partnerUser` include; and Postgres counts two
+  /// NULLs as different rows, so a nullable column would have let the unique below stop guaranteeing
+  /// "one category chat per client" -- the guarantee the order chat is built on.
+  directPartnerId String          @default("") @db.VarChar(36)
   tabCategory     ChatTabCategory @default(SERVICE)
   flowType        ChatFlowType    @default(CLIENT_PARTNER)
   assignedAt      DateTime?
@@ -627,7 +649,7 @@ model ChatSession {
   messages           Message[]
   counselorAuditLogs CounselorAuditLog[]
 
-  @@unique([clientProfileId, categoryId])
+  @@unique([clientProfileId, categoryId, directPartnerId])
   @@index([categoryId])
   @@index([clientId])
   @@index([counselorId])
@@ -1705,6 +1727,50 @@ model PartnerDispatchStats {
   refreshedAt        DateTime     @default(now())
 
   partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+}
+
+/// One person arriving at one partner's public profile (owner, 2026-12-31): the partner markets their own
+/// profile, so they are told how many clicked the link, how many actually arrived, and how many stayed long
+/// enough to read it. Raw rows are kept 90 days and then only the daily totals remain (ProfileVisitDaily).
+///
+/// A visit is never counted towards who gets an order: a click anyone can buy must not move the dispatch
+/// ranking (owner, 2026-12-31).
+model ProfileVisit {
+  id         String    @id @default(uuid())
+  partnerId  String
+  /// A hash of the address and the browser, never the address itself: it only tells a returning visitor from
+  /// a new one, and it is all this table needs to know about a person.
+  visitorKey String    @db.VarChar(64)
+  /// Where they came from: facebook, whatsapp, youtube, messenger, direct, other.
+  source     String    @default("direct") @db.VarChar(20)
+  /// The share link was clicked. Null: they opened the profile address itself, without the short link.
+  clickedAt  DateTime?
+  /// The profile page was actually served. Null with a clickedAt set: the click never became a visit.
+  arrivedAt  DateTime?
+  /// They were still on the page after 15 seconds, so they read it rather than bouncing off it.
+  viewedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId, createdAt])
+  @@index([createdAt])
+}
+
+/// One partner's public-profile totals for one day, so the numbers survive after the raw visits are swept
+/// (owner, 2026-12-31). Written by the nightly rollup; never by a request.
+model ProfileVisitDaily {
+  partnerId String
+  day       DateTime @db.Date
+  clicks    Int      @default(0)
+  arrivals  Int      @default(0)
+  views     Int      @default(0)
+  /// Different people, counted by visitorKey.
+  visitors  Int      @default(0)
+
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@id([partnerId, day])
 }
 
 /// One published version of the partner terms (conduct and liability) partners accept. Never edited or deleted:

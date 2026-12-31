@@ -20,9 +20,15 @@ const partner = {
   clientProfile: null,
 };
 
-function makePrisma(sharedOrder: boolean) {
+/** `sharedThread`: they have an Inbox thread together, the second way into a profile (owner, 2026-12-31). */
+function makePrisma(sharedOrder: boolean, sharedThread = false) {
   return {
     user: { findUnique: jest.fn().mockResolvedValue(partner) },
+    chatSession: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(sharedThread ? { id: 'cs1' } : null),
+    },
     order: {
       findFirst: jest.fn().mockResolvedValue(sharedOrder ? { id: 'o1' } : null),
       count: jest.fn().mockResolvedValue(3),
@@ -50,11 +56,21 @@ function makePrisma(sharedOrder: boolean) {
 }
 
 describe('PublicProfileService', () => {
-  it('refuses a client who shares no order with the partner', async () => {
+  it('refuses a client who has neither an order nor a thread with the partner', async () => {
     const service = new PublicProfileService(makePrisma(false) as never);
     await expect(
       service.get({ id: 'c-user', role: UserRole.CLIENT }, 'p-user'),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('lets a client who only has an Inbox thread with the partner see them', async () => {
+    const service = new PublicProfileService(makePrisma(false, true) as never);
+    const profile = await service.get(
+      { id: 'c-user', role: UserRole.CLIENT },
+      'p-user',
+    );
+    expect(profile.id).toBe('p-user');
+    expect(profile.stats?.completedOrders).toBe(3);
   });
 
   it('shows services, areas and rating to someone in the same order, and only public reviews', async () => {

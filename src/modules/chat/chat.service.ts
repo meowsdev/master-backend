@@ -9,7 +9,7 @@ import { MessageType, Prisma, UserRole } from '@prisma/client';
 import {
   isOrderChatOpen,
   isUnassignedHold,
-  mustChatInsideAnOrder,
+  canWriteWithoutAnOrder,
 } from './order-chat-policy';
 import {
   assertNoPhoneNumber,
@@ -17,6 +17,8 @@ import {
 } from '../../common/contact-privacy';
 import { SENDER_SELECT, withSenderDisplayName } from './message-sender';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CATEGORY_CHAT } from './category-chat';
+import { isOrderStaff } from '../auth/role-policy';
 import {
   ChatBookingService,
   type InChatBookingInput,
@@ -84,11 +86,19 @@ export class ChatService {
           id: true,
           categoryId: true,
           clientProfileId: true,
+          directPartnerId: true,
         },
       });
 
       if (!conversation) {
         throw new NotFoundException('Conversation not found');
+      }
+
+      // A client's own thread with one partner, from the Inbox: it holds no orders at all, so a message in
+      // it never names one (owner, 2026-12-31).
+      const isDirectThread = conversation.directPartnerId !== CATEGORY_CHAT;
+      if (isDirectThread && dto.orderId) {
+        throw new BadRequestException('This chat has no orders in it');
       }
 
       const orderTab = dto.orderId
@@ -119,7 +129,7 @@ export class ChatService {
         throw new ForbiddenException('This order has no partner yet');
       }
 
-      if (!dto.orderId && mustChatInsideAnOrder(sender.role)) {
+      if (!dto.orderId && !canWriteWithoutAnOrder(sender.role, isDirectThread)) {
         throw new ForbiddenException(
           'Open an order to chat. For anything else, use the Support chat.',
         );
@@ -322,7 +332,22 @@ export class ChatService {
     return { success: true, count: updated.count, conversationId };
   }
 
-  async getUserConversations(userId: string, unreadOnly = false) {
+  /**
+   * Someone's conversations. `kind` says which of the two kinds of row (see category-chat.ts): SERVICE is
+   * the chats a main service's orders are tabs inside -- the only kind there was, and still the default --
+   * and DIRECT is the Inbox's own threads, one per partner.
+   *
+   * **Every staff member monitors the DIRECT threads** (owner, 2026-12-31: "সে মেসেজগুলা স্টাফের সবাই মনিটর
+   * করতে পারবে"). Reading one thread was already open to all of `ORDER_STAFF_ROLES` (`openConversationFor`),
+   * but listing them was open to ADMIN / MANAGER / SUPPORT alone, so a counselor or HR could open a thread by
+   * id and never find one. The widening is deliberately confined to DIRECT: the SERVICE list, which is the
+   * office chat list master-web has always shown, answers exactly as before for every role.
+   */
+  async getUserConversations(
+    userId: string,
+    unreadOnly = false,
+    kind: 'SERVICE' | 'DIRECT' = 'SERVICE',
+  ) {
     const currentUser = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, role: true },
@@ -336,7 +361,9 @@ export class ChatService {
 
     let whereClause: any;
 
-    if (isAdminOrStaff) {
+    if (kind === 'DIRECT' && isOrderStaff(currentUser?.role)) {
+      whereClause = {};
+    } else if (isAdminOrStaff) {
       whereClause = {};
     } else if (isCounselor) {
       whereClause = {
@@ -360,7 +387,14 @@ export class ChatService {
     }
 
     const conversations = await this.prisma.chatSession.findMany({
-      where: whereClause,
+      where: {
+        AND: [
+          whereClause,
+          kind === 'DIRECT'
+            ? { directPartnerId: { not: CATEGORY_CHAT } }
+            : { directPartnerId: CATEGORY_CHAT },
+        ],
+      },
       orderBy: {
         updatedAt: 'desc',
       },

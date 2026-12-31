@@ -8,7 +8,7 @@
 import type { CallLog } from './call-log';
 
 /** Where a call was started from. Add a value here and a resolver in ./scopes to put calls somewhere new. */
-export const CALL_SCOPES = ['ORDER', 'SUPPORT'] as const;
+export const CALL_SCOPES = ['ORDER', 'SUPPORT', 'CHAT'] as const;
 export type CallScope = (typeof CALL_SCOPES)[number];
 
 export const CALL_KINDS = ['AUDIO', 'VIDEO'] as const;

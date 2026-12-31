@@ -8,6 +8,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { isOrderStaff } from '../../auth/role-policy';
 import { MessageType, OrderStatus } from '@prisma/client';
 import { isOrderChatOpen } from '../../chat/order-chat-policy';
+import { categoryChatWhere } from '../../chat/category-chat';
 import { ChatGateway } from '../../chat/chat.gateway';
 import { ChatReadService } from '../../chat/chat-read.service';
 import {
@@ -118,13 +119,8 @@ export class OrderCallScope implements CallScopeResolver {
     });
     const categoryId = order?.service?.categoryId;
     if (!order || !categoryId) return;
-    const session = await this.prisma.chatSession.findUnique({
-      where: {
-        clientProfileId_categoryId: {
-          clientProfileId: order.clientId,
-          categoryId,
-        },
-      },
+    const session = await this.prisma.chatSession.findFirst({
+      where: categoryChatWhere(order.clientId, categoryId),
       select: { id: true },
     });
     if (!session) return;

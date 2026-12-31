@@ -93,7 +93,9 @@ function build(order: Record<string, unknown> = ORDER) {
       findUnique: jest.fn().mockResolvedValue({ id: 'admin', name: 'Admin A' }),
     },
     chatSession: {
-      findUnique: jest
+      // The order's chat is the client's own row for the main service: the one with no direct partner on it
+      // (chat/category-chat.ts), so it is looked up by findFirst, not by the old two-column unique key.
+      findFirst: jest
         .fn()
         .mockResolvedValue({ id: 'chat', partnerId: 'old-user' }),
       update: jest.fn(),

@@ -7,6 +7,7 @@ import { ChatController, ChatHistoryQueryDto } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ChatGateway } from './chat.gateway';
 import { PrismaService } from '../../prisma/prisma.service';
+import { DirectThreadService } from './direct-thread.service';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
@@ -33,6 +34,7 @@ describe('ChatController', () => {
     publishMessage: jest.fn(),
     publishMessagesRead: jest.fn(),
   };
+  const direct = { getOrCreate: jest.fn() };
   let controller: ChatController;
 
   beforeEach(() => {
@@ -43,6 +45,7 @@ describe('ChatController', () => {
       chat as unknown as ChatService,
       prisma as unknown as PrismaService,
       gateway as unknown as ChatGateway,
+      direct as unknown as DirectThreadService,
     );
   });
 
@@ -156,10 +159,28 @@ describe('ChatController', () => {
   it('passes unreadOnly parameter to getUserConversations', async () => {
     chat.getUserConversations.mockResolvedValue([]);
     await controller.getMyConversations(req, 'true');
-    expect(chat.getUserConversations).toHaveBeenCalledWith(req.user.id, true);
+    expect(chat.getUserConversations).toHaveBeenCalledWith(
+      req.user.id,
+      true,
+      'SERVICE',
+    );
 
     await controller.getMyConversations(req, 'false');
-    expect(chat.getUserConversations).toHaveBeenCalledWith(req.user.id, false);
+    expect(chat.getUserConversations).toHaveBeenCalledWith(
+      req.user.id,
+      false,
+      'SERVICE',
+    );
+  });
+
+  it('asks for the direct threads only when the caller says so', async () => {
+    chat.getUserConversations.mockResolvedValue([]);
+    await controller.getMyConversations(req, undefined, 'true');
+    expect(chat.getUserConversations).toHaveBeenCalledWith(
+      req.user.id,
+      false,
+      'DIRECT',
+    );
   });
 
   it('converts valid query strings and rejects unsafe pagination', async () => {

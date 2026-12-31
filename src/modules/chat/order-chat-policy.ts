@@ -13,6 +13,17 @@ const ROLES_BOUND_TO_AN_ORDER: UserRole[] = [
 export const mustChatInsideAnOrder = (role: string) =>
   ROLES_BOUND_TO_AN_ORDER.includes(role as UserRole);
 
+/**
+ * May this person say something here without naming an order?
+ *
+ * In a service conversation only staff may: for a client, partner or specialist the conversation is a shelf
+ * of order tabs, and a message outside them would be the General Chat that was taken away. A **direct
+ * thread** -- a client's own thread with one partner, from the Inbox (owner, 2026-12-31) -- holds no orders
+ * at all, so there is no tab to be inside and everyone in it may simply write.
+ */
+export const canWriteWithoutAnOrder = (role: string, isDirectThread: boolean) =>
+  isDirectThread || !mustChatInsideAnOrder(role);
+
 export interface OrderChatState {
   orderStatus: OrderStatus;
   revisions: Array<{ revisionStatus: RevisionStatus }>;
