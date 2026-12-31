@@ -1,0 +1,13 @@
+-- A partner's own showcase on their public page (owner, 2027-01-01): their story, their self-introduction
+-- video, their finished work and their links. Shaped by partner-marketing/partner-showcase.ts and stored
+-- the way the company profile's `showcase` already is -- one cleaned JSON value, no money in it.
+--
+-- Additive and nullable: every existing row keeps NULL, which every reader treats as "nothing written yet",
+-- so the running old code never meets a shape it does not know. No data is read, moved or removed, so there
+-- is nothing to carry across and no pg_dump line to take first.
+--
+-- Rollback: ALTER TABLE "PartnerProfile" DROP COLUMN "showcase";
+--   It only ever holds what a partner typed after this migration, so dropping it loses nothing the system
+--   depends on. Deploy the backend before the web, as always: the web reads the field and tolerates it
+--   missing, the backend is what starts sending it.
+ALTER TABLE "PartnerProfile" ADD COLUMN "showcase" JSONB;

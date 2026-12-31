@@ -19,6 +19,7 @@ import type { AuthenticatedRequest } from '../../common/actor';
 import {
   ProfileArrivalQueryDto,
   ProfileStatsQueryDto,
+  SavePartnerShowcaseDto,
   SetDiscoverableDto,
 } from './dto/partner-marketing.dto';
 import { ProfileVisitService } from './profile-visit.service';
@@ -77,13 +78,35 @@ export class PartnerMarketingController {
     return this.profiles.setDiscoverable(req.user.id, dto.isDiscoverable);
   }
 
+  /** What this partner has written on their own page, for their editor to open. */
+  @Get('me/showcase')
+  @Auth([UserRole.PARTNER])
+  @ApiOperation({ summary: 'My own page, as I last saved it' })
+  myShowcase(@Req() req: AuthenticatedRequest) {
+    return this.profiles.showcaseForUser(req.user.id);
+  }
+
+  /** Save it, whole. Anything left out is cleared, so the page is always what the editor last showed. */
+  @Patch('me/showcase')
+  @Auth([UserRole.PARTNER])
+  @ApiOperation({ summary: 'Save my own page' })
+  saveShowcase(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: SavePartnerShowcaseDto,
+  ) {
+    return this.profiles.saveShowcase(req.user.id, dto.showcase);
+  }
+
   /**
    * The short link was pressed. Counted here, before the page is reached, because a link shared in WhatsApp
    * can be counted nowhere else.
    */
   @Post('clicks/:code')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'A share link was clicked; where does it go' })
+  @ApiOperation({
+    summary:
+      "A share link was clicked; where does it go. Takes the share code or the partner's username",
+  })
   click(@Req() req: Request, @Param('code') code: string) {
     return this.visits.recordClick(code, whoIsVisiting(req));
   }

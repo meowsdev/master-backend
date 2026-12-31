@@ -4,11 +4,15 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { UserStatus } from '@prisma/client';
+import { Prisma, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { USER_PRESENCE } from '../chat/user-presence';
 import type { UserPresence } from '../chat/user-presence';
 import { newShareCode } from './share-code';
+import {
+  cleanPartnerShowcase,
+  type PartnerShowcase,
+} from './partner-showcase';
 
 /**
  * A partner's **public** profile page: the one they share to market themselves (owner, 2026-12-31).
@@ -62,6 +66,7 @@ export class PartnerPageService {
             totalCompletedOrders: true,
             experienceYears: true,
             isAvailable: true,
+            showcase: true,
           },
         },
       },
@@ -78,8 +83,21 @@ export class PartnerPageService {
         },
         orderBy: { createdAt: 'asc' },
         select: {
+          /*
+           * The picture and the price as well (owner, 2027-01-01): the public page lists these down its left
+           * side the way the app's catalogue does, and a row with only a name is not something a visitor can
+           * choose from. All three are already public on the service pages; nothing private is added here.
+           */
           service: {
-            select: { id: true, name: true, nameBn: true, categoryId: true },
+            select: {
+              id: true,
+              name: true,
+              nameBn: true,
+              categoryId: true,
+              imageUrl: true,
+              basePrice: true,
+              isFixedPrice: true,
+            },
           },
         },
       }),
@@ -113,7 +131,13 @@ export class PartnerPageService {
       // Whether an answer comes now or waits: the thing a visitor wants before they write (owner, 2026-12-31).
       isOnline: this.presence?.isUserOnline(user.id) ?? false,
       memberSince: user.createdAt,
-      skills: skills.map((skill) => skill.service),
+      // Their own page, in their own words: cleaned on the way out as well, so a row saved by an older
+      // shape of the editor can never reach the page as something it does not know how to draw.
+      showcase: cleanPartnerShowcase(profile.showcase),
+      skills: skills.map(({ service }) => ({
+        ...service,
+        basePrice: Number(service.basePrice),
+      })),
       reviewCount,
       // The reviewer is never named: a public page says what was said, not who said it.
       reviews: reviews.map((review) => ({
@@ -170,6 +194,43 @@ export class PartnerPageService {
       data: { isDiscoverable },
     });
     return { isDiscoverable };
+  }
+
+  /**
+   * What this partner has written on their own page, for their editor to open. Cleaned on the way out as
+   * well as on the way in, so the editor and the page are always shown the very same shape.
+   */
+  async showcaseForUser(userId: string): Promise<PartnerShowcase> {
+    const profile = await this.prisma.partnerProfile.findUnique({
+      where: { userId },
+      select: { showcase: true },
+    });
+    if (!profile) throw new NotFoundException('You have no partner profile');
+    return cleanPartnerShowcase(profile.showcase);
+  }
+
+  /**
+   * Save it. Whatever arrived is cleaned first and written **whole**, so the column never holds half of an
+   * older shape beside half of a newer one -- the same way the company profile's showcase is saved.
+   */
+  async saveShowcase(
+    userId: string,
+    input: unknown,
+  ): Promise<PartnerShowcase> {
+    const profile = await this.prisma.partnerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!profile) throw new NotFoundException('You have no partner profile');
+
+    const showcase = cleanPartnerShowcase(input);
+    await this.prisma.partnerProfile.update({
+      where: { id: profile.id },
+      // A plain object of strings and arrays by construction, which is what Prisma's Json input means;
+      // the interface simply has no index signature to say so.
+      data: { showcase: showcase as unknown as Prisma.InputJsonObject },
+    });
+    return showcase;
   }
 
   /** This user's partner profile id, which the visit rows are filed under. */

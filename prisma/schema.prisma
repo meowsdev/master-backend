@@ -269,6 +269,10 @@ model PartnerProfile {
   /// the link. Deliberately NOT `isAvailable`, which is dispatch machinery the system itself turns off (a
   /// wallet in the red, a legal block) and which decides whether orders are offered at all.
   isDiscoverable       Boolean      @default(true)
+  /// What this partner put on their own public page beside the facts the system knows (owner, 2027-01-01):
+  /// their story, their self-introduction video, their finished work and their links. Shaped and cleaned by
+  /// partner-marketing/partner-showcase.ts, as the company profile's `showcase` is. Null = nothing written.
+  showcase             Json?
   monthlyEarnings      Decimal      @default(0.0) @db.Decimal(10, 2)
   walletBalance        Decimal      @default(0.0) @db.Decimal(10, 2)
   /// The platform's share of the orders this partner gets from the platform, in percent (10 = 10%), set by an admin

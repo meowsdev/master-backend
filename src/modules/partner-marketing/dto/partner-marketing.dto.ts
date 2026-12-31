@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
+  IsObject,
   IsOptional,
   IsUUID,
   Max,
@@ -40,4 +41,17 @@ export class SetDiscoverableDto {
   })
   @IsBoolean()
   isDiscoverable!: boolean;
+}
+
+export class SavePartnerShowcaseDto {
+  /**
+   * The partner's own page, sent whole: their story, their self-introduction video, their work and their
+   * links. The server keeps only what fits (partner-showcase.ts: cleanPartnerShowcase), so anything left
+   * out of it is cleared -- the same contract the company profile's showcase has.
+   */
+  @ApiProperty({
+    description: "Everything on the partner's own public page, sent whole.",
+  })
+  @IsObject()
+  showcase!: Record<string, unknown>;
 }

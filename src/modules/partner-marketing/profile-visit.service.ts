@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { VisitSource } from './visitor-key';
 
@@ -22,15 +23,23 @@ export class ProfileVisitService {
   /**
    * The short link was pressed. Makes the visit row now, so the click is counted even if the page never
    * loads, and hands back the row's id for the page to finish.
+   *
+   * `link` is either of the two shapes a shared link carries (owner, 2026-12-31): the random `shareCode`
+   * every partner keeps as a fallback, or their `username`, which is what the link wears once they have one
+   * -- so renaming the account renames the link. The code is tried first and answered exactly as it always
+   * was; the username is only looked at when no code matches, and then under the same rules the page itself
+   * uses (an active account with an active partner side), so a click can never be counted for a page that
+   * would not be served.
    */
   async recordClick(
-    code: string,
+    link: string,
     visitor: { visitorKey: string; source: VisitSource; isRobot: boolean },
   ) {
-    const partner = await this.prisma.partnerProfile.findUnique({
-      where: { shareCode: code },
-      select: { id: true, user: { select: { username: true, id: true } } },
-    });
+    const partner =
+      (await this.prisma.partnerProfile.findUnique({
+        where: { shareCode: link },
+        select: { id: true, user: { select: { username: true, id: true } } },
+      })) ?? (await this.byUsername(link));
     if (!partner) throw new NotFoundException('This link is not in use');
 
     // A preview fetcher or a browser's prefetch still gets sent on its way; it is simply not a click.
@@ -51,6 +60,23 @@ export class ProfileVisitService {
       username: partner.user.username,
       userId: partner.user.id,
     };
+  }
+
+  /**
+   * The same partner, found by the username their link wears. Shaped exactly like the `shareCode` lookup
+   * above so the caller cannot tell which of the two answered. Blank is never a username: an empty path
+   * segment must not find the first row that happens to have none.
+   */
+  private async byUsername(username: string) {
+    if (!username.trim()) return null;
+    const profile = await this.prisma.partnerProfile.findFirst({
+      where: {
+        partnerStatus: UserStatus.ACTIVE,
+        user: { username, status: UserStatus.ACTIVE },
+      },
+      select: { id: true, user: { select: { username: true, id: true } } },
+    });
+    return profile;
   }
 
   /**
