@@ -11,10 +11,20 @@ describe('session presence', () => {
     expect(where.expiresAt.gt.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
+  /*
+   * The clock is held still for this one. Both helpers call `new Date()` themselves, so comparing what two
+   * separate calls built is comparing two different moments: whenever the millisecond turned over between
+   * them, this failed in CI with a one-millisecond difference and nothing wrong with the code.
+   */
   it('asks Prisma for a filtered count of refresh tokens', () => {
-    expect(liveSessionCountSelect()).toEqual({
-      _count: { select: { refreshTokens: { where: liveSessionWhere() } } },
-    });
+    jest.useFakeTimers().setSystemTime(new Date('2027-01-01T00:00:00.000Z'));
+    try {
+      expect(liveSessionCountSelect()).toEqual({
+        _count: { select: { refreshTokens: { where: liveSessionWhere() } } },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('reads one live session as logged in', () => {
