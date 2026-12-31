@@ -29,3 +29,23 @@ export class RemovePushSubscriptionDto {
   @MaxLength(500)
   endpoint?: string;
 }
+
+/**
+ * The mobile app's own address: the device token FCM gave it. It is not a URL
+ * and it carries no keys of its own — Google holds the device, and the server
+ * signs the send with its service-account key instead (docs/push-notifications.md).
+ */
+export class SaveDeviceTokenDto {
+  @ApiProperty({ description: "The phone's FCM device token" })
+  @IsString()
+  @MaxLength(500)
+  token!: string;
+
+  @ApiPropertyOptional({
+    description: 'Which phone it is, so a person can tell their devices apart',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  platform?: string;
+}

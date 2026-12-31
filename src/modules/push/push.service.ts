@@ -81,6 +81,46 @@ export class PushService implements PushSender {
     return { saved: true };
   }
 
+  /**
+   * The mobile app's own address: the token FCM gave this phone. It is kept in
+   * the same table as a browser's, told apart by `provider`, because it answers
+   * the same question — where do we reach this person with the app closed.
+   *
+   * The token is Google's handle for the device, so it carries no keys: the
+   * send is signed by the server's service-account key instead. Nothing sends
+   * to it yet (that key is not on this server), but the phone is remembered
+   * from today, so no one has to sign in again when it is.
+   */
+  async saveDevice(userId: string, token: string, platform?: string | null) {
+    await this.prisma.pushSubscription.upsert({
+      where: { endpoint: token },
+      create: {
+        userId,
+        endpoint: token,
+        provider: 'FCM',
+        userAgent: platform?.slice(0, 300) ?? null,
+      },
+      // One phone handed to another account: the row follows whoever signed in
+      // last, exactly as a shared browser does.
+      update: {
+        userId,
+        provider: 'FCM',
+        userAgent: platform?.slice(0, 300) ?? null,
+        lastUsedAt: new Date(),
+      },
+    });
+    await this.forgetOldest(userId);
+    return { saved: true };
+  }
+
+  /** Signed out, or notifications turned off on that phone. */
+  async removeDevice(userId: string, token: string) {
+    const { count } = await this.prisma.pushSubscription.deleteMany({
+      where: { userId, endpoint: token, provider: 'FCM' },
+    });
+    return { removed: count };
+  }
+
   /** The person turned notifications off. No address given: every browser of theirs. */
   async remove(userId: string, endpoint?: string) {
     const { count } = await this.prisma.pushSubscription.deleteMany({

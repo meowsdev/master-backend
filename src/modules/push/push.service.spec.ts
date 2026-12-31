@@ -128,4 +128,47 @@ describe('PushService', () => {
     expect(calls[0][0].where).toEqual({ endpoint: 'https://push/1' });
     expect(calls[0][0].update.userId).toBe('u1');
   });
+
+  it('remembers a phone as an FCM row, with no browser keys', async () => {
+    const { service, prisma } = build();
+
+    await service.saveDevice('u1', 'fcm-token-1', 'android');
+
+    const [args] = prisma.pushSubscription.upsert.mock.calls as [
+      [{ where: { endpoint: string }; create: Record<string, unknown> }],
+    ];
+    expect(args[0].where).toEqual({ endpoint: 'fcm-token-1' });
+    expect(args[0].create).toMatchObject({
+      userId: 'u1',
+      endpoint: 'fcm-token-1',
+      provider: 'FCM',
+      userAgent: 'android',
+    });
+    // A token is Google's handle for the device: there is no key pair to keep.
+    expect(args[0].create).not.toHaveProperty('p256dh');
+  });
+
+  it('never sends a web push to a phone: only WEB rows are asked for', async () => {
+    const { service, prisma } = build([device('d1', 'https://push/1')]);
+
+    await service.sendToUser('u1', { title: 'Hi' });
+
+    expect(prisma.pushSubscription.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', provider: 'WEB' },
+      }),
+    );
+  });
+
+  it('forgets one phone of mine, and only mine', async () => {
+    const { service, prisma } = build();
+    prisma.pushSubscription.deleteMany.mockResolvedValue({ count: 1 });
+
+    await expect(service.removeDevice('u1', 'fcm-token-1')).resolves.toEqual({
+      removed: 1,
+    });
+    expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u1', endpoint: 'fcm-token-1', provider: 'FCM' },
+    });
+  });
 });

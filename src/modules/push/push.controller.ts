@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
   Req,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import type { AuthenticatedRequest } from '../../common/actor';
 import { Auth } from '../auth/decorators/auth.decorator';
 import {
   RemovePushSubscriptionDto,
+  SaveDeviceTokenDto,
   SavePushSubscriptionDto,
 } from './dto/save-push-subscription.dto';
 import { PushService } from './push.service';
@@ -67,5 +69,31 @@ export class PushController {
     @Body() dto: RemovePushSubscriptionDto,
   ) {
     return this.push.remove(req.user.id, dto.endpoint);
+  }
+
+  /*
+   * The same two for the mobile app. A phone has a token, not an address with
+   * keys, so it cannot use the two above: `SavePushSubscriptionDto` demands an
+   * https URL and the pair of browser keys. Everything else is shared — one
+   * table, one cap per person, one place to look for "where do we reach them".
+   */
+  @Post('device')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Notify this phone of mine while the app is closed' })
+  saveDevice(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: SaveDeviceTokenDto,
+  ) {
+    return this.push.saveDevice(req.user.id, dto.token, dto.platform);
+  }
+
+  @Delete('device/:token')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Stop notifying this phone of mine' })
+  removeDevice(
+    @Req() req: AuthenticatedRequest,
+    @Param('token') token: string,
+  ) {
+    return this.push.removeDevice(req.user.id, token);
   }
 }
