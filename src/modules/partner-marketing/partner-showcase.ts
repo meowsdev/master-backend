@@ -46,6 +46,25 @@ export const EMPTY_PARTNER_SHOWCASE: PartnerShowcase = {
   links: [],
 };
 
+/**
+ * The same showcase with every way out of the app taken off it (owner, 2027-01-01): a Facebook page, a
+ * website, a project's own address. A client who reads a partner's own contact can hire them next time
+ * without us, and the partner then works with none of the platform's cover -- no order, no agreed price, no
+ * record if it goes wrong. So a public page carries their **work**, never a way to reach them beside it.
+ *
+ * Nothing is deleted. What a partner saved stays in their own editor and in the column; it is simply not
+ * published, so the rule can be loosened again without anybody having to type their links a second time.
+ */
+export const withoutContactLinks = (
+  showcase: PartnerShowcase,
+): PartnerShowcase => ({
+  ...showcase,
+  works: showcase.works.map((work) =>
+    work.kind === 'PROJECT' ? { ...work, url: null } : work,
+  ),
+  links: [],
+});
+
 /** How many rows of each kind may be saved. A page nobody scrolls to the end of markets nothing. */
 export const PARTNER_SHOWCASE_LIMITS = { works: 24, links: 8 } as const;
 

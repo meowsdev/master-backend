@@ -6,11 +6,13 @@ import {
 } from '@nestjs/common';
 import { Prisma, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { reviewerName } from '../catalog/catalog-view';
 import { USER_PRESENCE } from '../chat/user-presence';
 import type { UserPresence } from '../chat/user-presence';
 import { newShareCode } from './share-code';
 import {
   cleanPartnerShowcase,
+  withoutContactLinks,
   type PartnerShowcase,
 } from './partner-showcase';
 
@@ -122,7 +124,26 @@ export class PartnerPageService {
         where: publishedReviewsOf(profile.id),
         orderBy: { publishedAt: 'desc' },
         take: 5,
-        select: { id: true, rating: true, comment: true, publishedAt: true },
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          publishedAt: true,
+          /*
+           * Who said it and what it was for (owner, 2027-01-01): a review with no face and no name reads
+           * like something we wrote ourselves. The same three the catalog's review list already publishes --
+           * first name, picture, the work it was given on -- and nothing more of the client than that.
+           */
+          client: {
+            select: { user: { select: { name: true, profilePhoto: true } } },
+          },
+          order: {
+            select: {
+              completedAt: true,
+              category: { select: { name: true, nameBn: true } },
+            },
+          },
+        },
       }),
     ]);
 
@@ -148,19 +169,30 @@ export class PartnerPageService {
       isOnline: this.presence?.isUserOnline(user.id) ?? false,
       memberSince: user.createdAt,
       // Their own page, in their own words: cleaned on the way out as well, so a row saved by an older
-      // shape of the editor can never reach the page as something it does not know how to draw.
-      showcase: cleanPartnerShowcase(profile.showcase),
+      // shape of the editor can never reach the page as something it does not know how to draw -- and with
+      // their outside links taken off it, because a public page gives no way to reach them beside the app
+      // (owner, 2027-01-01; `withoutContactLinks`).
+      showcase: withoutContactLinks(cleanPartnerShowcase(profile.showcase)),
       skills: skills.map(({ service }) => ({
         ...service,
         basePrice: Number(service.basePrice),
       })),
       reviewCount,
-      // The reviewer is never named: a public page says what was said, not who said it.
+      /*
+       * Who said it, their picture, the stars, the work it was for and when (owner, 2027-01-01). The name is
+       * the first name alone (`reviewerName`), as every other review list in the app shows it: enough for a
+       * visitor to see a real person wrote this, never the client's full name.
+       */
       reviews: reviews.map((review) => ({
         id: review.id,
         rating: review.rating,
         comment: review.comment,
-        at: review.publishedAt,
+        at: review.publishedAt ?? review.order.completedAt,
+        reviewerName: reviewerName(review.client.user.name),
+        reviewerPicture: review.client.user.profilePhoto ?? null,
+        // What the review was given on, so "where is this from" has an answer. Null on an older order.
+        serviceName: review.order.category?.name ?? null,
+        serviceNameBn: review.order.category?.nameBn ?? null,
       })),
     };
   }
