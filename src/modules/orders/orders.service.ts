@@ -162,6 +162,14 @@ export class OrdersService {
       /** Digital orders: the free revisions the picked option includes. Left out, the platform default applies. */
       revisionAllowance?: number | null;
       origin?: OrderOrigin;
+      /**
+       * The partner the **client themselves** picked before placing the order (owner, 2027-01-01): it is
+       * theirs from the start, so nobody is offered it and no wave goes out. Unlike `origin.ownPartnerId`
+       * -- a partner booking for their own client -- this is an ordinary client order, so it is charged the
+       * partner's ordinary commission. Whoever sets it has already checked the partner may take the work
+       * (`partnerBlockedReason`); this method trusts that check, as it trusts `origin`.
+       */
+      givenToPartnerId?: string;
       unassigned?: {
         status: 'HOLD' | 'CANCELLED';
         reason: string;
@@ -224,16 +232,18 @@ export class OrdersService {
     // (see OrderDispatchService); the first to accept gets it. A partner with no matching skill is never asked.
     // A partner's own order goes to them alone: it is never offered to other partners.
     const ownPartnerId = options.origin?.ownPartnerId;
-    let partnerId = ownPartnerId ?? data.partnerId;
+    const chosenPartnerId = options.givenToPartnerId;
+    let partnerId = ownPartnerId ?? chosenPartnerId ?? data.partnerId;
+    /* Named by its partner from the start -- the partner's own order, or the one a client picked them for.
+       Either way it is taken, not offered: a PENDING order nobody holds an offer on is invisible to them. */
+    const takenAtOnce = Boolean(ownPartnerId ?? chosenPartnerId);
     let isOfferedToGroup = false;
     // Staff's Unassigned order (owner, 2026-12-08): kept on hold, or as cancelled, with nobody asked. The row still
     // needs a partner, so a stand-in fills it (an eligible one if any, else any partner, even where nobody serves the
     // area yet); partners see a pending order only while they hold a live offer (a cancelled one only if they had
     // taken it), so the stand-in never sees it. Staff send a held one on later.
     const unassigned =
-      options.unassigned && !ownPartnerId && !data.partnerId
-        ? options.unassigned
-        : null;
+      options.unassigned && !partnerId ? options.unassigned : null;
     const isHeldForStaff = Boolean(unassigned);
     // Placed where no partner serves the area (owner, 2026-12-08): kept as a Hold order with a stand-in partner,
     // offered to nobody, its chat closed, in staff's Unserved list until staff assign a partner.
@@ -375,10 +385,10 @@ export class OrdersService {
               ? OrderCreator.ADMIN
               : OrderCreator.CLIENT),
           createdById: options.origin?.createdById ?? user?.id ?? null,
-          // The partner made it, so it is theirs and taken from the start: nothing to accept. IN_PROGRESS, as a
-          // partner's Accept sets it: extra charges, quotes and Work Complete all need it, and nothing moves an
-          // order on from ACCEPTED.
-          ...(ownPartnerId
+          // The partner made it, or the client picked them: either way it is theirs and taken from the start,
+          // with nothing to accept. IN_PROGRESS, as a partner's Accept sets it: extra charges, quotes and Work
+          // Complete all need it, and nothing moves an order on from ACCEPTED.
+          ...(takenAtOnce
             ? { orderStatus: OrderStatus.IN_PROGRESS, acceptedAt: new Date() }
             : {}),
           ...prices,

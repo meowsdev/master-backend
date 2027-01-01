@@ -382,3 +382,42 @@ describe("OrdersService.create: staff's Unassigned order (kept with no partner)"
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('a partner the client picked themselves', () => {
+  it('is theirs from the start and nobody else is asked', async () => {
+    const { service, prisma, dispatch } = build(null);
+    await service.create(
+      order,
+      { id: 'u-c', role: 'CLIENT' as never },
+      undefined,
+      { givenToPartnerId: 'p1' },
+    );
+    expect(dispatch.findEligiblePartnerIds).not.toHaveBeenCalled();
+    expect(dispatch.dispatchNextWave).not.toHaveBeenCalled();
+    expect(created(prisma)).toEqual(
+      expect.objectContaining({
+        partnerId: 'p1',
+        // PENDING would hide it from them: a partner sees a pending order only while they hold an offer.
+        orderStatus: 'IN_PROGRESS',
+        createdByRole: 'CLIENT',
+      }),
+    );
+    expect(created(prisma).acceptedAt).toBeInstanceOf(Date);
+  });
+
+  it("is charged the partner's ordinary commission, not the partner-order rule", async () => {
+    const { service, prisma } = build({
+      partnerOrderChargeEnabled: true,
+      partnerOrderChargeRate: 5,
+    });
+    await service.create(
+      order,
+      { id: 'u-c', role: 'CLIENT' as never },
+      undefined,
+      { givenToPartnerId: 'p1' },
+    );
+    expect(created(prisma)).toEqual(
+      expect.objectContaining({ commissionRate: 15, adminCommission: 150 }),
+    );
+  });
+});

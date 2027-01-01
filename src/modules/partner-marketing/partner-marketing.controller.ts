@@ -125,6 +125,16 @@ export class PartnerMarketingController {
     return this.visits.markViewed(visitId);
   }
 
+  /**
+   * The same profile, by account id: the app's partner directory holds ids, not usernames, and a partner
+   * who has not set a name yet must still open. Declared before `:username` so it is not read as one.
+   */
+  @Get('user/:userId')
+  @ApiOperation({ summary: "A partner's public profile, by their account id" })
+  byUserId(@Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.profiles.byUserId(userId);
+  }
+
   /** The profile itself. Declared last so `me/link` and `me/stats` are not read as usernames. */
   @Get(':username')
   @ApiOperation({ summary: "A partner's public profile" })

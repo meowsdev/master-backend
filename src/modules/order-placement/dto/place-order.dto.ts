@@ -382,6 +382,15 @@ export class PlaceCartOrderDto extends OrderPlaceFieldsDto {
   @IsString()
   @MaxLength(1000)
   description?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      "The partner the client picked themselves, by their USER id. Left out, the order is offered to partners the usual way; given, it is that partner's from the start and nobody else is asked. They must offer every sub-service in the cart.",
+  })
+  @IsOptional()
+  @IsUUID()
+  partnerUserId?: string;
 }
 
 /** The client's Custom card: a problem not in the catalog. No price; the partner quotes after a free visit. */
@@ -392,6 +401,15 @@ export class ClientCustomOrderDto extends OrderPlaceFieldsDto {
   })
   @IsUUID()
   categoryId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      "The partner the client picked themselves, by their USER id (the partner directory's id). Left out, the order is offered to partners the usual way; given, it is that partner's from the start and nobody else is asked.",
+  })
+  @IsOptional()
+  @IsUUID()
+  partnerUserId?: string;
 
   @ApiProperty({ maxLength: 1000 })
   @IsString()

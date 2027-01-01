@@ -14,6 +14,7 @@ import {
   PriceUnit,
   ServiceKind,
   UserRole,
+  UserStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LocationsService } from '../locations/locations.service';
@@ -41,6 +42,8 @@ import {
   buildQuoteItems,
 } from '../order-quote/order-quote.service';
 import { kycAllowsOrders } from '../partner-kyc/kyc-rules';
+import { partnerBlockedReason } from '../../common/partner-eligibility';
+import { readPartnerDueLimit } from '../platform-settings/platform-settings.service';
 import { ensureCategoryCustomService } from '../catalog/catalog-custom';
 import {
   calculateCartQuote,
@@ -831,6 +834,15 @@ export class OrderPlacementService {
     const serviceIds = [
       ...new Set(picked.map((item) => item.variant.serviceId)),
     ];
+    // The partner the client picked for themselves, if they picked one: asked before anything is written.
+    const givenToPartnerId = dto.partnerUserId
+      ? await this.chosenPartnerId(
+          dto.partnerUserId,
+          { id: dto.categoryId, kind },
+          user.id,
+          serviceIds,
+        )
+      : undefined;
     const firstName = picked[0].variant.service.name;
     const title =
       picked.length === 1 ? firstName : `${firstName} +${picked.length - 1}`;
@@ -840,7 +852,12 @@ export class OrderPlacementService {
           { serviceId: serviceIds[0], originalPrice: quote.total },
           user,
           this.serviceLocationOf(place, isDigital),
-          { serviceIds, origin, revisionAllowance: revisionsOf(picked) },
+          {
+            serviceIds,
+            origin,
+            revisionAllowance: revisionsOf(picked),
+            givenToPartnerId,
+          },
         ),
       () => ({
         ...this.draftPlace({ ...dto, ...place }, user.id, origin),
@@ -916,6 +933,12 @@ export class OrderPlacementService {
     const place = this.assertPlace(dto, category.kind);
     const isDigital = category.kind === ServiceKind.DIGITAL;
 
+    // The partner the client picked for themselves, if they picked one. Asked before anything at all is
+    // written, so a refusal leaves no half-made order and no hidden service row behind it.
+    const givenToPartnerId = dto.partnerUserId
+      ? await this.chosenPartnerId(dto.partnerUserId, category, user.id)
+      : undefined;
+
     const serviceId = await ensureCategoryCustomService(
       this.prisma,
       category.id,
@@ -926,7 +949,7 @@ export class OrderPlacementService {
           { serviceId, originalPrice: 0 },
           user,
           this.serviceLocationOf(place, isDigital),
-          { serviceIds: [serviceId], isPricePending: true },
+          { serviceIds: [serviceId], isPricePending: true, givenToPartnerId },
         ),
       () => ({
         ...this.draftPlace({ ...dto, ...place }, user.id),
@@ -971,6 +994,86 @@ export class OrderPlacementService {
     // An online job has no address to remember on the client's profile.
     if (!isDigital) await this.rememberAddress(user.id, place);
     return { order, quote: { lines: [], total: 0 } };
+  }
+
+  /**
+   * The partner a client picked for themselves, turned into the partner **profile** id the order is written
+   * with -- and refused if they may not take the work (owner, 2027-01-01).
+   *
+   * Picking a partner must never get around a rule that dispatch would have applied, so the answer comes from
+   * `partnerBlockedReason`, the one list both the waves and an admin's "Send to a partner" read: banned,
+   * restricted, at their due limit, switched off. Two things are asked on top of it, because they are what
+   * the client's pick means: the partner's own side must be open (`partnerStatus`), and they must work in
+   * **this main service** -- the order's own service is the category's hidden Custom one, which nobody has
+   * switched on, so the skill is read against the category instead.
+   */
+  private async chosenPartnerId(
+    partnerUserId: string,
+    category: { id: string; kind: ServiceKind },
+    clientUserId: string,
+    /** A cart: they must offer every sub-service in it, the same bar dispatch sets. */
+    serviceIds?: string[],
+  ): Promise<string> {
+    const wanted = serviceIds ? [...new Set(serviceIds)] : null;
+    const partner = await this.prisma.partnerProfile.findUnique({
+      where: { userId: partnerUserId },
+      select: {
+        id: true,
+        kind: true,
+        partnerStatus: true,
+        isAvailable: true,
+        isBlockedForNegative: true,
+        walletBalance: true,
+        isCompanyEmployee: true,
+        dueLimit: true,
+        user: {
+          select: {
+            id: true,
+            status: true,
+            isRestricted: true,
+            serviceAssignments: {
+              where: {
+                isActive: true,
+                service: wanted
+                  ? { id: { in: wanted }, isActive: true, isDeleted: false }
+                  : {
+                      categoryId: category.id,
+                      isActive: true,
+                      isDeleted: false,
+                    },
+              },
+              select: { id: true },
+            },
+          },
+        },
+      },
+    });
+    if (!partner) throw new NotFoundException('Partner not found');
+    if (partner.partnerStatus !== UserStatus.ACTIVE)
+      throw new BadRequestException(
+        'This partner is not taking orders right now',
+      );
+    if (partner.kind !== category.kind)
+      throw new BadRequestException(
+        'This partner does not do this kind of work',
+      );
+
+    const reason = partnerBlockedReason(
+      partner,
+      clientUserId,
+      false,
+      await readPartnerDueLimit(this.prisma),
+    );
+    if (reason)
+      throw new BadRequestException(
+        `This partner cannot take the order: ${reason}`,
+      );
+    // One of the cart's sub-services is not theirs: they cannot do the whole job, so they get none of it.
+    if (wanted && partner.user.serviceAssignments.length < wanted.length)
+      throw new BadRequestException(
+        'This partner does not offer everything in this order',
+      );
+    return partner.id;
   }
 
   /**

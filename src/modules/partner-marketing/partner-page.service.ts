@@ -41,9 +41,25 @@ export class PartnerPageService {
 
   /** The card, by the name in the address bar. Only a partner whose partner side is open has one. */
   async byUsername(username: string) {
+    return this.cardBy({ username });
+  }
+
+  /**
+   * The same card, found by the account id: what the app's partner directory holds (owner, 2027-01-01).
+   * A partner who has not set a username yet has no address-bar name, and the app must still be able to
+   * open them. Nothing extra is answered here -- it is the one card, through a second door.
+   *
+   * It records no visit: an arrival is what a **shared link** brought in, and a tap inside the app is not
+   * that. Counting it here would quietly change what the partner's own numbers mean.
+   */
+  async byUserId(userId: string) {
+    return this.cardBy({ id: userId });
+  }
+
+  private async cardBy(who: { username: string } | { id: string }) {
     const user = await this.prisma.user.findFirst({
       where: {
-        username,
+        ...who,
         status: UserStatus.ACTIVE,
         partnerProfile: { is: { partnerStatus: UserStatus.ACTIVE } },
       },
